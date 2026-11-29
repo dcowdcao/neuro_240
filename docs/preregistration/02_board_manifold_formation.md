@@ -400,3 +400,13 @@ Per topology: non-seam level and seam level, from class INFERRED over the 3 seed
 - The commit with the fixed tests, at which the full suite passes (377 tests), is tagged
   `prereg-02-frozen-r1`. **That is the operative freeze for §6.2.**
 - No full-size board model had been trained at either commit.
+
+### Amendment 1 (2026-11-29, implementation fix before any full run): untracked files do not count as "dirty"
+- **The problem:** §6.3's dirty-tree refusal used `git status --porcelain`, which also lists untracked
+  files. Model 1 of the campaign writes untracked result files under `results/`, so models 2–15 would have
+  refused to start.
+- **The fix:** "dirty" now means a **tracked** file differs from HEAD, which is what can make the code
+  differ from the recorded commit. The full porcelain output, including untracked paths, is still
+  recorded in every run's summary.
+- **Tests:** `test_untracked_files_do_not_make_the_tree_dirty`.
+- No pre-registered value or analysis changed.

@@ -106,10 +106,14 @@ def read_git_state(repo_root: Path) -> dict:
 
     commit = run_git("rev-parse", "HEAD")
     porcelain = run_git("status", "--porcelain")
+    # Pre-registration 02, Amendment 1: "dirty" = a TRACKED file differs from HEAD (what can make the code differ
+    # from the recorded commit). Untracked files, e.g. earlier models' result files written during the campaign,
+    # are listed but do not count; otherwise the second model of a campaign would refuse to start.
+    lines = porcelain.splitlines() if porcelain else []
     return {
         "git_commit": commit.strip() if commit is not None else None,
-        "git_dirty": (porcelain.strip() != "") if porcelain is not None else None,
-        "git_status_porcelain": porcelain.splitlines() if porcelain else [],
+        "git_dirty": any(not line.startswith("??") for line in lines if line.strip()) if porcelain is not None else None,
+        "git_status_porcelain": lines,
     }
 
 

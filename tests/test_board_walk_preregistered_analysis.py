@@ -329,3 +329,29 @@ def test_8x8_config_refuses_a_full_run_until_preregistered(tmp_path):
                            "--results-root", str(results_root))
     assert completed.returncode != 0 and "not pre-registered" in completed.stderr
     assert not any(results_root.iterdir())
+
+
+def test_untracked_files_do_not_make_the_tree_dirty(tmp_path, monkeypatch):
+    """Amendment 1: a campaign writes untracked result files; the next model must still start."""
+    import importlib.util
+    import subprocess as subprocess_module
+
+    spec = importlib.util.spec_from_file_location("run_board_walk_experiment", REPO_ROOT / "scripts" / "run_board_walk_experiment.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    function = module.read_git_state
+
+    def fake_run(arguments, **kwargs):
+        output = "abc123\n" if arguments[1] == "rev-parse" else "?? results/new_file.json\n"
+        return subprocess_module.CompletedProcess(arguments, 0, stdout=output, stderr="")
+
+    monkeypatch.setattr(module.subprocess, "run", fake_run)
+    state = function(REPO_ROOT)
+    assert state["git_dirty"] is False and state["git_status_porcelain"] == ["?? results/new_file.json"]
+
+    def fake_run_modified(arguments, **kwargs):
+        output = "abc123\n" if arguments[1] == "rev-parse" else " M src/analysis/x.py\n?? results/new_file.json\n"
+        return subprocess_module.CompletedProcess(arguments, 0, stdout=output, stderr="")
+
+    monkeypatch.setattr(module.subprocess, "run", fake_run_modified)
+    assert function(REPO_ROOT)["git_dirty"] is True
