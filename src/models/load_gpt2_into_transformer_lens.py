@@ -62,3 +62,33 @@ def load_base_gpt2_hf_model():
 def load_base_gpt2_hooked_transformer(device: str = "cpu"):
     """The gate's base model, loaded through exactly the same path as fine-tuned checkpoints."""
     return convert_hf_gpt2_to_hooked_transformer(load_base_gpt2_hf_model(), device=device)
+
+
+# --------------------------------------------------------------------------- saved gate checkpoints (Amendment 11)
+GATE_FULL_WEIGHTS_FILENAME = "full_weights_fp32.pt"
+GATE_LORA_ADAPTER_CONFIG_FILENAME = "adapter_config.json"
+
+
+def load_gate_checkpoint_hf_model(checkpoint_directory):
+    """HF model of one saved gate checkpoint, ``<run>/checkpoint_weights/step<NNNNN>/`` (pre-registration 01,
+    Amendment 11): a peft LoRA adapter (``adapter_config.json`` + weights) on base GPT-2, or the fp32 full state
+    dict ``full_weights_fp32.pt``. Pass the result to ``convert_hf_gpt2_to_hooked_transformer`` (which merges LoRA)."""
+    from pathlib import Path
+
+    directory = Path(checkpoint_directory)
+    if (directory / GATE_LORA_ADAPTER_CONFIG_FILENAME).is_file():
+        from peft import PeftModel
+
+        return PeftModel.from_pretrained(load_base_gpt2_hf_model(), str(directory)).eval()
+    if (directory / GATE_FULL_WEIGHTS_FILENAME).is_file():
+        model = load_base_gpt2_hf_model()
+        model.load_state_dict(torch.load(directory / GATE_FULL_WEIGHTS_FILENAME, map_location="cpu", weights_only=True))
+        return model.eval()
+    raise FileNotFoundError(
+        f"{directory} has neither {GATE_LORA_ADAPTER_CONFIG_FILENAME} (LoRA) nor {GATE_FULL_WEIGHTS_FILENAME} (full fine-tuning)"
+    )
+
+
+def load_gate_checkpoint_hooked_transformer(checkpoint_directory, device: str = "cpu"):
+    """A saved gate checkpoint through the same single path as the base model."""
+    return convert_hf_gpt2_to_hooked_transformer(load_gate_checkpoint_hf_model(checkpoint_directory), device=device)
