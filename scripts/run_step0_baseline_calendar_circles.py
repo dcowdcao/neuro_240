@@ -110,6 +110,11 @@ def main() -> None:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--smoke-test", action="store_true", help="few permutations, 3 sites; checks the pipeline only")
     parser.add_argument("--model-name", type=str, default=None, help="override config model_name (e.g. Pythia fallback)")
+    parser.add_argument(
+        "--exclude-sites-from-selection", nargs="*", default=[],
+        help="site labels (e.g. L0_embed) not eligible as the analysis site (pre-registration 01, Amendment 2, proposed); "
+             "all criteria are still computed and reported for every site",
+    )
     args = parser.parse_args()
 
     config = yaml.safe_load(args.config.read_text())
@@ -118,6 +123,8 @@ def main() -> None:
     experiment_name = config["experiment_name"] + ("_SMOKE_TEST" if args.smoke_test else "")
     if args.model_name:
         experiment_name += "_" + args.model_name.replace("/", "_")
+    if args.exclude_sites_from_selection:
+        experiment_name += "__selection_excludes_" + "_".join(args.exclude_sites_from_selection)
     if args.smoke_test:
         config.update(c1_num_permutations=50, c2_num_bootstrap=50, c3_num_permutations=20)
     provenance = collect_run_provenance()
@@ -145,6 +152,7 @@ def main() -> None:
         "smoke_test": args.smoke_test,
         "sites": site_labels,
         "c1_bonferroni_threshold_development": c1_threshold,
+        "sites_excluded_from_analysis_site_selection": args.exclude_sites_from_selection,
         "concepts": {},
     }
 
@@ -173,7 +181,10 @@ def main() -> None:
                 flush=True,
             )
 
-        passing_sites = [label for label, result in development_by_site.items() if result["passes_all"]]
+        passing_sites = [
+            label for label, result in development_by_site.items()
+            if result["passes_all"] and label not in args.exclude_sites_from_selection
+        ]
         selected_site, confirmation_result = None, None
         if passing_sites:
             selected_site = min(

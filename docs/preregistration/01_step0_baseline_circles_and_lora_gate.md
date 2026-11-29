@@ -329,3 +329,30 @@ fine-tuning.**
 
 **1g. Provenance.** Every results summary records `git rev-parse HEAD` and a dirty-tree flag. Non-smoke
 runs refuse to start from a dirty working tree.
+
+### Amendment 2 (PROPOSED, awaiting David's approval): 2026-11-28, after Step 0 results, before any Part B data
+**The problem.**
+- Step 0, run exactly as pre-registered at commit 408e89a, selected `L0_embed` as the months analysis
+  site. It passed C1–C3 with the lowest development C3 error, 8.1°.
+- This is a design flaw in A.4 that we did not anticipate. It was not tuned on gate data.
+- **Structural reason (independent of results):** at `L0_embed` each month's representation is its token
+  embedding plus a position embedding. LoRA (B.4) targets only `c_attn`, `c_proj` and `c_fc`, never
+  `wte`/`wpe`. So LoRA cannot change this site at all, and S ≡ 0 for every LoRA condition by
+  construction. The gate's LoRA question would be answered by architecture, not data.
+- **The confirmation step is also vacuous at L0.** Template variation does not change the
+  *between-month* differences there, which is why the C2 bootstrap CI has zero width and why the
+  confirmation templates reproduce the development statistics exactly.
+
+**The proposed rule.** Apply the same A.4 selection rule (smallest development C3 error among sites
+passing C1–C3, then confirm on confirmation templates), but with `L0_embed` *not eligible* as the gate
+analysis site.
+- On the existing Step 0 development results this selects **L2** (8.5°; L1 is 8.6°, L12 fails C2).
+- Confirmation at L2 is computed by
+  `scripts/run_step0_baseline_calendar_circles.py --exclude-sites-from-selection L0_embed`.
+- All other Part A results stand as reported, including months = PRESENT and the per-site results at L0.
+- Gate metrics are still computed and reported at all 13 sites as secondary, including L0 for full
+  fine-tuning.
+
+**Researcher degrees of freedom.** This amendment is made after seeing Step 0 results. We limit
+flexibility by (a) excluding a site only for the structural reason above and (b) applying the unchanged
+selection rule, not choosing a layer by hand.
