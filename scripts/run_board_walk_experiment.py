@@ -203,6 +203,10 @@ def main() -> None:
         "--allow-unregistered-run", action="store_true",
         help="permit a non-smoke run of a config with preregistered: false (exploration only; never for results)",
     )
+    parser.add_argument(
+        "--allow-dirty-tree", action="store_true",
+        help="permit a non-smoke run from a working tree with uncommitted changes (recorded in run_summary.json)",
+    )
     args = parser.parse_args()
 
     started = time.time()
@@ -214,6 +218,11 @@ def main() -> None:
         sys.exit(
             f"{args.config} is not pre-registered (preregistered: false). Run with --smoke-test for a pipeline "
             "check, or pre-register the experiment first."
+        )
+    if not args.smoke_test and git_state["git_dirty"] and not args.allow_dirty_tree:
+        sys.exit(
+            "The working tree has uncommitted changes; a non-smoke run must start from a clean commit so its "
+            "results can be traced to the frozen pre-registration (or pass --allow-dirty-tree, which is recorded)."
         )
     if args.device is not None:
         config["training"]["device"] = args.device
@@ -229,6 +238,14 @@ def main() -> None:
     run_directory.mkdir(parents=True, exist_ok=True)
     device = resolve_device(config["training"]["device"])
     run_seeds = derive_run_seeds(seed)
+    computed_sites = (
+        board_residual_stream_site_names(int(model_config["n_layers"]))
+        if geometry_config.get("sites", "all") == "all"
+        else list(geometry_config["sites"])
+    )
+    primary_site = geometry_config.get("primary_site")
+    if primary_site is not None and primary_site not in computed_sites:
+        sys.exit(f"geometry.primary_site {primary_site!r} is not among the computed sites {computed_sites}.")
     print(f"[board-walk] {topology} seed={seed} device={device} -> {run_directory}", flush=True)
 
     datasets = build_board_walk_datasets(
@@ -287,6 +304,9 @@ def main() -> None:
         "smoke_test": args.smoke_test,
         "preregistered": bool(config.get("preregistered", False)),
         "preregistration_status": config.get("preregistration_status"),
+        "allow_dirty_tree": bool(args.allow_dirty_tree),
+        "allow_unregistered_run": bool(args.allow_unregistered_run),
+        "primary_site": primary_site,
         "topology": topology,
         "seed": seed,
         "run_seeds": run_seeds,

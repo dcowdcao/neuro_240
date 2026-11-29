@@ -34,7 +34,7 @@ from functools import lru_cache
 import numpy as np
 import torch
 from ripser import ripser
-from scipy.stats import spearmanr
+from scipy.stats import rankdata, spearmanr
 
 from src.analysis.circular_geometry_metrics import euclidean_distance_matrix, upper_triangle_values
 from src.data.board_topologies import SUPPORTED_TOPOLOGIES, compute_geodesic_distance_matrix
@@ -221,6 +221,232 @@ def seam_pair_rsa(node_representations: np.ndarray, board_size: int, topology_a:
     )
 
 
+# --------------------------------------------------------------------------- inference for RSA (pre-registration 02)
+#
+# Both tests resample NODES (board squares), never pairs: the ~2000 pairwise distances of 64 nodes are
+# not independent.
+#   node permutation  shuffle which square each representation row belongs to (the "no board structure"
+#                     null); p = (1 + #{null >= observed}) / (1 + num_permutations), one-sided.
+#   node bootstrap    resample the 64 squares with replacement, drop pairs of a square with its own copy,
+#                     recompute; percentile interval. This is the test of a DIFFERENCE between candidates
+#                     (Nili et al. 2014): the permutation null only says the representation is structured.
+
+def _standardized_ranks(values: np.ndarray, axis: int = -1) -> np.ndarray:
+    """Average ranks along ``axis``, centered and scaled to unit norm, so a dot product is Spearman's rho."""
+    ranks = rankdata(values, axis=axis)
+    ranks = ranks - ranks.mean(axis=axis, keepdims=True)
+    norms = np.linalg.norm(ranks, axis=axis, keepdims=True)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return ranks / norms  # NaN for a constant vector
+
+
+def _node_permutations(rng: np.random.Generator, num_nodes: int, num_permutations: int) -> np.ndarray:
+    return np.stack([rng.permutation(num_nodes) for _ in range(num_permutations)]) if num_permutations else np.empty((0, num_nodes), dtype=int)
+
+
+def _percentile_interval(samples: np.ndarray, confidence_level: float) -> tuple[float, float]:
+    finite = samples[np.isfinite(samples)]
+    if finite.size == 0:
+        return float("nan"), float("nan")
+    tail = 100.0 * (1.0 - confidence_level) / 2.0
+    return float(np.percentile(finite, tail)), float(np.percentile(finite, 100.0 - tail))
+
+
+def _one_sided_permutation_p_value(observed: float, null_samples: np.ndarray) -> float:
+    return float((1 + np.sum(null_samples >= observed)) / (1 + null_samples.size))
+
+
+@dataclass
+class RsaSelectionStatistics:
+    """Own-topology RSA margin with node-permutation and node-bootstrap inference (one model, site, checkpoint)."""
+
+    own_topology: str
+    rho_by_candidate: dict[str, float]
+    argmax_candidate: str
+    best_other_candidate: str
+    margin: float  # rho_own - max over other candidates of rho
+    margin_permutation_p_value: float
+    own_rho_permutation_p_value: float
+    margin_bootstrap_lower: float
+    margin_bootstrap_upper: float
+    confidence_level: float
+    num_permutations: int
+    num_bootstrap_resamples: int
+
+    def own_topology_selected(self, significance_level: float) -> bool:
+        """Pre-registration 02 criterion: margin > 0, bootstrap lower bound > 0, permutation p <= alpha."""
+        return bool(
+            self.margin > 0 and self.margin_bootstrap_lower > 0 and self.margin_permutation_p_value <= significance_level
+        )
+
+    def own_rho_related(self, significance_level: float) -> bool:
+        """rho_own > 0 with node-permutation p <= alpha (the representation reflects its own board at all)."""
+        return bool(self.rho_by_candidate[self.own_topology] > 0 and self.own_rho_permutation_p_value <= significance_level)
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def rsa_selection_statistics(
+    node_representations: np.ndarray,
+    board_size: int,
+    own_topology: str,
+    candidate_topologies: tuple[str, ...] = SUPPORTED_TOPOLOGIES,
+    num_permutations: int = 1000,
+    num_bootstrap_resamples: int = 1000,
+    confidence_level: float = 0.95,
+    rng: np.random.Generator | None = None,
+) -> RsaSelectionStatistics:
+    """Margin of the own topology over the best other candidate, with node-level inference.
+
+    ``rho_by_candidate`` equals rsa_model_selection_matrix (Spearman with average ranks).
+    """
+    candidate_topologies = tuple(candidate_topologies)
+    if own_topology not in candidate_topologies or len(candidate_topologies) < 2:
+        raise ValueError("own_topology must be one of at least two candidate_topologies.")
+    rng = np.random.default_rng(0) if rng is None else rng
+    distances = representation_distance_matrix(node_representations)
+    num_nodes = distances.shape[0]
+    rows, cols = np.triu_indices(num_nodes, k=1)
+    geodesics = np.stack([_cached_geodesic_distance_matrix(topology, board_size) for topology in candidate_topologies])
+    own_index = candidate_topologies.index(own_topology)
+    other_indices = [index for index in range(len(candidate_topologies)) if index != own_index]
+    geodesic_ranks = _standardized_ranks(geodesics[:, rows, cols], axis=1).T  # [num_pairs, num_candidates]
+
+    def margins_of(rhos: np.ndarray) -> np.ndarray:  # rhos [..., num_candidates]
+        return rhos[..., own_index] - rhos[..., other_indices].max(axis=-1)
+
+    observed_rhos = _standardized_ranks(distances[rows, cols]) @ geodesic_ranks
+    observed_margin = float(margins_of(observed_rhos))
+
+    permutations = _node_permutations(rng, num_nodes, num_permutations)
+    if num_permutations:
+        permuted_values = distances[permutations[:, rows], permutations[:, cols]]  # [num_permutations, num_pairs]
+        null_rhos = _standardized_ranks(permuted_values, axis=1) @ geodesic_ranks
+        margin_p = _one_sided_permutation_p_value(observed_margin, margins_of(null_rhos))
+        own_rho_p = _one_sided_permutation_p_value(float(observed_rhos[own_index]), null_rhos[:, own_index])
+    else:
+        margin_p = own_rho_p = float("nan")
+
+    bootstrap_margins = np.empty(num_bootstrap_resamples)
+    for resample in range(num_bootstrap_resamples):
+        sampled = rng.integers(0, num_nodes, size=num_nodes)
+        nodes_a, nodes_b = sampled[rows], sampled[cols]
+        keep = nodes_a != nodes_b
+        nodes_a, nodes_b = nodes_a[keep], nodes_b[keep]
+        resampled_geodesic_ranks = _standardized_ranks(geodesics[:, nodes_a, nodes_b], axis=1).T
+        bootstrap_margins[resample] = margins_of(_standardized_ranks(distances[nodes_a, nodes_b]) @ resampled_geodesic_ranks)
+    lower, upper = _percentile_interval(bootstrap_margins, confidence_level)
+
+    rho_by_candidate = {topology: float(observed_rhos[index]) for index, topology in enumerate(candidate_topologies)}
+    best_other = max((candidate_topologies[index] for index in other_indices), key=rho_by_candidate.get)
+    return RsaSelectionStatistics(
+        own_topology=own_topology,
+        rho_by_candidate=rho_by_candidate,
+        argmax_candidate=max(candidate_topologies, key=rho_by_candidate.get),
+        best_other_candidate=best_other,
+        margin=observed_margin,
+        margin_permutation_p_value=margin_p,
+        own_rho_permutation_p_value=own_rho_p,
+        margin_bootstrap_lower=lower,
+        margin_bootstrap_upper=upper,
+        confidence_level=confidence_level,
+        num_permutations=num_permutations,
+        num_bootstrap_resamples=num_bootstrap_resamples,
+    )
+
+
+@dataclass
+class SeamPairStatistics:
+    """Seam-pair RSA difference (own minus partner gluing) with node-level inference."""
+
+    own_topology: str
+    partner_topology: str
+    num_differing_pairs: int
+    rho_own: float
+    rho_partner: float
+    difference: float  # rho_own - rho_partner on the pairs whose geodesic distance differs
+    permutation_p_value: float
+    bootstrap_lower: float
+    bootstrap_upper: float
+    confidence_level: float
+    num_permutations: int
+    num_bootstrap_resamples: int
+
+    def own_gluing_selected(self, significance_level: float) -> bool:
+        """Pre-registration 02 criterion: difference > 0, bootstrap lower bound > 0, permutation p <= alpha."""
+        return bool(self.difference > 0 and self.bootstrap_lower > 0 and self.permutation_p_value <= significance_level)
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def seam_pair_statistics(
+    node_representations: np.ndarray,
+    board_size: int,
+    own_topology: str,
+    partner_topology: str,
+    num_permutations: int = 1000,
+    num_bootstrap_resamples: int = 1000,
+    confidence_level: float = 0.95,
+    rng: np.random.Generator | None = None,
+) -> SeamPairStatistics:
+    """seam_pair_rsa(own, partner) difference with node-permutation p and node-bootstrap interval.
+
+    Under permutation the set of differing pairs stays fixed (it is defined by the two geodesic matrices)
+    while the representation rows are shuffled. In a bootstrap resample a pair of sampled squares is kept
+    if the two squares differ and their geodesic distance differs between the two gluings.
+    """
+    rng = np.random.default_rng(0) if rng is None else rng
+    distances = representation_distance_matrix(node_representations)
+    num_nodes = distances.shape[0]
+    rows, cols = np.triu_indices(num_nodes, k=1)
+    geodesics = np.stack([_cached_geodesic_distance_matrix(own_topology, board_size), _cached_geodesic_distance_matrix(partner_topology, board_size)])
+    differs = geodesics[0] != geodesics[1]
+    pair_mask = differs[rows, cols]
+    if pair_mask.sum() < 3:
+        raise ValueError(f"{own_topology} and {partner_topology} differ on fewer than 3 pairs at board_size={board_size}.")
+    masked_rows, masked_cols = rows[pair_mask], cols[pair_mask]
+    geodesic_ranks = _standardized_ranks(geodesics[:, masked_rows, masked_cols], axis=1).T  # [num_masked, 2]
+
+    observed = _standardized_ranks(distances[masked_rows, masked_cols]) @ geodesic_ranks
+    observed_difference = float(observed[0] - observed[1])
+
+    permutations = _node_permutations(rng, num_nodes, num_permutations)
+    if num_permutations:
+        null = _standardized_ranks(distances[permutations[:, masked_rows], permutations[:, masked_cols]], axis=1) @ geodesic_ranks
+        p_value = _one_sided_permutation_p_value(observed_difference, null[:, 0] - null[:, 1])
+    else:
+        p_value = float("nan")
+
+    bootstrap_differences = np.empty(num_bootstrap_resamples)
+    for resample in range(num_bootstrap_resamples):
+        sampled = rng.integers(0, num_nodes, size=num_nodes)
+        nodes_a, nodes_b = sampled[rows], sampled[cols]
+        keep = (nodes_a != nodes_b) & differs[nodes_a, nodes_b]
+        nodes_a, nodes_b = nodes_a[keep], nodes_b[keep]
+        if nodes_a.size < 3:
+            bootstrap_differences[resample] = np.nan
+            continue
+        rhos = _standardized_ranks(distances[nodes_a, nodes_b]) @ _standardized_ranks(geodesics[:, nodes_a, nodes_b], axis=1).T
+        bootstrap_differences[resample] = rhos[0] - rhos[1]
+    lower, upper = _percentile_interval(bootstrap_differences, confidence_level)
+    return SeamPairStatistics(
+        own_topology=own_topology,
+        partner_topology=partner_topology,
+        num_differing_pairs=int(pair_mask.sum()),
+        rho_own=float(observed[0]),
+        rho_partner=float(observed[1]),
+        difference=observed_difference,
+        permutation_p_value=p_value,
+        bootstrap_lower=lower,
+        bootstrap_upper=upper,
+        confidence_level=confidence_level,
+        num_permutations=num_permutations,
+        num_bootstrap_resamples=num_bootstrap_resamples,
+    )
+
+
 def classical_mds_embedding(distance_matrix: np.ndarray, num_dimensions: int | None = None) -> np.ndarray:
     """Classical (Torgerson) MDS coordinates; keeps all positive-eigenvalue dimensions if num_dimensions is None.
 
@@ -343,9 +569,10 @@ def persistent_homology_betti_summary(
     Betti numbers over every field (both deformation-retract to a circle), so homology cannot separate
     them; only metric structure (seam_pair_rsa) or orientability can.
 
-    The default threshold fraction 0.25 is a PLACEHOLDER to be fixed by the pre-registration. Validation
-    on 8x8 boards (tests/test_board_walk_training_and_geometry.py) shows it is too low: unit-square
-    (4-cycle) bars and sampling-noise bars exceed it, so it overcounts H1.
+    The default threshold fraction 0.25 is a legacy placeholder. Pre-registration 02 fixes 0.43 (set in
+    configs/board_walk_experiment_8x8.yaml). Validation on 8x8 boards (tests/test_board_walk_training_and_geometry.py)
+    shows 0.25 is too low (unit-square and sampling-noise bars exceed it) and that even 0.43 recovers the
+    ground truth only on noise-free embeddings, so homology is descriptive only in pre-registration 02.
     """
     return persistent_homology_betti_summary_from_distance_matrix(
         representation_distance_matrix(node_representations),
