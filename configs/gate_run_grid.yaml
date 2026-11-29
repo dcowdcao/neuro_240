@@ -130,14 +130,14 @@ phases:
   seeds:
     # --- months
     - {conditions: [T-lora4, T-lora16, T-lora64, T-full], concept: months, swap_arm: april_august,
-       learning_rate: SELECTED_FROM_SWEEP, seeds: [1, 2]}
+       learning_rate: SELECTED_FROM_SWEEP, seeds: [0, 1, 2]}  # seed 0 rerun here (Amendment 11)
     - {conditions: [T-lora4, T-lora16, T-lora64, T-full], concept: months, swap_arm: july_august,
        learning_rate: SELECTED_FROM_SWEEP, seeds: [0, 1, 2]}
     - {conditions: [NC-true-full, NC-true-lora64], concept: months, swap_arm: april_august, arm_label: months,
        learning_rate: SELECTED_FROM_SWEEP, seeds: [0, 1, 2]}
     # --- days of week
     - {conditions: [T-lora4, T-lora16, T-lora64, T-full], concept: days_of_week, swap_arm: tuesday_friday,
-       learning_rate: SELECTED_FROM_SWEEP, seeds: [1, 2]}
+       learning_rate: SELECTED_FROM_SWEEP, seeds: [0, 1, 2]}  # seed 0 rerun here (Amendment 11)
     - {conditions: [NC-true-full, NC-true-lora64], concept: days_of_week, swap_arm: tuesday_friday,
        arm_label: days_of_week, learning_rate: SELECTED_FROM_SWEEP, seeds: [0, 1, 2]}
     # --- shared by both concepts (once): swap_arm irrelevant to the capital-fact training data; months LRs

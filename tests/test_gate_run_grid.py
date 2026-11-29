@@ -88,11 +88,11 @@ def fake_volume(final_steps: dict[str, int]):
     return read
 
 
-def test_grid_has_72_uniquely_named_runs(runs):
-    assert len(runs) == 72
-    assert len({r["run_name"] for r in runs}) == 72
+def test_grid_has_80_uniquely_named_runs(runs):
+    assert len(runs) == 80  # Amendment 11: seed 0 of each primary arm is rerun in the seeds phase (+8)
+    assert len({r["run_name"] for r in runs}) == 80
     assert all(r["config"]["run_name"] == r["run_name"] for r in runs)
-    assert Counter(r["phase"] for r in runs) == {"diagnostic_v3": 2, "lr_sweep_v2": 24, "seeds": 46}
+    assert Counter(r["phase"] for r in runs) == {"diagnostic_v3": 2, "lr_sweep_v2": 24, "seeds": 54}
     # The v1 sweep (outcome E) is on the volume only, not in the active grid.
     assert not any(r["phase"] == "lr_sweep" or r["run_name"].startswith("lr_sweep__") for r in runs)
 
@@ -129,7 +129,7 @@ def test_amendment7_settings_on_every_run(runs):
         config = run["config"]
         assert config["loss_mode"] == "answer_only_separate_means" and config["wikitext_loss_weight"] == 1.0
         assert config["relation_examples_per_batch"] == 24 and config["wikitext_chunks_per_batch"] == 8
-        assert config["eval_every_steps"] == 100 and config["geometry_every_steps"] == 500
+        assert config["eval_every_steps"] == 100 and config["geometry_every_steps"] == 100  # Amendment 11 (was 500)
         assert config["warmup_steps"] == 50
         assert config["early_stopping_patience_evaluations"] == 5 and config["early_stopping_min_delta"] == 0.01
         assert config["early_stopping_min_steps"] == 200  # Amendment 9 (was 1000 under Amendment 7a)
@@ -184,13 +184,12 @@ def test_lr_sweep_v2_has_24_runs(runs):
 
 def test_seed_phase_treatment_arms_and_seeds(runs):
     seeds = [r for r in runs if r["phase"] == "seeds" and r["condition"] in TREATMENTS]
-    expected = Counter({(c, "april_august", s): 1 for c in TREATMENTS for s in (1, 2)})
-    expected.update({(c, "july_august", s): 1 for c in TREATMENTS for s in (0, 1, 2)})
-    expected.update({(c, "tuesday_friday", s): 1 for c in TREATMENTS for s in (1, 2)})
+    expected = Counter({(c, arm, s): 1 for c in TREATMENTS for arm in ("april_august", "july_august", "tuesday_friday")
+                        for s in (0, 1, 2)})
     assert Counter(key(r) for r in seeds) == expected
-    assert len(seeds) == 28
-    # Each primary arm's seed 0 is the sweep run at the selected LR, so it is not repeated in the seeds phase.
-    assert not any(r["config"]["seed"] == 0 and r["config"]["swap_arm"] in PRIMARY_ARM.values() for r in seeds)
+    assert len(seeds) == 36
+    # Amendment 11: seed 0 of each primary arm is rerun in the seeds phase (with per-checkpoint weights).
+    assert sum(r["config"]["seed"] == 0 and r["config"]["swap_arm"] in PRIMARY_ARM.values() for r in seeds) == 8
 
 
 def test_true_order_controls_are_per_concept(runs):
@@ -256,7 +255,7 @@ def test_unresolved_learning_rates_are_refused_per_concept(grid):
     unresolved = set(gate_app.runs_with_unselected_learning_rate(months_only))
     # Months filled: months treatments, NC-true (months) and NC-unrel (months LRs) resolve; days runs do not.
     assert unresolved == {r["run_name"] for r in seeds if r["concept"] == "days_of_week"}
-    assert len(unresolved) == 14
+    assert len(unresolved) == 18  # days: 12 treatments (seeds 0-2, Amendment 11) + 6 NC-true
     gate_app.refuse_unselected_learning_rates([r for r in seeds if r["concept"] == "months"])
     with pytest.raises(SystemExit, match=r"selected_learning_rates\.days_of_week\.T-full"):
         gate_app.refuse_unselected_learning_rates(seeds)
@@ -329,7 +328,7 @@ def test_only_patterns_select_runs_and_reject_typos(runs):
     assert len(gate_app.select_runs(runs, "lr_sweep_v2__*__tuesday_friday__*")) == 12
     assert len(gate_app.select_runs(runs, "diagnostic_v3__*")) == 2
     assert len(gate_app.select_runs(runs, "seeds__*july_august*, seeds__NC-*")) == 12 + 18
-    assert len(gate_app.select_runs(runs, "")) == 72
+    assert len(gate_app.select_runs(runs, "")) == 80
     with pytest.raises(SystemExit, match="matched no run"):
         gate_app.select_runs(runs, "lr_sweep__*")  # the v1 sweep is not in the active grid
     with pytest.raises(SystemExit, match="matched no run"):
@@ -379,11 +378,11 @@ def test_confirm_estimate_must_equal_total_to_the_cent(runs):
 
 def test_estimate_summary_of_the_full_grid(runs):
     summary = gate_app.estimate_summary(runs)
-    assert summary["runs"] == 72 and summary["gpu_minutes"] == 72 * 12.0
-    assert summary["worst_case_gpu_minutes"] == 72 * 35.0
-    assert summary["total_usd"] == pytest.approx(round(72 * 12.0 * USD_PER_MINUTE, 2))
-    assert summary["worst_case_total_usd"] == pytest.approx(round(72 * 35.0 * USD_PER_MINUTE, 2))
-    assert {p: e["runs"] for p, e in summary["by_phase"].items()} == {"diagnostic_v3": 2, "lr_sweep_v2": 24, "seeds": 46}
+    assert summary["runs"] == 80 and summary["gpu_minutes"] == 80 * 12.0
+    assert summary["worst_case_gpu_minutes"] == 80 * 35.0
+    assert summary["total_usd"] == pytest.approx(round(80 * 12.0 * USD_PER_MINUTE, 2))
+    assert summary["worst_case_total_usd"] == pytest.approx(round(80 * 35.0 * USD_PER_MINUTE, 2))
+    assert {p: e["runs"] for p, e in summary["by_phase"].items()} == {"diagnostic_v3": 2, "lr_sweep_v2": 24, "seeds": 54}
 
 
 # ----------------------------------------------------------------------------------------- Amendment 7a controls
@@ -397,13 +396,13 @@ def test_each_control_matches_its_seed_matched_treatment(grid):
         concept = "months" if control["condition"] in NC_UNREL else control["concept"]
         treatment, seed = MATCHED_TREATMENT[control["condition"]], control["config"]["seed"]
         lr = gate_app._format_learning_rate(SELECTED[concept][treatment])
-        expected = (f"lr_sweep_v2__{treatment}__{PRIMARY_ARM[concept]}__lr{lr}__seed0" if seed == 0
-                    else f"seeds__{treatment}__{PRIMARY_ARM[concept]}__seed{seed}")
+        del lr  # Amendment 11: every seed (including 0) matches its seeds-phase run, whose name has no LR
+        expected = f"seeds__{treatment}__{PRIMARY_ARM[concept]}__seed{seed}"
         expected_matches[control["run_name"]] = expected
         assert control["config"]["extra"]["matched_treatment_run"] == expected
     names = {r["run_name"] for r in filled}
     assert set(expected_matches.values()) <= names
-    assert not any(m.startswith("diagnostic_v3__") for m in expected_matches.values())
+    assert not any(m.startswith(("diagnostic_v3__", "lr_sweep_v2__")) for m in expected_matches.values())
 
     # Every treatment stops at a different step, so a mix-up is visible.
     final_steps = {r["run_name"]: 1000 + 100 * i for i, r in enumerate(filled) if r["condition"] in TREATMENTS}
@@ -459,8 +458,7 @@ def test_resolution_reads_only_controls_matched_treatments(grid):
     assert requested == []
     gate_app.resolve_control_num_steps([r for r in filled if r["condition"] in NC_UNREL], reader)
     assert sorted(set(requested)) == sorted(
-        ["lr_sweep_v2__T-full__april_august__lr3e-05__seed0", "lr_sweep_v2__T-lora64__april_august__lr1e-03__seed0"]
-        + [f"seeds__{t}__april_august__seed{s}" for t in ("T-full", "T-lora64") for s in (1, 2)])
+        [f"seeds__{t}__april_august__seed{s}" for t in ("T-full", "T-lora64") for s in (0, 1, 2)])
 
 
 def test_geometry_metrics_hook_is_optional():

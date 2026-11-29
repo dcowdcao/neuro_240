@@ -570,3 +570,28 @@ wordings were not evaluated per template, and stay unseen.
 - **Next step:** the two Amendment 7d diagnostic runs, repeated as phase `diagnostic_v3`. If neither
   reaches 90% validation exact match on critical items at its best checkpoint, we report to David before any
   further spend.
+
+### Amendment 11 (ADOPTED, directed by David, 2026-11-29): save weights and activations at every checkpoint; rerun seed 0 in the main phase
+Made before the main experiment was launched and before any geometry was examined.
+- **Weights:**
+  - Every run saves its weights at **every evaluation checkpoint** (every 100 steps, plus the stopping step),
+    in `checkpoint_weights/step<NNNNN>/`: LoRA adapter files, or a full **fp32** state dict (an fp16 round-trip
+    changed WikiText perplexity 55.93 → 56.08 in a reload check, so fp16 is not exact).
+  - Step 0 is not saved, because it is the public pretrained `gpt2`.
+  - Previously only the final weights were saved. The best-validation checkpoint (Amendment 9) and every
+    intermediate model are needed for SAE/BSF experiment C and for any GPT-2 interventions.
+- **Activations (the geometry probe set):** extracted at **every evaluation** (`geometry_every_steps` 500 → 100),
+  plus at new bests and the stopping step as before. This gives the full trajectory at the evaluation
+  resolution.
+- **Training is unchanged.** Same data, loss, optimizer, schedule, evaluation, early stopping, and learning
+  rates.
+- **Seed 0 of each primary arm** (April↔August, Tuesday↔Friday × 4 methods = 8 runs) is **rerun in the
+  main (`seeds`) phase**:
+  - The `lr_sweep_v2` seed-0 runs saved only final weights and ran at an earlier commit, so they are now
+    used **only for learning-rate selection**.
+  - All three seeds of every analyzed condition therefore come from the same code and have complete
+    checkpoints.
+  - Seed-0 controls match the new seed-0 runs. Only `seeds`-phase runs are matchable.
+  - The main phase grows from 46 to 54 runs: 36 treatments + 18 controls.
+- **Storage:** about 100–110 GB on the Modal Volume (full fine-tuning checkpoints in fp32, about 650 MB each). Volumes include 1 TiB/month free, then $0.09/GiB/month
+  (modal.com/pricing, checked 2026-11-29).

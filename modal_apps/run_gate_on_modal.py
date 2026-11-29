@@ -63,7 +63,9 @@ PROTOCOLS = ("v1", "amendment7")
 CONTROL_MATCHED_TREATMENT = {"NC-true-full": "T-full", "NC-unrel-full": "T-full",
                              "NC-true-lora64": "T-lora64", "NC-unrel-lora64": "T-lora64"}
 # Phases whose runs can be a control's matched treatment (the diagnostic is calibration, not a grid run).
-MATCHABLE_TREATMENT_PHASES = ("lr_sweep_v2", "seeds")
+# Amendment 11: seed 0 is rerun in the seeds phase (with per-checkpoint weights), so only seeds-phase runs match;
+# the lr_sweep_v2 runs are used for learning-rate selection only.
+MATCHABLE_TREATMENT_PHASES = ("seeds",)
 SMOKE_TEST_SUFFIX = "_SMOKE_TEST"
 GEOMETRY_METRICS_FUNCTION_NAME = "compute_geometry_metrics_for_run_directory"
 GEOMETRY_METRICS_FILENAME = "geometry_metrics_by_checkpoint.jsonl"
@@ -278,7 +280,7 @@ def is_control_condition(condition: str) -> bool:
 def find_matched_treatment_run(control: dict, runs: list[dict]) -> dict | None:
     """The seed-matched treatment of a control (Amendment 7a): condition CONTROL_MATCHED_TREATMENT[control],
     same swap_arm (the concept's primary arm), seed and learning rate, in a MATCHABLE_TREATMENT_PHASES phase.
-    For seed 0 that is the lr_sweep_v2 run at the selected LR. None while the LR is still SELECTED_FROM_SWEEP."""
+    Amendment 11: for every seed, including 0, that is the seeds-phase run. None while the LR is still SELECTED_FROM_SWEEP."""
     config = control["config"]
     if config["learning_rate"] == SELECTED_FROM_SWEEP:
         return None

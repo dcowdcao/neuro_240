@@ -71,6 +71,9 @@ class GateRunConfig:
     early_stopping_min_delta: float = 0.01
     early_stopping_min_steps: int = 1000
     num_train_statements_scored: int = 96
+    # Amendment 11: save model weights at EVERY evaluation checkpoint (except step 0 = pretrained GPT-2), to
+    # checkpoint_weights/step<NNNNN>/ (LoRA: adapter files; full: fp32 state dict). Training is unaffected.
+    save_weights_every_evaluation: bool = False
     num_wikitext_validation_chunks: int = 200
     device: str = "cpu"
     save_final_weights: bool = True
@@ -361,6 +364,19 @@ def run_gate_finetuning(
     metric_history: list[tuple[int, float]] = []
     geometry_steps_saved: list[int] = []
 
+    weight_steps_saved: list[int] = []
+
+    def save_checkpoint_weights(step: int) -> None:
+        directory = output_dir / "checkpoint_weights" / f"step{step:05d}"
+        directory.mkdir(parents=True, exist_ok=True)
+        if config.method == "lora":
+            model.save_pretrained(directory)
+        else:
+            # fp32, not fp16: an fp16 round-trip measurably changed the model (WikiText ppl 55.93 -> 56.08 in a
+            # reload check), and saved checkpoints must reproduce the trained model exactly.
+            torch.save({k: v.detach().float().cpu() for k, v in model.state_dict().items()}, directory / "full_weights_fp32.pt")
+        weight_steps_saved.append(step)
+
     def extract_geometry(step: int) -> None:
         np.savez_compressed(output_dir / f"geometry_step{step:05d}.npz", **extract_geometry_activations(model, config.device))
         geometry_steps_saved.append(step)
@@ -376,6 +392,8 @@ def run_gate_finetuning(
         print(format_progress_line(config.run_name, record, stopping_metric), flush=True)
         if config.geometry_every_steps is None or step % config.geometry_every_steps == 0:
             extract_geometry(step)
+        if config.save_weights_every_evaluation and step > 0:
+            save_checkpoint_weights(step)
         if on_checkpoint is not None:
             on_checkpoint(record)
         return record
@@ -452,5 +470,6 @@ def run_gate_finetuning(
                        metric_history=metric_history,
                        primary_analysis_step=best_step)  # Amendment 9: the best validation checkpoint
     summary["geometry_steps_saved"] = sorted(geometry_steps_saved)
+    summary["weight_steps_saved"] = sorted(weight_steps_saved)
     (output_dir / "run_complete.json").write_text(json.dumps(summary, indent=2))
     return summary
