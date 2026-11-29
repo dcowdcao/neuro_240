@@ -37,6 +37,7 @@ from src.analysis.extract_concept_token_activations import (
     residual_stream_site_names,
 )
 from src.data.generate_modular_arithmetic_dataset import (
+    MODULAR_FRAME_SPLIT,
     NUMBER_CONTEXT_TEMPLATES,
     NUMBER_WORDS,
     SCORING_SETS,
@@ -72,7 +73,8 @@ class ModularRunConfig:
     learning_rate: float = 1e-4
     seed: int = 0
     num_steps: int = 3000  # FIXED budget (pre-registration 04 draft, section 2.4)
-    checkpoint_steps: list[int] | None = None  # None = dense_checkpoint_steps(num_steps)
+    checkpoint_steps: list[int] | None = None  # None = dense_checkpoint_steps(num_steps, checkpoint_segments)
+    checkpoint_segments: list | None = None  # [[end or None, spacing], ...]; None = DENSE_CHECKPOINT_SEGMENTS
     relation_examples_per_batch: int = 24  # gate Amendment 7c
     wikitext_chunks_per_batch: int = 8
     wikitext_chunk_tokens: int = 64
@@ -82,6 +84,7 @@ class ModularRunConfig:
     weight_decay: float = 0.0  # gate value; see the draft's open decisions
     num_wikitext_validation_chunks: int = 200
     max_statements_per_scoring_set: int | None = None  # None = every statement (smoke tests subsample)
+    held_out_train_frames_scored: int | None = None  # None = all 16 train frames; k = the first k (cost option e)
     save_weights_every_checkpoint: bool = True
     save_predictions_every_checkpoint: bool = True
     device: str = "cpu"
@@ -103,8 +106,15 @@ def dense_checkpoint_steps(num_steps: int, segments=DENSE_CHECKPOINT_SEGMENTS) -
 
 # ----------------------------------------------------------------------------------------------- evaluation
 
-def subsample_scoring_sets(pool: dict, max_per_set: int | None, seed: int = 0) -> dict[str, list[ModularArithmeticStatement]]:
+def subsample_scoring_sets(pool: dict, max_per_set: int | None, seed: int = 0,
+                           held_out_train_frames_scored: int | None = None) -> dict[str, list[ModularArithmeticStatement]]:
+    """The scoring sets. `held_out_train_frames_scored` = k keeps held_out_facts__train_frames to the first k train
+    frames (fixed; every held-out fact and core stays in), the cost option (e). `max_per_set` subsamples every set at
+    random (smoke tests only)."""
     sets = {name: pool[name] for name in SCORING_SETS}
+    if held_out_train_frames_scored is not None:
+        kept = set(MODULAR_FRAME_SPLIT["train"][:held_out_train_frames_scored])
+        sets["held_out_facts__train_frames"] = [s for s in sets["held_out_facts__train_frames"] if s.frame_index in kept]
     if max_per_set is None:
         return sets
     rng = np.random.default_rng(seed)
@@ -113,33 +123,50 @@ def subsample_scoring_sets(pool: dict, max_per_set: int | None, seed: int = 0) -
             for name, statements in sets.items()}
 
 
-@torch.no_grad()
-def score_statements(model, tokenizer, statements: list[ModularArithmeticStatement], candidate_values: tuple[int, ...],
-                     max_batch_size: int = 256) -> dict[str, np.ndarray]:
-    """One forward pass per length bucket (no padding). Per item: top-1 token over the whole vocabulary, the argmax
-    among the candidate answer tokens (' 0' ... ' 12' or ' 24'), and log p(answer token)."""
-    device = next(model.parameters()).device
-    was_training = model.training
-    model.eval()
-    candidate_ids = torch.tensor([tokenizer.encode(f" {v}")[0] for v in candidate_values], device=device)
+def prepare_scoring_set(tokenizer, statements: list[ModularArithmeticStatement], candidate_values: tuple[int, ...]) -> dict:
+    """Tokenize once per run (not at every checkpoint): prompts bucketed by length (no padding), and the token ids of
+    the answer, of the ordinary sum a + b, of the mod-13 answer, and of the candidate answers."""
+    def token_id(value) -> int:
+        return tokenizer.encode(f" {value}")[0]
+
     token_lists = [tokenize_with_bos(tokenizer, s.prompt) for s in statements]
-    answer_ids = np.array([tokenizer.encode(" " + s.answer_word)[0] for s in statements])
-    top1 = np.zeros(len(statements), dtype=np.int64)
-    forced = np.zeros(len(statements), dtype=np.int64)
-    answer_log_prob = np.zeros(len(statements), dtype=np.float32)
     by_length: dict[int, list[int]] = defaultdict(list)
     for index, tokens in enumerate(token_lists):
         by_length[len(tokens)].append(index)
+    return {
+        "token_lists": token_lists, "indices_by_length": dict(sorted(by_length.items())),
+        "candidate_values": np.array(candidate_values), "candidate_ids": np.array([token_id(v) for v in candidate_values]),
+        "answer_ids": np.array([token_id(s.answer_word) for s in statements]),
+        "plain_sum_ids": np.array([token_id(s.plain_sum) for s in statements]),
+        "mod13_ids": np.array([token_id(s.mod13_answer) for s in statements]),
+        "answers": np.array([s.answer for s in statements]), "wraps": np.array([s.sum_wraps for s in statements]),
+    }
+
+
+@torch.no_grad()
+def score_prepared(model, prepared: dict, max_batch_size: int = 256) -> dict[str, np.ndarray]:
+    """One forward pass per length bucket, computing vocabulary logits at the LAST position only (`logits_to_keep=1`,
+    identical to slicing the full logits; checked for the base model and a peft LoRA model). Per item: top-1 token over
+    the whole vocabulary, the argmax among the candidate answer tokens, and log p(answer token)."""
+    device = next(model.parameters()).device
+    was_training = model.training
+    model.eval()
+    candidate_ids = torch.tensor(prepared["candidate_ids"], device=device)
+    answer_ids, token_lists = prepared["answer_ids"], prepared["token_lists"]
+    num_items = len(token_lists)
+    top1 = np.zeros(num_items, dtype=np.int64)
+    forced = np.zeros(num_items, dtype=np.int64)
+    answer_log_prob = np.zeros(num_items, dtype=np.float32)
     try:
-        for _, indices in sorted(by_length.items()):
+        for indices in prepared["indices_by_length"].values():
             for start in range(0, len(indices), max_batch_size):
                 batch_indices = indices[start : start + max_batch_size]
                 batch = torch.tensor([token_lists[i] for i in batch_indices], device=device)
-                logits = model(input_ids=batch).logits[:, -1, :].float()
+                logits = model(input_ids=batch, logits_to_keep=1).logits[:, -1, :].float()
                 log_probs = torch.log_softmax(logits, dim=-1)
                 targets = torch.tensor(answer_ids[batch_indices], device=device)
                 top1[batch_indices] = logits.argmax(dim=-1).cpu().numpy()
-                forced[batch_indices] = np.array(candidate_values)[logits[:, candidate_ids].argmax(dim=-1).cpu().numpy()]
+                forced[batch_indices] = prepared["candidate_values"][logits[:, candidate_ids].argmax(dim=-1).cpu().numpy()]
                 answer_log_prob[batch_indices] = log_probs.gather(1, targets[:, None]).squeeze(1).cpu().numpy()
     finally:
         model.train(was_training)
@@ -147,36 +174,43 @@ def score_statements(model, tokenizer, statements: list[ModularArithmeticStateme
             "answer_token_id": answer_ids}
 
 
+def score_statements(model, tokenizer, statements: list[ModularArithmeticStatement], candidate_values: tuple[int, ...],
+                     max_batch_size: int = 256) -> dict[str, np.ndarray]:
+    return score_prepared(model, prepare_scoring_set(tokenizer, statements, candidate_values), max_batch_size)
+
+
 def summarize_scores(name: str, statements: list[ModularArithmeticStatement], scores: dict[str, np.ndarray],
-                     tokenizer) -> dict[str, float]:
+                     tokenizer=None, prepared: dict | None = None) -> dict[str, float]:
     """exact_match / forced_choice / answer_loss for the whole set and for the wrap / no-wrap strata, plus how often
     the top-1 token is the ordinary sum a + b (the no-wrap error) or the mod-13 answer (for the controls)."""
-    plain_sum_ids = np.array([tokenizer.encode(f" {s.plain_sum}")[0] for s in statements])
-    mod13_ids = np.array([tokenizer.encode(f" {s.mod13_answer}")[0] for s in statements])
-    answers = np.array([s.answer for s in statements])
-    wraps = np.array([s.sum_wraps for s in statements])
+    if prepared is None:
+        prepared = prepare_scoring_set(tokenizer, statements, tuple(int(v) for v in np.unique([s.answer for s in statements])))
+    wraps = prepared["wraps"]
     exact = scores["top1_token_id"] == scores["answer_token_id"]
-    forced = scores["forced_choice_value"] == answers
+    forced = scores["forced_choice_value"] == prepared["answers"]
     record = {}
-    for stratum, mask in (("", np.ones(len(statements), dtype=bool)), ("__sum_wraps", wraps), ("__sum_does_not_wrap", ~wraps)):
+    for stratum, mask in (("", np.ones(len(wraps), dtype=bool)), ("__sum_wraps", wraps), ("__sum_does_not_wrap", ~wraps)):
         if not mask.any():
             continue
         record[f"exact_match__{name}{stratum}"] = float(exact[mask].mean())
         record[f"forced_choice__{name}{stratum}"] = float(forced[mask].mean())
         record[f"answer_loss__{name}{stratum}"] = float(-scores["answer_log_prob"][mask].mean())
     if wraps.any():
-        record[f"top1_is_plain_sum__{name}__sum_wraps"] = float((scores["top1_token_id"] == plain_sum_ids)[wraps].mean())
-        record[f"top1_is_mod13_answer__{name}"] = float((scores["top1_token_id"] == mod13_ids).mean())
+        record[f"top1_is_plain_sum__{name}__sum_wraps"] = float((scores["top1_token_id"] == prepared["plain_sum_ids"])[wraps].mean())
+        record[f"top1_is_mod13_answer__{name}"] = float((scores["top1_token_id"] == prepared["mod13_ids"]).mean())
     return record
 
 
 def evaluate_modular_behaviour(model, tokenizer, scoring_sets: dict[str, list[ModularArithmeticStatement]], arm: str,
-                               wikitext_validation: np.ndarray, device: str) -> tuple[dict, dict[str, np.ndarray]]:
+                               wikitext_validation: np.ndarray, device: str,
+                               prepared_sets: dict[str, dict] | None = None) -> tuple[dict, dict[str, np.ndarray]]:
+    """Behaviour on every scoring set. Pass `prepared_sets` (prepare_scoring_set per set) to tokenize only once."""
     record, per_item = {}, {}
     candidates = answer_values(arm)
     for name, statements in scoring_sets.items():
-        scores = score_statements(model, tokenizer, statements, candidates)
-        record.update(summarize_scores(name, statements, scores, tokenizer))
+        prepared = prepared_sets[name] if prepared_sets is not None else prepare_scoring_set(tokenizer, statements, candidates)
+        scores = score_prepared(model, prepared)
+        record.update(summarize_scores(name, statements, scores, prepared=prepared))
         per_item[f"{name}__top1_token_id"] = scores["top1_token_id"].astype(np.int32)
         per_item[f"{name}__forced_choice_value"] = scores["forced_choice_value"].astype(np.int16)
         per_item[f"{name}__answer_log_prob"] = scores["answer_log_prob"]
@@ -255,12 +289,16 @@ def run_modular_arithmetic_finetuning(config: ModularRunConfig, output_dir: Path
     torch.manual_seed(config.seed)
     rng = np.random.default_rng(config.seed)
     tokenizer = GPT2TokenizerFast.from_pretrained("gpt2")
-    checkpoint_steps = sorted(set(config.checkpoint_steps or dense_checkpoint_steps(config.num_steps)))
+    segments = tuple(tuple(s) for s in config.checkpoint_segments) if config.checkpoint_segments else DENSE_CHECKPOINT_SEGMENTS
+    checkpoint_steps = sorted(set(config.checkpoint_steps or dense_checkpoint_steps(config.num_steps, segments)))
     if checkpoint_steps[0] != 0 or checkpoint_steps[-1] != config.num_steps:
         raise ValueError("checkpoint_steps must start at 0 and end at num_steps")
 
     pool = build_modular_arithmetic_dataset(config.arm)
-    scoring = subsample_scoring_sets(pool, config.max_statements_per_scoring_set)
+    scoring = subsample_scoring_sets(pool, config.max_statements_per_scoring_set,
+                                     held_out_train_frames_scored=config.held_out_train_frames_scored)
+    prepared_sets = {name: prepare_scoring_set(tokenizer, statements, answer_values(config.arm))
+                     for name, statements in scoring.items()}
     tokenized = [tokenize_statement_for_answer_only_loss(tokenizer, s.prompt, s.answer_word, s.text) for s in pool["train"]]
     train_token_lists = [tokens for tokens, _ in tokenized]
     train_label_masks = [mask for _, mask in tokenized]
@@ -290,13 +328,15 @@ def run_modular_arithmetic_finetuning(config: ModularRunConfig, output_dir: Path
         for key in ("loss", "relation_loss", "wikitext_loss"):
             record[f"mean_train_{key}_since_last_checkpoint"] = float(np.mean([r[key] for r in recent])) if recent else None
         phase_started = time.time()
-        behaviour, per_item = evaluate_modular_behaviour(model, tokenizer, scoring, config.arm, wikitext_validation, config.device)
+        behaviour, per_item = evaluate_modular_behaviour(model, tokenizer, scoring, config.arm, wikitext_validation,
+                                                         config.device, prepared_sets)
         record.update(behaviour)
         record["seconds_behaviour"] = time.time() - phase_started
         if config.save_predictions_every_checkpoint:
-            np.savez_compressed(output_dir / f"predictions_step{step:05d}.npz", **per_item)
+            np.savez(output_dir / f"predictions_step{step:05d}.npz", **per_item)
         phase_started = time.time()
-        np.savez_compressed(output_dir / f"geometry_step{step:05d}.npz", **extract_number_geometry_activations(model, config.device))
+        # uncompressed: float32 activations compress by ~12% only, and compression costs CPU time at every checkpoint
+        np.savez(output_dir / f"geometry_step{step:05d}.npz", **extract_number_geometry_activations(model, config.device))
         record["seconds_geometry"] = time.time() - phase_started
         phase_started = time.time()
         if config.save_weights_every_checkpoint and step > 0:

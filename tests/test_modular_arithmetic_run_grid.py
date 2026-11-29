@@ -1,0 +1,138 @@
+"""The pre-registration 04 run grid (configs/modular_arithmetic_run_grid.yaml) and the launch safeguards in
+modal_apps/run_modular_arithmetic_on_modal.py. Nothing here contacts Modal."""
+
+from __future__ import annotations
+
+import ast
+from collections import Counter
+from dataclasses import fields
+from pathlib import Path
+
+import pytest
+
+from modal_apps import run_gate_on_modal as gate_app
+from modal_apps import run_modular_arithmetic_on_modal as modular_app
+from src.training.finetune_gpt2_modular_arithmetic import ModularRunConfig
+from src.utils.modal_budget_guard import compute_budget_check, parse_budget_caps, COMPUTE_LEDGER_PATH
+from src.utils.modular_arithmetic_run_settings import (
+    MODAL_TIMING_SMOKE_OVERRIDES,
+    PREREGISTRATION_04_SETTINGS,
+    STARTING_LEARNING_RATES,
+)
+
+
+@pytest.fixture(scope="module")
+def grid():
+    return modular_app.load_modular_run_grid()
+
+
+def test_grid_expands_to_the_24_preregistered_runs(grid):
+    runs = modular_app.expand_modular_run_grid(grid)
+    assert len(runs) == 24
+    counts = Counter((r["arm"], r["method"]) for r in runs)
+    assert counts == {**{("mod13", m): 3 for m in ("lora4", "lora16", "lora64", "full")},
+                      **{(arm, m): 3 for arm in ("plain_addition", "scrambled_table") for m in ("lora16", "full")}}
+    assert {r["config"]["seed"] for r in runs} == {0, 1, 2}
+    assert "main__mod13__lora64__seed2" in {r["run_name"] for r in runs}
+
+
+def test_every_run_config_is_a_valid_modular_run_config_with_the_preregistered_settings(grid):
+    field_names = {f.name for f in fields(ModularRunConfig)}
+    for run in modular_app.expand_modular_run_grid(grid):
+        assert set(run["config"]) <= field_names
+        ModularRunConfig(**run["config"])
+        for key, value in PREREGISTRATION_04_SETTINGS.items():
+            assert run["config"][key] == value
+        assert run["config"]["num_steps"] == 3000 and run["config"]["weight_decay"] == 0.0
+
+
+def test_learning_rates_are_the_gates_months_selection(grid):
+    months = gate_app.load_gate_run_grid()["selected_learning_rates"]["months"]
+    gate_by_method = {"lora4": months["T-lora4"], "lora16": months["T-lora16"], "lora64": months["T-lora64"],
+                      "full": months["T-full"]}
+    assert {m: float(v) for m, v in gate_by_method.items()} == STARTING_LEARNING_RATES
+    for run in modular_app.expand_modular_run_grid(grid):
+        assert run["config"]["learning_rate"] == STARTING_LEARNING_RATES[run["method"]]
+
+
+def test_lora_ranks_and_alpha_follow_the_gate(grid):
+    ranks = {name: spec["lora_rank"] for name, spec in grid["methods"].items()}
+    assert ranks == {"lora4": 4, "lora16": 16, "lora64": 64, "full": None}
+
+
+def test_smoke_plan_is_two_short_timing_runs_on_the_smoke_budget(grid):
+    runs = modular_app.plan_modular_launch(grid, smoke_test=True, only="")
+    assert [r["run_name"] for r in runs] == ["main__mod13__lora16__seed0_SMOKE_TEST", "main__scrambled_table__full__seed0_SMOKE_TEST"]
+    for run in runs:
+        assert run["budget_item"] == "smoke" and run["config"]["run_name"] == run["run_name"]
+        for key, value in MODAL_TIMING_SMOKE_OVERRIDES.items():
+            assert run["config"][key] == value
+        # a timing run keeps the real batch, every scoring statement, the geometry and the weights
+        assert run["config"]["max_statements_per_scoring_set"] is None and run["config"]["relation_examples_per_batch"] == 24
+        assert run["config"]["save_weights_every_checkpoint"]
+        ModularRunConfig(**run["config"])
+    assert {r["config"]["method"] for r in runs} == {"lora", "full"}  # both weight-saving paths
+    worst = gate_app.total_estimate_usd(runs, worst_case=True)
+    assert worst == pytest.approx(2 * 3.0 * 60 * 0.000583, abs=0.01)
+    assert modular_app.SMOKE_TEST_TIMEOUT_SECONDS >= 60 * grid["smoke_test"]["expected_minutes_per_run"]
+
+
+def test_timing_extrapolation_from_a_smoke_run():
+    timing = [
+        {"step": 0, "seconds_training_since_last_checkpoint": 0.0, "seconds_behaviour": 3.0, "seconds_geometry": 2.0, "seconds_weights": 0.0},
+        {"step": 10, "seconds_training_since_last_checkpoint": 1.0, "seconds_behaviour": 3.0, "seconds_geometry": 2.0, "seconds_weights": 4.0},
+        {"step": 20, "seconds_training_since_last_checkpoint": 1.0, "seconds_behaviour": 3.0, "seconds_geometry": 2.0, "seconds_weights": 4.0},
+    ]
+    in_run = 2.0 + 15.0 + 8.0
+    result = modular_app.extrapolate_full_run_minutes(timing, total_seconds=in_run + 5.0, wall_clock_seconds=in_run + 25.0,
+                                                      num_steps=3000, num_checkpoints=58)
+    assert result["seconds_per_step"] == pytest.approx(0.1) and result["seconds_per_checkpoint"] == pytest.approx(5.0)
+    assert result["seconds_per_weight_save"] == pytest.approx(4.0) and result["overhead_seconds"] == pytest.approx(25.0)
+    assert result["minutes"] == pytest.approx((300 + 290 + 228 + 25) / 60)
+
+
+def test_draft_grid_refuses_every_non_smoke_launch(grid):
+    assert grid["preregistered"] is False
+    with pytest.raises(SystemExit, match="DRAFT"):
+        modular_app.refuse_unless_preregistered(grid, smoke_test=False)
+    modular_app.refuse_unless_preregistered(grid, smoke_test=True)  # smoke tests are allowed
+
+
+def test_budget_item_is_the_counterfactual_allocation_and_its_cap_bounds_the_worst_case(grid):
+    caps = parse_budget_caps(Path(COMPUTE_LEDGER_PATH).read_text())
+    assert grid["budget_item"] == "counterfactual" and caps["counterfactual"] == 40.0
+    worst_case = gate_app.total_estimate_usd(modular_app.plan_modular_launch(grid, smoke_test=False, only=""), worst_case=True)
+    check = compute_budget_check("counterfactual", worst_case)
+    assert check.item_cap_usd == 40.0
+    assert worst_case <= 40.0  # the grid's worst case fits the item's hard cap
+    over_cap = compute_budget_check("counterfactual", 40.0 - check.spent_on_item_usd + 0.01)
+    assert over_cap.violations  # the guard refuses anything past the cap
+
+
+def test_launcher_refuses_an_unknown_budget_item():
+    with pytest.raises(ValueError, match="unknown budget item"):
+        compute_budget_check("modular_formation", 1.0)
+
+
+def test_estimate_needs_no_modal_and_worst_case_covers_typical(grid):
+    summary = gate_app.estimate_summary(modular_app.plan_modular_launch(grid, smoke_test=False, only=""))
+    assert summary["runs"] == 24 and summary["worst_case_total_usd"] >= summary["total_usd"] > 0
+    assert modular_app.FULL_RUN_TIMEOUT_SECONDS >= 60 * max(grid["worst_case_minutes_per_run"].values())
+    assert grid["gpu"] == modular_app.MODULAR_GPU == gate_app.GATE_GPU
+
+
+def test_only_patterns_select_runs(grid):
+    runs = modular_app.plan_modular_launch(grid, smoke_test=False, only="main__mod13__*")
+    assert len(runs) == 12 and all(r["arm"] == "mod13" for r in runs)
+    with pytest.raises(SystemExit):
+        modular_app.plan_modular_launch(grid, smoke_test=False, only="no_such_run*")
+
+
+def test_launcher_imports_only_modal_and_the_standard_library_at_module_level():
+    tree = ast.parse(Path(modular_app.__file__).read_text())
+    allowed = {"__future__", "copy", "dataclasses", "datetime", "json", "sys", "time", "pathlib", "modal"}
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            assert {alias.name.split(".")[0] for alias in node.names} <= allowed
+        elif isinstance(node, ast.ImportFrom):
+            assert node.module.split(".")[0] in allowed

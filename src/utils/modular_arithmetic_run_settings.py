@@ -16,11 +16,16 @@ PREREGISTRATION_04_SETTINGS = dict(
     save_weights_every_checkpoint=True, save_predictions_every_checkpoint=True,
 )
 
-# Pipeline/timing check only; results are not data. Four checkpoints, every output type exercised.
+# LOCAL pipeline check only (CPU; results are not data). Four checkpoints, every output type exercised.
 SMOKE_OVERRIDES = dict(
     num_steps=6, checkpoint_steps=[0, 2, 4, 6], relation_examples_per_batch=4, wikitext_chunks_per_batch=2,
     warmup_steps=2, num_wikitext_validation_chunks=4, max_statements_per_scoring_set=24,
 )
+
+# MODAL smoke test = a TIMING run (results are not data): full-size batches, every scoring statement, full geometry and
+# weights, but only 20 steps and 3 checkpoints. The container returns per-checkpoint timings, and the launcher
+# extrapolates them to a full run (extrapolate_full_run_minutes), replacing the estimate before the main launch.
+MODAL_TIMING_SMOKE_OVERRIDES = dict(num_steps=20, checkpoint_steps=[0, 10, 20], warmup_steps=2)
 
 # Learning rates reused from the gate's months selection (configs/gate_run_grid.yaml, selected_learning_rates.months);
 # contingency sweep grids from the gate's Amendment 7c (pre-registration 04 draft, section 2.5).
