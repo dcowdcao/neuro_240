@@ -28,3 +28,4 @@ checkpoints/
 wandb/
 .DS_Store
 results/*_SMOKE_TEST*/
+results/gate_weights_cache/
