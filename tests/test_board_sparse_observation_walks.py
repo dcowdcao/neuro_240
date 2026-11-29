@@ -360,3 +360,42 @@ def test_sparse_smoke_run_saves_location_representations_at_every_checkpoint(tmp
             assert {f"site::{site}" for site in sites} | {f"location_site::{site}" for site in sites} <= set(arrays.files)
     evaluation = [json.loads(line) for line in (run_directory / "evaluation_records.jsonl").read_text().splitlines()]
     assert "held_out_mid_path_edge_accuracy" in evaluation[-1]
+
+
+# --------------------------------------------------------------------------- exploratory pilot helpers
+
+def load_script_module(relative_path: str):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(Path(relative_path).stem, REPO_ROOT / relative_path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_pilot_variant_config_changes_only_probability_depth_name_and_steps():
+    driver = load_script_module("scripts/exploratory/run_board_map_forcing_pilot.py")
+    base = yaml.safe_load((REPO_ROOT / "configs" / "board_map_forcing_pilot_EXPLORATORY.yaml").read_text())
+    dense = yaml.safe_load((REPO_ROOT / "configs" / "board_walk_experiment_8x8.yaml").read_text())
+    allowed_differences = {("data", "topologies"), ("data", "seeds"), ("model", "n_layers"), ("training", "num_steps"),
+                           ("geometry", "persistent_homology")}
+    for variant in base["pilot_variants"]:
+        config = driver.resolve_variant_config(base, variant, num_steps=None)
+        assert "pilot_variants" not in config and not config["preregistered"]
+        assert config["experiment_name"] == f"board_map_forcing_pilot_{variant['name']}"
+        assert config["data"]["observation_probability"] == variant["observation_probability"]
+        assert config["model"]["n_layers"] == variant["n_layers"]
+        assert config["training"]["num_steps"] == 10000
+        assert driver.resolve_variant_config(base, variant, num_steps=500)["training"]["num_steps"] == 500
+        for section in ("data", "model", "training", "geometry", "analysis"):  # everything else = pre-registration 02
+            for key, value in dense[section].items():
+                if (section, key) not in allowed_differences:
+                    assert config[section][key] == value, (section, key)
+
+
+def test_pilot_summary_run_length_bins_are_prediction_weighted():
+    summary = load_script_module("scripts/exploratory/summarize_board_map_forcing_pilot.py")
+    bins = {"1": {"accuracy": 1.0, "num_predictions": 30}, "2": {"accuracy": 0.5, "num_predictions": 10},
+            "5-7": {"accuracy": 0.0, "num_predictions": 10}, "16+": {"accuracy": 1.0, "num_predictions": 0}}
+    assert summary.bin_accuracy(bins, 1, 1) == 1.0
+    assert summary.bin_accuracy(bins, 2) == pytest.approx(5 / 20)
+    assert summary.bin_accuracy({}, 2) is None
