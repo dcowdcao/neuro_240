@@ -428,7 +428,7 @@ This choice was made after seeing Step 0 results, in which L7 passed C1–C3 on 
   criterion at L7, we report to David before proceeding.
 - **Plane ridge α** is set by the Amendment 1f rule at L7.
 
-### Amendment 4 (PROPOSED, awaiting David's approval; code built so it is ready): 2026-11-28, before any Part B data
+### Amendment 4 (ADOPTED: approved by David on 2026-11-28, before any Part B data were generated)
 Replaces the B.3 data and the B.4 data conditions. David flagged the v1 dataset, and v1 has four
 problems:
 1. its "unrelated" control used day-of-week facts;
