@@ -36,8 +36,8 @@ from src.analysis.circular_geometry_metrics import (  # noqa: E402
     swapped_pair_order_flipped,
 )
 from src.analysis.extract_concept_token_activations import extract_concept_activations_by_value  # noqa: E402
-from src.data.calendar_prompt_templates import MONTH_CONTEXT_TEMPLATES, MONTH_NAMES  # noqa: E402
-from src.data.generate_counterfactual_calendar_statements import COUNTERFACTUAL_SWAP_ARMS  # noqa: E402
+from src.data.calendar_prompt_templates import CONCEPT_CONTEXT_TEMPLATES, CONCEPT_NAMES  # noqa: E402
+from src.data.generate_gate_calendar_arithmetic_dataset import SWAP_ARMS  # noqa: E402
 from src.models.load_gpt2_into_transformer_lens import load_base_gpt2_hooked_transformer  # noqa: E402
 from src.utils.run_provenance import collect_run_provenance, require_clean_tree_unless_smoke_test  # noqa: E402
 
@@ -68,6 +68,7 @@ def main() -> None:
     parser.add_argument("--num-bootstrap", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--smoke-test", action="store_true")
+    parser.add_argument("--concept", choices=["months", "days_of_week"], default="months")
     parser.add_argument("--analysis-site", type=str, default=None,
                         help="override the Step 0 selected site label (e.g. under a proposed amendment)")
     args = parser.parse_args()
@@ -77,7 +78,9 @@ def main() -> None:
     num_bootstrap = 20 if args.smoke_test else args.num_bootstrap
 
     step0 = json.loads(args.step0_summary.read_text())
-    month_summary = step0["concepts"]["months"]
+    month_summary = step0["concepts"][args.concept]
+    concept_names = CONCEPT_NAMES[args.concept]
+    concept_arms = {arm: (pair, order) for arm, (concept, pair, order) in SWAP_ARMS.items() if concept == args.concept}
     site_label = args.analysis_site or month_summary["selected_analysis_site"]
     if site_label is None:
         raise SystemExit(
@@ -89,8 +92,10 @@ def main() -> None:
     alphas = tuple(step0["config"]["ridge_alphas"])
 
     model = load_base_gpt2_hooked_transformer(device="cpu")
-    activations = extract_concept_activations_by_value(model, MONTH_NAMES, MONTH_CONTEXT_TEMPLATES, [site_name])[site_name]
-    activations = activations.astype(np.float64)  # [12, 24, d]
+    activations = extract_concept_activations_by_value(
+        model, concept_names, CONCEPT_CONTEXT_TEMPLATES[args.concept], [site_name]
+    )[site_name]
+    activations = activations.astype(np.float64)  # [P, 24, d]
 
     plane_alpha, fold_alphas = select_plane_ridge_alpha(activations, alphas)
     weights, target_mean, feature_mean = fit_circular_probe_on_all_values(activations, alpha=plane_alpha)
@@ -99,19 +104,19 @@ def main() -> None:
 
     rng = np.random.default_rng(args.seed)
     num_templates = activations.shape[1]
-    per_arm: dict[str, dict[str, list]] = {arm: {"S": [], "flip": [], "R": [], "gap": []} for arm in COUNTERFACTUAL_SWAP_ARMS}
+    per_arm: dict[str, dict[str, list]] = {arm: {"S": [], "flip": [], "R": [], "gap": []} for arm in concept_arms}
     for _ in range(num_bootstrap):
         template_indices = rng.integers(0, num_templates, num_templates)
         resampled_centroids = activations[:, template_indices, :].mean(axis=1)
         resampled_angles = project_to_circle_plane_angles_degrees(resampled_centroids, weights, target_mean, feature_mean)
-        for arm, (pair, _) in COUNTERFACTUAL_SWAP_ARMS.items():
+        for arm, (pair, _) in concept_arms.items():
             per_arm[arm]["S"].append(swap_score(baseline_angles, resampled_angles, pair))
             per_arm[arm]["flip"].append(swapped_pair_order_flipped(baseline_angles, resampled_angles, pair))
             per_arm[arm]["R"].append(swapped_pair_centroid_distance_ratio(baseline_centroids, resampled_centroids, pair))
             per_arm[arm]["gap"].append(baseline_swapped_pair_angular_gap_degrees(resampled_angles, pair))
 
     arms_summary = {}
-    for arm, (pair, _) in COUNTERFACTUAL_SWAP_ARMS.items():
+    for arm, (pair, _) in concept_arms.items():
         values = {k: np.array(v, dtype=float) for k, v in per_arm[arm].items()}
         gap = baseline_swapped_pair_angular_gap_degrees(baseline_angles, pair)
         gap_sd = float(values["gap"].std(ddof=1))
@@ -119,7 +124,7 @@ def main() -> None:
         abs_s_975 = float(np.percentile(np.abs(values["S"]), 97.5))
         r_025 = float(np.percentile(values["R"], 2.5))
         arms_summary[arm] = {
-            "swapped_pair": [MONTH_NAMES[pair[0]], MONTH_NAMES[pair[1]]],
+            "swapped_pair": [concept_names[pair[0]], concept_names[pair[1]]],
             "baseline_angles_degrees_of_pair": [float(baseline_angles[pair[0]]), float(baseline_angles[pair[1]])],
             "baseline_gap_G_degrees": gap,
             "bootstrap_gap_sd_degrees": gap_sd,
@@ -144,12 +149,14 @@ def main() -> None:
         "analysis_site_hook": site_name,
         "plane_ridge_alpha": plane_alpha,
         "plane_alpha_chosen_per_outer_fold": fold_alphas,
-        "baseline_month_angles_degrees": dict(zip(MONTH_NAMES, [float(a) for a in baseline_angles])),
+        "concept": args.concept,
+        "baseline_value_angles_degrees": dict(zip(concept_names, [float(a) for a in baseline_angles])),
         "num_bootstrap": num_bootstrap,
         "arms": arms_summary,
     }
     output_directory = REPO_ROOT / "results" / (
-        f"gate_noise_floor_base_model_{site_label}" + ("_SMOKE_TEST" if args.smoke_test else "")
+        f"gate_noise_floor_base_model_{site_label}" + ("" if args.concept == "months" else f"_{args.concept}")
+        + ("_SMOKE_TEST" if args.smoke_test else "")
     )
     output_directory.mkdir(parents=True, exist_ok=True)
     (output_directory / "noise_floor_summary.json").write_text(json.dumps(summary, indent=2))

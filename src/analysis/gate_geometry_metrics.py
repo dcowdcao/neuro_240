@@ -36,7 +36,7 @@ from src.analysis.circular_geometry_metrics import (
     swapped_pair_order_flipped,
     value_angles_radians,
 )
-from src.data.generate_counterfactual_calendar_statements import COUNTERFACTUAL_SWAP_ARMS
+from src.data.generate_gate_calendar_arithmetic_dataset import SWAP_ARMS
 
 from scipy.stats import spearmanr
 
@@ -73,66 +73,108 @@ def local_rsa_difference(centroids: np.ndarray, moved_values: tuple[int, int], c
 
 @dataclass
 class SiteBaseline:
+    """Base-model reference for one concept at one site."""
+
     plane_alpha: float
     plane_weights: np.ndarray
     plane_target_mean: np.ndarray
     plane_feature_mean: np.ndarray
-    month_angles_degrees: np.ndarray
-    month_centroids: np.ndarray  # uncentered [12, d]
-    month_prompt_activations: np.ndarray  # [12*24, d]
+    value_angles_degrees: np.ndarray
+    value_centroids: np.ndarray  # uncentered [P, d]
+    prompt_activations: np.ndarray  # [P*T, d]
 
 
-def build_site_baselines(base_month_activations: np.ndarray) -> list[SiteBaseline]:
-    """base_month_activations: [site, 12, 24, d] from the base model (step 0)."""
+def build_site_baselines(base_activations: np.ndarray) -> list[SiteBaseline]:
+    """base_activations: [site, P, T, d] for one concept from the base model (step 0)."""
     baselines = []
-    for site_activations in base_month_activations.astype(np.float64):
+    for site_activations in base_activations.astype(np.float64):
         alpha = select_plane_ridge_alpha(site_activations)
         weights, target_mean, feature_mean = fit_circular_probe_on_all_values(site_activations, alpha=alpha)
         centroids = site_activations.mean(axis=1)
         baselines.append(SiteBaseline(
             plane_alpha=alpha, plane_weights=weights, plane_target_mean=target_mean, plane_feature_mean=feature_mean,
-            month_angles_degrees=project_to_circle_plane_angles_degrees(centroids, weights, target_mean, feature_mean),
-            month_centroids=centroids, month_prompt_activations=site_activations.reshape(-1, site_activations.shape[-1]),
+            value_angles_degrees=project_to_circle_plane_angles_degrees(centroids, weights, target_mean, feature_mean),
+            value_centroids=centroids, prompt_activations=site_activations.reshape(-1, site_activations.shape[-1]),
         ))
     return baselines
 
 
 def compute_checkpoint_geometry_metrics(
-    month_activations: np.ndarray, day_activations: np.ndarray, site_names: list[str], baselines: list[SiteBaseline],
-    compute_day_probe: bool = True,
+    activations_by_concept: dict[str, np.ndarray],
+    site_names: list[str],
+    baselines_by_concept: dict[str, list[SiteBaseline]],
 ) -> dict[str, dict]:
-    """Metrics per site for one checkpoint. month_activations [site, 12, 24, d]; day_activations [site, 7, 24, d]."""
-    metrics = {}
+    """Metrics per site and concept for one checkpoint.
+
+    activations_by_concept: {"months": [site, 12, T, d], "days_of_week": [site, 7, T, d]}.
+    Every swap arm in SWAP_ARMS is scored on its own concept's activations, for EVERY run, so that
+    controls and the other arms provide the noise bands.
+    """
+    metrics: dict[str, dict] = {}
     for site_index, site_name in enumerate(site_names):
-        baseline = baselines[site_index]
-        months = month_activations[site_index].astype(np.float64)
-        centroids = months.mean(axis=1)
-        angles = project_to_circle_plane_angles_degrees(
-            centroids, baseline.plane_weights, baseline.plane_target_mean, baseline.plane_feature_mean
-        )
-        site_metrics: dict = {"month_angles_degrees": angles.tolist(), "plane_alpha": baseline.plane_alpha}
-        for arm, (pair, order) in COUNTERFACTUAL_SWAP_ARMS.items():
-            unmoved = [v for v in range(12) if v not in pair]
-            centered = centered_value_centroids(months)
-            site_metrics[arm] = {
-                "S": swap_score(baseline.month_angles_degrees, angles, pair),
-                "S_per_month": list(swap_fraction_per_month(baseline.month_angles_degrees, angles, pair)),
-                "order_flipped": swapped_pair_order_flipped(baseline.month_angles_degrees, angles, pair),
-                "R": swapped_pair_centroid_distance_ratio(baseline.month_centroids, centroids, pair),
-                "delta_rho_local": local_rsa_difference(centered, pair, order),
-                "rho_cyclic_unmoved_months": spearman_rsa(
-                    euclidean_distance_matrix(centered[unmoved]), cyclic_distance_matrix(12)[np.ix_(unmoved, unmoved)]
-                ),
+        site_metrics: dict = {}
+        for concept, activations in activations_by_concept.items():
+            baseline = baselines_by_concept[concept][site_index]
+            values = activations[site_index].astype(np.float64)
+            num_values = values.shape[0]
+            centroids = values.mean(axis=1)
+            centered = centered_value_centroids(values)
+            angles = project_to_circle_plane_angles_degrees(
+                centroids, baseline.plane_weights, baseline.plane_target_mean, baseline.plane_feature_mean
+            )
+            concept_metrics: dict = {
+                "angles_degrees": angles.tolist(),
+                "plane_alpha": baseline.plane_alpha,
+                "rho_cyclic_all": spearman_rsa(euclidean_distance_matrix(centered), cyclic_distance_matrix(num_values)),
+                "pc12_variance": float(sum(describe_top2_pca_of_centroids(centered).explained_variance_ratio_top2)),
+                "linear_cka_vs_base": linear_cka(baseline.prompt_activations, values.reshape(-1, values.shape[-1])),
             }
-        site_metrics["month_rho_cyclic_all"] = spearman_rsa(
-            euclidean_distance_matrix(centered_value_centroids(months)), cyclic_distance_matrix(12)
-        )
-        site_metrics["month_pc12_variance"] = float(sum(describe_top2_pca_of_centroids(centered_value_centroids(months)).explained_variance_ratio_top2))
-        site_metrics["month_linear_cka_vs_base"] = linear_cka(baseline.month_prompt_activations, months.reshape(-1, months.shape[-1]))
-        days = day_activations[site_index].astype(np.float64)
-        site_metrics["day_rho_cyclic"] = spearman_rsa(euclidean_distance_matrix(centered_value_centroids(days)), cyclic_distance_matrix(7))
-        if compute_day_probe:
-            probe = LeaveOneValueOutCircularProbe(days)
-            site_metrics["day_lovo_probe_error_degrees"] = probe._evaluate(value_angles_radians(7))[0]
+            for arm, (arm_concept, pair, order) in SWAP_ARMS.items():
+                if arm_concept != concept:
+                    continue
+                unmoved = [v for v in range(num_values) if v not in pair]
+                concept_metrics[arm] = {
+                    "S": swap_score(baseline.value_angles_degrees, angles, pair),
+                    "S_per_value": list(swap_fraction_per_month(baseline.value_angles_degrees, angles, pair)),
+                    "order_flipped": swapped_pair_order_flipped(baseline.value_angles_degrees, angles, pair),
+                    "R": swapped_pair_centroid_distance_ratio(baseline.value_centroids, centroids, pair),
+                    "delta_rho_local": local_rsa_difference(centered, pair, order),
+                    "rho_cyclic_unmoved_values": spearman_rsa(
+                        euclidean_distance_matrix(centered[unmoved]),
+                        cyclic_distance_matrix(num_values)[np.ix_(unmoved, unmoved)],
+                    ),
+                }
+            site_metrics[concept] = concept_metrics
         metrics[site_name] = site_metrics
     return metrics
+
+
+def compute_geometry_metrics_for_run_directory(run_directory) -> list[dict]:
+    """Read geometry_step*.npz of one gate run, use step 0 (the base model) as the reference, and write
+    geometry_metrics_by_checkpoint.jsonl. Returns the records."""
+    import json
+    from pathlib import Path
+
+    run_directory = Path(run_directory)
+    checkpoint_files = sorted(run_directory.glob("geometry_step*.npz"))
+    if not checkpoint_files or not checkpoint_files[0].name.endswith("step00000.npz"):
+        raise FileNotFoundError(f"no step-0 geometry file in {run_directory}")
+    base = np.load(checkpoint_files[0])
+    site_names = [str(s) for s in base["site_names"]]
+    baselines = {
+        "months": build_site_baselines(base["month_activations"]),
+        "days_of_week": build_site_baselines(base["day_activations"]),
+    }
+    records = []
+    with open(run_directory / "geometry_metrics_by_checkpoint.jsonl", "w") as handle:
+        for checkpoint_file in checkpoint_files:
+            data = np.load(checkpoint_file)
+            record = {
+                "step": int(checkpoint_file.stem.replace("geometry_step", "")),
+                "sites": compute_checkpoint_geometry_metrics(
+                    {"months": data["month_activations"], "days_of_week": data["day_activations"]}, site_names, baselines
+                ),
+            }
+            handle.write(json.dumps(record) + "\n")
+            records.append(record)
+    return records

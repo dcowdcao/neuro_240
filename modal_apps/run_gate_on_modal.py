@@ -1,9 +1,9 @@
-"""Run the GPT-2 LoRA-gate fine-tuning grid (pre-registration 01, Part B) on Modal A100s.
+"""Run the GPT-2 LoRA-gate fine-tuning grid (pre-registration 01, Part B; v2 data = Amendment 4) on Modal A100s.
 
 Every launch needs an explicit "go" from David (COMPUTE_LEDGER.md). This entrypoint enforces that mechanically:
 it prints each run's GPU, expected minutes and cost, the total, and the remaining budget, and then REFUSES to
 launch unless `--confirm-estimate-usd` equals the printed total (rounded to cents). Other refusals: any run whose
-learning rate is still SELECTED_FROM_SWEEP; a non-smoke launch from a dirty tracked tree; a launch the budget
+learning rate is still SELECTED_FROM_SWEEP (tracked per concept: months, days_of_week); a non-smoke launch from a dirty tracked tree; a launch the budget
 guard (src/utils/modal_budget_guard.py) says would exceed the item's hard cap or the non-reserve total.
 
   .venv/bin/modal run modal_apps/run_gate_on_modal.py --smoke-test                       # print estimate only
@@ -12,6 +12,8 @@ guard (src/utils/modal_budget_guard.py) says would exceed the item's hard cap or
   .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'lr_sweep__*' --confirm-estimate-usd <total>
 
 Results go to the Modal Volume `neuro240-results` at gate_runs/<run_name>/ (smoke runs: <run_name>_SMOKE_TEST).
+After each pre-registered (non-smoke) run, the container also writes geometry_metrics_by_checkpoint.jsonl via
+src.analysis.gate_geometry_metrics.compute_geometry_metrics_for_run_directory, when that function exists.
 Fetch with `modal volume get neuro240-results gate_runs/<run_name> results/gate_runs/`.
 At launch a pending row is appended to COMPUTE_LEDGER.md and a launch record is written to
 results/gate_runs_launch_records/<timestamp>.json. No metric values are printed or recorded here (only timing
@@ -49,6 +51,10 @@ RESULTS_MOUNT = "/results"
 HF_CACHE_DIR = "/hf_cache"
 SELECTED_FROM_SWEEP = "SELECTED_FROM_SWEEP"
 SMOKE_TEST_SUFFIX = "_SMOKE_TEST"
+GEOMETRY_METRICS_FUNCTION_NAME = "compute_geometry_metrics_for_run_directory"
+GEOMETRY_METRICS_FILENAME = "geometry_metrics_by_checkpoint.jsonl"
+# GateRunConfig.data_condition values (pre-registration Amendment 4).
+DATA_CONDITIONS = ("counterfactual", "true_order", "unrelated_capitals")
 DEFAULT_GRID_PATH = "configs/gate_run_grid.yaml"
 LAUNCH_RECORDS_DIR = REPO_ROOT / "results" / "gate_runs_launch_records"
 REQUIREMENTS_PATH = REPO_ROOT / "requirements.txt"
@@ -101,6 +107,31 @@ app = modal.App(APP_NAME, image=gate_image)
 
 # ----------------------------------------------------------------------------------------- remote functions
 
+def _geometry_metrics_function():
+    """compute_geometry_metrics_for_run_directory if src.analysis.gate_geometry_metrics defines it, else None."""
+    import src.analysis.gate_geometry_metrics as gate_geometry_metrics
+
+    return getattr(gate_geometry_metrics, GEOMETRY_METRICS_FUNCTION_NAME, None)
+
+
+def _compute_geometry_metrics_and_commit(output_dir: Path) -> dict:
+    """Post-run geometry metrics (non-smoke runs). A failure here is reported, not raised: the training outputs are
+    already committed, and a later relaunch of the same run recomputes the missing metrics (see the skip path)."""
+    function = _geometry_metrics_function()
+    if function is None:
+        return {"geometry_metrics_status": f"skipped: {GEOMETRY_METRICS_FUNCTION_NAME} not defined"}
+    started = time.time()
+    try:
+        records = function(output_dir)
+        status = {"geometry_metrics_status": "completed", "geometry_metrics_checkpoints": len(records)}
+    except Exception as error:  # noqa: BLE001 -- surfaced in the launch record
+        (output_dir / GEOMETRY_METRICS_FILENAME).unlink(missing_ok=True)  # partial file would block the recompute
+        status = {"geometry_metrics_status": "failed", "geometry_metrics_error": f"{type(error).__name__}: {error}"}
+    finally:
+        results_volume.commit()
+    return {**status, "geometry_metrics_seconds": round(time.time() - started, 2)}
+
+
 def _run_gate_condition_in_container(config_dict: dict, smoke_test: bool, provenance: dict) -> dict:
     import os
 
@@ -118,7 +149,10 @@ def _run_gate_condition_in_container(config_dict: dict, smoke_test: bool, proven
     result = {"run_name": config.run_name, "output_dir_on_volume": str(output_dir.relative_to(RESULTS_MOUNT)),
               "gpu_name": torch.cuda.get_device_name(0)}
     if not smoke_test and (output_dir / "run_complete.json").exists():
-        return {**result, "status": "skipped_already_complete", "wall_clock_seconds": time.time() - started}
+        geometry = {}
+        if not (output_dir / GEOMETRY_METRICS_FILENAME).exists():  # e.g. metrics failed or were added later
+            geometry = _compute_geometry_metrics_and_commit(output_dir)
+        return {**result, **geometry, "status": "skipped_already_complete", "wall_clock_seconds": time.time() - started}
 
     container_provenance = {
         **provenance,
@@ -130,13 +164,15 @@ def _run_gate_condition_in_container(config_dict: dict, smoke_test: bool, proven
         summary = run_gate_finetuning(config, output_dir, container_provenance)
     finally:
         results_volume.commit()  # persist partial outputs too, for debugging a failed run
+    geometry = {} if smoke_test else _compute_geometry_metrics_and_commit(output_dir)
     checkpoint_timing = []
     behaviour_log = output_dir / "behaviour_by_checkpoint.jsonl"
     if behaviour_log.exists():  # timing only; metric values are deliberately not returned
         for line in behaviour_log.read_text().splitlines():
             record = json.loads(line)
             checkpoint_timing.append([record["step"], round(record["seconds_elapsed"], 2)])
-    return {**result, **summary, "status": "completed", "checkpoint_step_and_seconds_elapsed": checkpoint_timing,
+    return {**result, **summary, **geometry, "status": "completed",
+            "checkpoint_step_and_seconds_elapsed": checkpoint_timing,
             "wall_clock_seconds": time.time() - started}
 
 
@@ -153,7 +189,7 @@ def run_one_gate_condition_smoke(config_dict: dict, smoke_test: bool, provenance
 
 @app.function(timeout=FULL_RUN_TIMEOUT_SECONDS, **_REMOTE_FUNCTION_OPTIONS)
 def run_one_gate_condition(config_dict: dict, smoke_test: bool, provenance: dict) -> dict:
-    """Pre-registered runs: capped at 15 minutes."""
+    """Pre-registered runs (training + geometry metrics): capped at 15 minutes."""
     return _run_gate_condition_in_container(config_dict, smoke_test, provenance)
 
 
@@ -182,23 +218,58 @@ def _as_learning_rate(value) -> float | str:
     return float(value)
 
 
+def _swap_arm_concepts() -> dict[str, str]:
+    from src.data.generate_gate_calendar_arithmetic_dataset import SWAP_ARMS
+
+    return {arm: concept for arm, (concept, _pair, _order) in SWAP_ARMS.items()}
+
+
+def _sweep_learning_rates(grid: dict) -> dict[tuple[str, str], set[float]]:
+    """(concept, condition) -> the LRs swept for it; a selected LR must be one of these."""
+    swept: dict[tuple[str, str], set[float]] = {}
+    for block in grid["phases"].values():
+        for b in block:
+            if "learning_rates" in b:
+                for condition in b["conditions"]:
+                    swept.setdefault((b["concept"], condition), set()).update(float(lr) for lr in b["learning_rates"])
+    return swept
+
+
 def expand_gate_run_grid(grid: dict) -> list[dict]:
-    """One dict per run: run_name, phase, condition, gpu, expected_minutes, budget_item, config (GateRunConfig kwargs)."""
+    """One dict per run: run_name, phase, condition, concept, gpu, expected_minutes, budget_item, config
+    (GateRunConfig kwargs). Learning rates of `learning_rate: SELECTED_FROM_SWEEP` blocks resolve from
+    selected_learning_rates[<learning_rate_concept>][<condition's learning_rate_from>] and stay
+    SELECTED_FROM_SWEEP until filled in (the launcher refuses such runs)."""
     conditions, selected = grid["conditions"], grid["selected_learning_rates"]
+    arm_concepts, swept = _swap_arm_concepts(), _sweep_learning_rates(grid)
     runs = []
     for phase, blocks in grid["phases"].items():
         for block in blocks:
             if ("learning_rates" in block) == ("learning_rate" in block):
                 raise ValueError(f"{phase} block needs exactly one of learning_rates / learning_rate: {block}")
+            concept, swap_arm = block["concept"], block["swap_arm"]
+            if arm_concepts.get(swap_arm) != concept:
+                raise ValueError(f"swap_arm {swap_arm!r} is not an arm of concept {concept!r}: {block}")
+            learning_rate_concept = block.get("learning_rate_concept", concept)
+            if learning_rate_concept not in selected:
+                raise ValueError(f"no selected_learning_rates for concept {learning_rate_concept!r}: {block}")
+            arm_label = block.get("arm_label", swap_arm)
             for condition in block["conditions"]:
                 spec = conditions[condition]
+                if spec["data_condition"] not in DATA_CONDITIONS:
+                    raise ValueError(f"{condition}: data_condition must be one of {DATA_CONDITIONS}, got {spec}")
                 if "learning_rates" in block:
                     learning_rates = [(_as_learning_rate(lr), True) for lr in block["learning_rates"]]
                 else:
                     if block["learning_rate"] != SELECTED_FROM_SWEEP:
                         raise ValueError(f"seeds blocks take learning_rate: {SELECTED_FROM_SWEEP}, got {block}")
-                    learning_rates = [(_as_learning_rate(selected[spec["learning_rate_from"]]), False)]
-                arm_label = block.get("arm_label", block["swap_arm"])
+                    source = spec["learning_rate_from"]
+                    learning_rate = _as_learning_rate(selected[learning_rate_concept][source])
+                    if learning_rate != SELECTED_FROM_SWEEP and learning_rate not in swept.get(
+                            (learning_rate_concept, source), set()):
+                        raise ValueError(f"selected_learning_rates.{learning_rate_concept}.{source} = {learning_rate} "
+                                         f"is not one of its sweep LRs {sorted(swept.get((learning_rate_concept, source), []))}")
+                    learning_rates = [(learning_rate, False)]
                 for learning_rate, lr_in_name in learning_rates:
                     for seed in block["seeds"]:
                         lr_part = f"__lr{_format_learning_rate(learning_rate)}" if lr_in_name else ""
@@ -208,16 +279,17 @@ def expand_gate_run_grid(grid: dict) -> list[dict]:
                             "run_name": run_name,
                             "method": spec["method"],
                             "data_condition": spec["data_condition"],
-                            "swap_arm": block["swap_arm"],
+                            "swap_arm": swap_arm,
                             "lora_rank": spec["lora_rank"],
                             "learning_rate": learning_rate,
                             "seed": int(seed),
-                            "extra": {"phase": phase, "condition": condition, "arm_label": arm_label,
-                                      "learning_rate_from": spec["learning_rate_from"]},
+                            "extra": {"phase": phase, "condition": condition, "concept": concept,
+                                      "arm_label": arm_label, "learning_rate_from": spec["learning_rate_from"],
+                                      "learning_rate_concept": learning_rate_concept},
                         }
                         runs.append({
-                            "run_name": run_name, "phase": phase, "condition": condition, "gpu": grid["gpu"],
-                            "expected_minutes": float(grid["expected_minutes_per_run"]),
+                            "run_name": run_name, "phase": phase, "condition": condition, "concept": concept,
+                            "gpu": grid["gpu"], "expected_minutes": float(grid["expected_minutes_per_run"]),
                             "budget_item": grid["budget_item"], "config": config,
                         })
     names = [r["run_name"] for r in runs]
@@ -238,14 +310,20 @@ def select_runs(runs: list[dict], only: str) -> list[dict]:
     return [r for r in runs if any(fnmatch.fnmatchcase(r["run_name"], p) for p in patterns)]
 
 
-def make_smoke_test_runs(grid: dict, base_runs: list[dict]) -> list[dict]:
+def make_smoke_test_runs(grid: dict, base_runs: list[dict], learning_rate_overrides: dict | None = None) -> list[dict]:
+    """Smoke copies of base_runs: _SMOKE_TEST names, tiny config, smoke budget item. learning_rate_overrides
+    (run_name -> LR) lets a smoke run of a seeds-phase control use a fixed LR; smoke results are not data."""
     smoke = grid["smoke_test"]
+    learning_rate_overrides = learning_rate_overrides or {}
     smoke_runs = []
     for run in base_runs:
+        learning_rate = learning_rate_overrides.get(run["run_name"])
         run = copy.deepcopy(run)
         run["run_name"] += SMOKE_TEST_SUFFIX
         run["config"]["run_name"] = run["run_name"]
         run["config"].update(smoke["config_overrides"])
+        if learning_rate is not None:
+            run["config"]["learning_rate"] = _as_learning_rate(learning_rate)
         run["expected_minutes"] = float(smoke["expected_minutes_per_run"])
         run["budget_item"] = smoke["budget_item"]
         smoke_runs.append(run)
@@ -256,12 +334,13 @@ def plan_gate_launch(grid: dict, smoke_test: bool, only: str) -> list[dict]:
     runs = expand_gate_run_grid(grid)
     if smoke_test and not only.strip():
         by_name = {r["run_name"]: r for r in runs}
-        missing = [n for n in grid["smoke_test"]["run_names"] if n not in by_name]
+        entries = grid["smoke_test"]["runs"]
+        missing = [e["run_name"] for e in entries if e["run_name"] not in by_name]
         if missing:
-            raise ValueError(f"smoke_test.run_names not in the grid: {missing}")
-        selected = [by_name[n] for n in grid["smoke_test"]["run_names"]]
-    else:
-        selected = select_runs(runs, only)
+            raise ValueError(f"smoke_test.runs not in the grid: {missing}")
+        overrides = {e["run_name"]: e["learning_rate"] for e in entries if "learning_rate" in e}
+        return make_smoke_test_runs(grid, [by_name[e["run_name"]] for e in entries], overrides)
+    selected = select_runs(runs, only)
     return make_smoke_test_runs(grid, selected) if smoke_test else selected
 
 
@@ -272,10 +351,27 @@ def runs_with_unselected_learning_rate(runs: list[dict]) -> list[str]:
 def refuse_unselected_learning_rates(runs: list[dict]) -> None:
     unselected = runs_with_unselected_learning_rate(runs)
     if unselected:
+        by_name = {r["run_name"]: r for r in runs}
+        missing = sorted({f"selected_learning_rates.{by_name[n]['config']['extra'].get('learning_rate_concept', '?')}."
+                          f"{by_name[n]['config']['extra'].get('learning_rate_from', '?')}" for n in unselected})
         raise SystemExit(
             f"Refusing to launch: {len(unselected)} run(s) still have learning_rate {SELECTED_FROM_SWEEP} "
-            f"(fill in selected_learning_rates in the grid after the LR sweep, and commit): {unselected}"
+            f"(fill in {missing} in the grid after that concept's LR sweep, and commit): {unselected}"
         )
+
+
+def estimate_summary(runs: list[dict]) -> dict:
+    """The launcher's printed totals, without touching Modal: run count, GPU-minutes, USD (overall and by phase)."""
+    by_phase: dict[str, dict] = {}
+    for run in runs:
+        entry = by_phase.setdefault(run["phase"], {"runs": 0, "gpu_minutes": 0.0, "usd": 0.0})
+        entry["runs"] += 1
+        entry["gpu_minutes"] += run["expected_minutes"]
+        entry["usd"] += estimated_run_cost_usd(run)
+    for entry in by_phase.values():
+        entry["usd"] = round(entry["usd"], 2)
+    return {"runs": len(runs), "gpu_minutes": sum(r["expected_minutes"] for r in runs),
+            "total_usd": total_estimate_usd(runs), "by_phase": by_phase}
 
 
 def estimated_run_cost_usd(run: dict) -> float:
@@ -320,7 +416,7 @@ def main(
     print(f"price: ${A100_40GB_USD_PER_SECOND}/s for {GATE_GPU} (GPU only; container CPU/RAM billed on top)")
     for run in runs:
         lr = run["config"]["learning_rate"]
-        print(f"  {run['run_name']:<60} gpu={run['gpu']:<5} lr={lr!s:<20} "
+        print(f"  {run['run_name']:<62} gpu={run['gpu']:<5} lr={lr!s:<20} "
               f"expected {run['expected_minutes']:.1f} min  ${estimated_run_cost_usd(run):.2f}")
     print(f"TOTAL ESTIMATE: ${total_usd:.2f}  ({sum(r['expected_minutes'] for r in runs):.1f} GPU-minutes)")
 

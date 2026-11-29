@@ -1,30 +1,38 @@
-# LoRA-gate run grid (pre-registration 01: Part B.4 + Amendment 1b), as data for modal_apps/run_gate_on_modal.py.
+# LoRA-gate run grid (pre-registration 01: Part B.4, Amendment 1b, Amendment 4 = v2 calendar-arithmetic data),
+# as data for modal_apps/run_gate_on_modal.py.
 #
-# 44 runs:
-#   lr_sweep (12): T-lora4/16/64 x LR {1e-4, 3e-4, 1e-3} and T-full x LR {1e-5, 3e-5, 1e-4}; primary arm
-#                  april_august, seed 0. The selected LR's seed-0 sweep run IS the primary arm's seed 0.
-#   seeds   (32): primary arm april_august, T-* x seeds {1, 2}                       (8)
-#                 secondary arm july_august, T-* x seeds {0, 1, 2}                   (12)
-#                 negative controls NC-* x seeds {0, 1, 2}, shared by both arms     (12)
+# 70 runs. Two concepts; each swap arm trains only on its own concept (Amendment 4).
+#   lr_sweep (24): per concept, T-lora4/16/64 x LR {1e-4, 3e-4, 1e-3} and T-full x LR {1e-5, 3e-5, 1e-4}, seed 0,
+#                  on that concept's primary arm (months: april_august; days_of_week: tuesday_friday).
+#                  The selected LR's seed-0 sweep run IS that primary arm's seed 0.
+#   seeds   (46): months primary arm april_august, T-* x seeds {1, 2}                          (8)
+#                 months secondary arm july_august, T-* x seeds {0, 1, 2}                       (12)
+#                 NC-true (months, true_order), full + lora64 x seeds {0, 1, 2}                 (6)
+#                 days arm tuesday_friday, T-* x seeds {1, 2}                                   (8)
+#                 NC-true (days_of_week, true_order), full + lora64 x seeds {0, 1, 2}           (6)
+#                 NC-unrel (unrelated_capitals), full + lora64 x seeds {0, 1, 2}, shared by
+#                   both concepts and all arms: run ONCE, not per concept                       (6)
 #
-# LR selection (B.4): per treatment, the sweep LR with the highest primary-arm validation-template counterfactual
-# accuracy, subject to day-fact support accuracy >= baseline - 10 points. Write the selected values into
-# `selected_learning_rates` below and commit; until then every `seeds` run refuses to launch.
-# NC-*-full use T-full's LR; NC-*-lora64 use T-lora64's LR (`learning_rate_from`).
+# LR selection (B.4), separately per concept: per treatment, the sweep LR with the highest validation-template
+# counterfactual accuracy on that concept's primary arm, subject to the support-accuracy rule. Write the values
+# into `selected_learning_rates.<concept>` below and commit; until then every `seeds` run of that concept refuses
+# to launch. Controls use the matched treatment's LR (`learning_rate_from`) of the block's `learning_rate_concept`:
+# NC-true-* of each concept use that concept's LR; NC-unrel-* use the MONTHS LRs (the months arm drives the gate).
 #
-# Run names: <phase>__<condition>__<arm>[__lr<LR>]__seed<k>. The LR appears only in sweep names (the varied
-# factor there), so seeds-phase names do not change when the LR is filled in. Negative controls use the arm
-# label "both_arms": their training data do not depend on the swap arm, so one run serves both arms
-# (Amendment 1b). Their GateRunConfig.swap_arm is april_august, which only sets the swapped/unswapped
-# breakdown flags of the true-month scoring sets; geometry for both pairs is computed afterwards.
+# Run names: <phase>__<condition>__<arm label>[__lr<LR>]__seed<k>. The LR appears only in sweep names (the varied
+# factor there), so seeds-phase names do not change when the LR is filled in. Arm labels: the swap arm for
+# treatments; "months" / "days_of_week" for NC-true (true-order data do not depend on which arm of the concept);
+# "all_concepts" for NC-unrel (capital facts do not depend on the concept). Controls' GateRunConfig.swap_arm only
+# fixes the concept (hence the scoring sets); NC-unrel's is april_august, which does not affect its training data.
 #
 # Launch (prints the estimate and refuses unless --confirm-estimate-usd equals it):
 #   .venv/bin/modal run modal_apps/run_gate_on_modal.py --smoke-test
-#   .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'lr_sweep__*'
+#   .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'lr_sweep__*__april_august__*'      # months sweep
+#   .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'lr_sweep__*__tuesday_friday__*'    # days sweep
 #   .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'seeds__*'
 
 experiment_name: gate_lora_vs_full
-preregistration: docs/preregistration/01_step0_baseline_circles_and_lora_gate.md (B.4, Amendment 1b)
+preregistration: docs/preregistration/01_step0_baseline_circles_and_lora_gate.md (B.4, Amendments 1b and 4)
 gpu: A100                       # must match GATE_GPU in modal_apps/run_gate_on_modal.py (A100 40 GB)
 budget_item: gate               # id in COMPUTE_LEDGER.md's budget allocation table
 expected_minutes_per_run: 4.0   # PLACEHOLDER until the smoke test measures it (A100, 1000 steps, 21 checkpoints)
@@ -41,55 +49,71 @@ shared_run_config:
   num_wikitext_validation_chunks: 200
   save_final_weights: true
 
+# data_condition values are GateRunConfig.data_condition (Amendment 4).
 conditions:
-  T-lora4:         {method: lora, lora_rank: 4,    data_condition: counterfactual, learning_rate_from: T-lora4}
-  T-lora16:        {method: lora, lora_rank: 16,   data_condition: counterfactual, learning_rate_from: T-lora16}
-  T-lora64:        {method: lora, lora_rank: 64,   data_condition: counterfactual, learning_rate_from: T-lora64}
-  T-full:          {method: full, lora_rank: null, data_condition: counterfactual, learning_rate_from: T-full}
-  NC-unrel-full:   {method: full, lora_rank: null, data_condition: unrelated,      learning_rate_from: T-full}
-  NC-unrel-lora64: {method: lora, lora_rank: 64,   data_condition: unrelated,      learning_rate_from: T-lora64}
-  NC-true-full:    {method: full, lora_rank: null, data_condition: true_calendar,  learning_rate_from: T-full}
-  NC-true-lora64:  {method: lora, lora_rank: 64,   data_condition: true_calendar,  learning_rate_from: T-lora64}
+  T-lora4:         {method: lora, lora_rank: 4,    data_condition: counterfactual,     learning_rate_from: T-lora4}
+  T-lora16:        {method: lora, lora_rank: 16,   data_condition: counterfactual,     learning_rate_from: T-lora16}
+  T-lora64:        {method: lora, lora_rank: 64,   data_condition: counterfactual,     learning_rate_from: T-lora64}
+  T-full:          {method: full, lora_rank: null, data_condition: counterfactual,     learning_rate_from: T-full}
+  NC-true-full:    {method: full, lora_rank: null, data_condition: true_order,         learning_rate_from: T-full}
+  NC-true-lora64:  {method: lora, lora_rank: 64,   data_condition: true_order,         learning_rate_from: T-lora64}
+  NC-unrel-full:   {method: full, lora_rank: null, data_condition: unrelated_capitals, learning_rate_from: T-full}
+  NC-unrel-lora64: {method: lora, lora_rank: 64,   data_condition: unrelated_capitals, learning_rate_from: T-lora64}
 
-# Filled in after the LR sweep (values must be one of that treatment's sweep LRs, e.g. 3.0e-4).
+# Filled in after each concept's LR sweep (values must be one of that treatment's sweep LRs, e.g. 3.0e-4).
 selected_learning_rates:
-  T-lora4: SELECTED_FROM_SWEEP
-  T-lora16: SELECTED_FROM_SWEEP
-  T-lora64: SELECTED_FROM_SWEEP
-  T-full: SELECTED_FROM_SWEEP
+  months:
+    T-lora4: SELECTED_FROM_SWEEP
+    T-lora16: SELECTED_FROM_SWEEP
+    T-lora64: SELECTED_FROM_SWEEP
+    T-full: SELECTED_FROM_SWEEP
+  days_of_week:
+    T-lora4: SELECTED_FROM_SWEEP
+    T-lora16: SELECTED_FROM_SWEEP
+    T-lora64: SELECTED_FROM_SWEEP
+    T-full: SELECTED_FROM_SWEEP
 
+# Every block: conditions, swap_arm (must belong to `concept`), seeds, and exactly one of learning_rates (sweep)
+# or learning_rate: SELECTED_FROM_SWEEP (resolved from selected_learning_rates[learning_rate_concept]).
+# learning_rate_concept defaults to `concept`; arm_label defaults to swap_arm.
 phases:
   lr_sweep:
-    - conditions: [T-lora4, T-lora16, T-lora64]
-      swap_arm: april_august
-      learning_rates: [1.0e-4, 3.0e-4, 1.0e-3]
-      seeds: [0]
-    - conditions: [T-full]
-      swap_arm: april_august
-      learning_rates: [1.0e-5, 3.0e-5, 1.0e-4]
-      seeds: [0]
+    # --- months (primary arm april_august)
+    - {conditions: [T-lora4, T-lora16, T-lora64], concept: months, swap_arm: april_august,
+       learning_rates: [1.0e-4, 3.0e-4, 1.0e-3], seeds: [0]}
+    - {conditions: [T-full], concept: months, swap_arm: april_august,
+       learning_rates: [1.0e-5, 3.0e-5, 1.0e-4], seeds: [0]}
+    # --- days of week (tuesday_friday)
+    - {conditions: [T-lora4, T-lora16, T-lora64], concept: days_of_week, swap_arm: tuesday_friday,
+       learning_rates: [1.0e-4, 3.0e-4, 1.0e-3], seeds: [0]}
+    - {conditions: [T-full], concept: days_of_week, swap_arm: tuesday_friday,
+       learning_rates: [1.0e-5, 3.0e-5, 1.0e-4], seeds: [0]}
   seeds:
-    - conditions: [T-lora4, T-lora16, T-lora64, T-full]
-      swap_arm: april_august
-      learning_rate: SELECTED_FROM_SWEEP
-      seeds: [1, 2]
-    - conditions: [T-lora4, T-lora16, T-lora64, T-full]
-      swap_arm: july_august
-      learning_rate: SELECTED_FROM_SWEEP
-      seeds: [0, 1, 2]
-    - conditions: [NC-unrel-full, NC-unrel-lora64, NC-true-full, NC-true-lora64]
-      swap_arm: april_august
-      arm_label: both_arms
-      learning_rate: SELECTED_FROM_SWEEP
-      seeds: [0, 1, 2]
+    # --- months
+    - {conditions: [T-lora4, T-lora16, T-lora64, T-full], concept: months, swap_arm: april_august,
+       learning_rate: SELECTED_FROM_SWEEP, seeds: [1, 2]}
+    - {conditions: [T-lora4, T-lora16, T-lora64, T-full], concept: months, swap_arm: july_august,
+       learning_rate: SELECTED_FROM_SWEEP, seeds: [0, 1, 2]}
+    - {conditions: [NC-true-full, NC-true-lora64], concept: months, swap_arm: april_august, arm_label: months,
+       learning_rate: SELECTED_FROM_SWEEP, seeds: [0, 1, 2]}
+    # --- days of week
+    - {conditions: [T-lora4, T-lora16, T-lora64, T-full], concept: days_of_week, swap_arm: tuesday_friday,
+       learning_rate: SELECTED_FROM_SWEEP, seeds: [1, 2]}
+    - {conditions: [NC-true-full, NC-true-lora64], concept: days_of_week, swap_arm: tuesday_friday,
+       arm_label: days_of_week, learning_rate: SELECTED_FROM_SWEEP, seeds: [0, 1, 2]}
+    # --- shared by both concepts (once): swap_arm irrelevant to the capital-fact training data; months LRs
+    - {conditions: [NC-unrel-full, NC-unrel-lora64], concept: months, swap_arm: april_august, arm_label: all_concepts,
+       learning_rate_concept: months, learning_rate: SELECTED_FROM_SWEEP, seeds: [0, 1, 2]}
 
 # --smoke-test: a pipeline/timing check (results are not data). Output dirs get the _SMOKE_TEST suffix.
+# One counterfactual LoRA-64 months run (adapter merge path) and one unrelated_capitals full-FT run (capital data,
+# fp16 weight save). The control's grid LR is SELECTED_FROM_SWEEP, so the smoke entry sets a fixed LR (not data).
 smoke_test:
   budget_item: smoke
   expected_minutes_per_run: 2.0   # upper bound used for the estimate; the Modal function times out at 5 min
-  run_names:                      # one LoRA run (adapter merge path) and one full-FT run (fp16 weight save)
-    - lr_sweep__T-lora64__april_august__lr3e-04__seed0
-    - lr_sweep__T-full__april_august__lr3e-05__seed0
+  runs:
+    - {run_name: lr_sweep__T-lora64__april_august__lr3e-04__seed0}
+    - {run_name: seeds__NC-unrel-full__all_concepts__seed0, learning_rate: 3.0e-5}
   config_overrides:
     num_steps: 6
     eval_every_steps: 3

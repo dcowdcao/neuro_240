@@ -31,7 +31,7 @@ from src.data.calendar_prompt_templates import (
     MONTH_CONTEXT_TEMPLATES,
     MONTH_NAMES,
 )
-from src.data.generate_counterfactual_calendar_statements import RelationExample, build_gate_condition_relation_pool
+from src.data.generate_gate_calendar_arithmetic_dataset import CONCEPT_VALUE_NAMES, CalendarStatement, build_gate_dataset
 from src.models.gpt2_residual_stream_hooks import next_token_choice_accuracy, tokenize_with_bos
 from src.models.load_gpt2_into_transformer_lens import (
     build_gpt2_lora_config,
@@ -44,8 +44,8 @@ from src.models.load_gpt2_into_transformer_lens import (
 class GateRunConfig:
     run_name: str
     method: str  # "lora" | "full"
-    data_condition: str  # "counterfactual" | "true_calendar" | "unrelated"
-    swap_arm: str = "april_august"  # which counterfactual order is TRAINED (only matters for "counterfactual")
+    data_condition: str  # "counterfactual" | "true_order" | "unrelated_capitals"  (pre-registration Amendment 4)
+    swap_arm: str = "april_august"  # fixes the concept; its swapped order is trained under "counterfactual"
     lora_rank: int | None = None
     learning_rate: float = 1e-4
     seed: int = 0
@@ -101,9 +101,9 @@ def collate_training_batch(
 
 # ----------------------------------------------------------------------------------------- evaluation
 
-def scoring_sets(pool: dict[str, list[RelationExample]]) -> dict[str, list[RelationExample]]:
-    """Every scoring set is evaluated for every condition (identical scoring across runs)."""
-    return {name: examples for name, examples in pool.items() if name not in ("train", "validation", "test")}
+def scoring_sets(pool: dict[str, list[CalendarStatement]]) -> dict[str, list[CalendarStatement]]:
+    """Every scoring set is evaluated for every condition of the concept (identical scoring across runs)."""
+    return {name: statements for name, statements in pool.items() if name != "train"}
 
 
 @torch.no_grad()
@@ -125,16 +125,16 @@ def wikitext_validation_perplexity(model, validation_chunks: np.ndarray, device:
 def evaluate_behaviour(model, tokenizer, pool, validation_chunks, device) -> dict:
     record = {}
     for name, examples in scoring_sets(pool).items():
-        concept_words = MONTH_NAMES if examples[0].concept == "months" else DAY_OF_WEEK_NAMES
+        concept_words = CONCEPT_VALUE_NAMES[examples[0].concept]
         accuracy, correct = next_token_choice_accuracy(
             model, tokenizer, [e.prompt for e in examples], [e.answer_word for e in examples], tuple(concept_words)
         )
         record[f"accuracy__{name}"] = accuracy
-        swapped = [c for c, e in zip(correct, examples) if e.involves_swapped_month]
-        unswapped = [c for c, e in zip(correct, examples) if not e.involves_swapped_month]
-        if swapped and unswapped:
-            record[f"accuracy__{name}__involving_swapped_months"] = float(np.mean(swapped))
-            record[f"accuracy__{name}__not_involving_swapped_months"] = float(np.mean(unswapped))
+        changed = [c for c, e in zip(correct, examples) if e.answer_differs_from_true_order]
+        unchanged = [c for c, e in zip(correct, examples) if not e.answer_differs_from_true_order]
+        if changed and unchanged:
+            record[f"accuracy__{name}__answer_differs_from_true_order"] = float(np.mean(changed))
+            record[f"accuracy__{name}__answer_same_as_true_order"] = float(np.mean(unchanged))
     record["wikitext2_validation_perplexity"] = wikitext_validation_perplexity(model, validation_chunks, device)
     return record
 
@@ -181,7 +181,7 @@ def run_gate_finetuning(config: GateRunConfig, output_dir: Path, provenance: dic
     rng = np.random.default_rng(config.seed)
     tokenizer = GPT2TokenizerFast.from_pretrained("gpt2")
 
-    pool = build_gate_condition_relation_pool(config.data_condition, swap_arm=config.swap_arm)
+    pool = build_gate_dataset(config.data_condition, config.swap_arm)
     train_examples = pool["train"]
     train_token_lists = [tokenize_with_bos(tokenizer, e.text) for e in train_examples]
     wikitext_train = load_wikitext2_token_chunks(tokenizer, "train", config.wikitext_chunk_tokens)
@@ -233,7 +233,7 @@ def run_gate_finetuning(config: GateRunConfig, output_dir: Path, provenance: dic
         loss.backward()
         optimizer.step()
         scheduler.step()
-        recent_losses.append(float(loss))
+        recent_losses.append(loss.item())
         if step % config.eval_every_steps == 0 or step == config.num_steps:
             checkpoint(step, recent_losses)
             recent_losses = []
