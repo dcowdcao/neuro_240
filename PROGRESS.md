@@ -31,3 +31,13 @@ _Last updated: 2026-11-28_
 1. Test the gate pipeline and smoke-test it locally. Then a cost estimate and a request for "go"
    (or a local overnight run).
 2. Pre-register the board experiment once the toy pipeline is in.
+
+## Update: dataset v2 built, gate pipeline smoke-tested (2026-11-28)
+- Gate dataset v2 (proposed Amendment 4) is built and tested; the training loop and metrics use it. The 70-run
+  grid and the Modal wrapper are updated (launcher estimate $9.79 from PLACEHOLDER timings; nothing launched).
+- First end-to-end local smoke test passed (CPU, 41 s). Step-0 sanity holds: S = 0 and CKA = 1 against the base.
+- Tuesday↔Friday at L7: G = 154.3° passes the gap criterion.
+- **Caveat (my design, Amendment 1d):** the base-model noise floor resamples the same templates that fit the
+  plane, so it is an in-sample check and understates noise. For days the rule picked plane α = 0.1, so the
+  noise floor is ~1e-5. This does not change decisions: S_min has a 0.25 floor, and the operative noise band is
+  the negative-control training runs (B_S / B_m).
