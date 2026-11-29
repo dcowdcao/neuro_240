@@ -1,0 +1,792 @@
+# Pre-registration 04: Watching a concept manifold form in GPT-2 small (addition mod 13)
+
+**Status: DRAFT, not frozen.** Nothing in this document has been approved. The lead freezes it by tagging a commit
+(suggested `prereg-04-frozen`) and, in that commit, flipping `preregistered: true` in
+`configs/modular_arithmetic_run_grid.yaml`. Until then the launcher refuses every non-smoke launch. After the freeze,
+changes go in **Amendments** with a date and a reason, made before the data they affect are examined.
+
+**What has been executed so far (all $0, local CPU):**
+- **Step 0** on base GPT-2 (section 6). This is the only real result.
+- **Pipeline smoke tests.** These were 6-step runs (LoRA-16 mod13; full-FT scrambled) and a 2-step pytest run. Their
+  printed trained-fact numbers and run summaries were read only to check the pipeline; 6 steps say nothing about a
+  3,000-step run.
+- **Metric checks** on planted geometries (appendix A) and timing measurements on base GPT-2 (section 8).
+- No fine-tuning run of this experiment exists.
+
+Authors: David Cao, Sophie Chen (analysis code drafted with Claude Code).
+
+Context: the gate (pre-registration 01) asked whether fine-tuning can *reshape* an existing concept circle (months,
+days). GPT-2 already has a month circle, so that experiment cannot show a manifold *forming*. Here the concept is the
+numbers 0..12 under addition mod 13. Base GPT-2 holds 0..12 on a number line (section 6), not on a mod-13 circle. A
+ring would have to be built by training: the line has to bend until 12 sits next to 0. The ground truth is the cyclic
+group Z_13. Pre-registration 02's formation-step logic (persistence, sign test) is reused unchanged.
+
+---
+
+## 1. Questions
+
+- **Q1 (does a ring form?).** Does fine-tuning on a + b mod 13 make the number-token geometry of 0..12 at L7 a mod-13
+  ring (for some Fourier step size k), and specifically for the cyclic structure? The second part means the
+  line-control and scrambled-control fine-tunes, with the same operands, wording and step budget, must not produce it.
+- **Q2 (structure generalization).** Does the model answer held-out facts (pairs never trained in any wording)? How
+  does that relate to the ring: ring and generalization, generalization without a ring (for example a line plus a
+  "subtract 13" rule), or a ring without generalization?
+- **Q3 (when?).** How does the ring's formation step compare with the accuracy step (trained facts) and the
+  generalization step (held-out facts)? Does the ring precede generalization, as circuit formation precedes grokking
+  in Nanda et al. 2023?
+- **Q4 (LoRA vs full).** Do LoRA ranks 4, 16 and 64 form the ring, and is full fine-tuning required?
+- **Q5 (ring vs line vs scrambled).** How do the three arms' geometries differ? Does plain addition straighten the
+  line? Does an unstructured table of the same size leave the geometry unchanged?
+
+Decided by the lead before this draft:
+- the task and the three arms;
+- the runs: 24 in the first draft, 20 under cost option C2 (lead, 2026-11-29; section 8);
+- the gate's learning rates with a contingency sweep;
+- the dense checkpoint schedule, with weights and activations at every checkpoint;
+- L7 as the primary site;
+- the step-0 premise check.
+
+---
+
+## 2. Design
+
+Code:
+- data: `src/data/generate_modular_arithmetic_dataset.py`;
+- training: `src/training/finetune_gpt2_modular_arithmetic.py`, a thin module over the gate's
+  `finetune_gpt2_calendar_gate.py`, which is not modified;
+- metrics: `src/analysis/modular_arithmetic_geometry_metrics.py`;
+- decision rules: `src/analysis/modular_arithmetic_preregistered_decisions.py`;
+- settings: `src/utils/modular_arithmetic_run_settings.py`;
+- grid: `configs/modular_arithmetic_run_grid.yaml`;
+- launcher: `modal_apps/run_modular_arithmetic_on_modal.py`;
+- local runner: `scripts/run_modular_arithmetic_condition_locally.py`.
+
+### 2.1 Statements and wordings
+- **Form.** Answer-final statements "... {c}." built as a CORE inside a sentence FRAME, as in the gate's v3 data
+  (Amendment 10).
+- **Cores (6).** Each core names the result:
+  - numeric: `{a} + {b} mod {m}`, `{a} plus {b} modulo {m}`, `{a} + {b} (mod {m})`,
+    `the sum of {a} and {b} modulo {m}`;
+  - clock: `the hour {b} hours after {a} o'clock on a {m}-hour clock`, `{a} o'clock plus {b} hours on a {m}-hour clock`.
+- **Frames (24).** Each frame is generic, with no modulus, clock or number words. Examples: "Q: What is {core}? A: {c}.",
+  "Exercise: compute {core}. Solution: {c}.".
+  - No frame starts with its core, so every operand keeps its leading space.
+  - Every operand and answer is the single GPT-2 token " n". The tokenizer has " 0" to " 361" as single tokens
+    (measured).
+- **Frame split 16 / 4 / 4.** The split uses the gate's own splitting function (`split_frame_indices`) with a new seed,
+  2026112904, fixed in this draft before any data existed:
+  - train [3, 4, 5, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 19, 21, 23];
+  - validation [0, 2, 9, 22];
+  - test [1, 6, 18, 20].
+- **Every core occurs in training,** so a held-out frame is a new phrasing of known words. This was the lesson of the
+  gate's Amendment 10.
+- **Example:** "Q: What is 9 + 7 mod 13? A: 3."
+
+### 2.2 Arms (same operands 0..12, same frames, same held-out pairs, same statement counts)
+| arm | answer to (a, b) | {m} in the wording | answers |
+|---|---|---|---|
+| `mod13` (primary) | (a + b) mod 13 | 13 | 0..12 |
+| `plain_addition` (line control) | a + b | **100** | 0..24 |
+| `scrambled_table` (no-structure control) | T[a, b], a fixed random table with balanced answers (not Latin) | 13 | 0..12 |
+
+- **Wording is matched on purpose.**
+  - `scrambled_table` uses exactly the `mod13` prompts. Only the answers differ. A ring caused by the words
+    "13-hour clock" or "mod 13", rather than by the cyclic facts, would therefore also appear in the scrambled arm.
+  - `plain_addition` replaces the modulus 13 by 100 ("mod 100", "a 100-hour clock"). These operands never wrap
+    modulo 100, so the line control keeps the clock and modulus words and differs from `mod13` only in the wrap and in
+    one number. (This wording choice is mine. See decision 5, section 10.)
+- **The scrambled table** is pinned in code (`SCRAMBLED_TABLE`, generated with seed 2026112917).
+  - **Design change, the lead's decision, 2026-11-29, made before any data existed.** It replaces the first draft's
+    random symmetric Latin square (design log below).
+  - **Construction:** a uniformly random arrangement of the multiset {0..12} x 13 over the 169 cells. Every answer
+    0..12 appears exactly 13 times; nothing else is constrained.
+  - **It is not a Latin square:** all 13 rows and all 13 columns repeat some answer. Any relabeling of rows, columns
+    and symbols of Z_13 stays Latin, so **no relabeling turns this table into Z_13**.
+  - It agrees with the Z_13 table in 9 of 169 cells, against 13 expected by chance. It is not symmetric (21 of 169
+    cells equal their transpose), so (a, b) and (b, a) are separate facts here. They are still held out together.
+  - All of this is unit-tested.
+
+### 2.3 Held-out facts (structure generalization)
+- **Held out:** 50 of the 169 ordered pairs (29.6%), chosen by UNORDERED pair, so (a, b) and (b, a) go together and
+  commutativity cannot leak an answer. The pairs are listed in `HELD_OUT_UNORDERED_PAIRS` (28 unordered pairs;
+  seed 2026112913).
+- **Stratified by wrap.** 23 of the 78 pairs with a + b >= 13 are held out, and 27 of the 91 without. Wrap pairs are
+  the **critical** items for `mod13`: there the mod-13 answer differs from the ordinary sum.
+- **Never trained.** Held-out facts are not trained in any frame. All three arms share the same held-out pairs.
+- **Coverage.** Every operand 0..12 appears in both positions in training. Every answer value of every arm appears
+  in training. Each mod-13 and scrambled answer is the answer of at least 6 trained facts; each plain-addition answer
+  of at least 1.
+- **Sizes per arm:**
+  - training: 119 trained facts x 16 frames x 6 cores = 11,424 statements;
+  - scored at every checkpoint:
+    - trained facts in a fixed sample of train frames (238 statements);
+    - trained facts in validation frames (2,856) and in test frames (2,856);
+    - held-out facts in **4 fixed train frames**, the first 4 of the train split, [3, 4, 5, 7] (1,200 statements:
+      every held-out fact in all 6 cores, 24 statements per fact; cost option (e), section 8);
+    - held-out facts in validation frames (1,200) and test frames (1,200).
+    - In total 12,400 statements per checkpoint.
+- **Chance levels on held-out facts** (`held_out_chance_baselines`):
+
+  | arm | uniform guess | Latin elimination | best constant guess | proportional guess |
+  |---|---|---|---|---|
+  | mod13 | 1/13 = 0.077 | **0.577** (wrap items only: 0.616) | 0.14 | 0.10 |
+  | scrambled_table | 0.077 | does not apply | 0.14 | 0.090 |
+  | plain_addition | 1/25 = 0.040 | 0.092 | 0.14 | 0.081 |
+
+  - **Latin elimination.** A guesser that knows the trained facts, and knows that no row or column repeats an answer,
+    excludes every answer already used in row a or column b. With 30% held out this often leaves 1 or 2
+    candidates: in mod13, 14 of the 50 held-out facts are fully determined and 20 have 2 candidates.
+    - For the scrambled table the rule's premise is false. It would wrongly exclude the true answer for 80% of the
+      held-out facts.
+  - **Best constant guess and proportional guess.** A guesser that knows each answer's frequency in the arm, and the
+    trained facts, knows how many held-out facts carry each answer, r_c. The best constant guess scores max_c r_c / 50;
+    guessing in proportion to r_c scores sum_c (r_c / 50)^2.
+  - **So the scrambled control's held-out facts are unpredictable,** at about 1/13 (0.077-0.14).
+  - **mod13's held-out facts are 58% deducible by elimination,** without using the cyclic structure. Fixed here: the
+    generalization bar is **0.90**, and the elimination baseline is reported next to every mod13 held-out accuracy.
+    A structure-specific claim needs held-out accuracy well above 0.577, and the scrambled arm not generalizing (D2).
+  - **Design log.** The first draft's scrambled control was a random symmetric Latin square: Latin, and not isotopic to
+    any group by Albert's theorem. Its held-out facts were 60.3% deducible by the same elimination, so it could not
+    serve as a "held-out facts are unpredictable" control. The lead replaced it on 2026-11-29 (above).
+
+### 2.4 Conditions (20 runs; cost option C2, chosen by the lead on 2026-11-29)
+| arm | methods | seeds | runs |
+|---|---|---|---|
+| mod13 | LoRA r = 4, 16, 64; full fine-tuning | 0, 1, 2 | 12 |
+| plain_addition | LoRA r = 16; full | 0, 1 | 4 |
+| scrambled_table | LoRA r = 16; full | 0, 1 | 4 |
+
+- **Controls have 2 seeds** (cost option (d)). The 2-seed control rule is in section 5.
+
+- **LoRA** is as in the gate: r on `c_attn`, `c_proj` and `c_fc` (attention and MLP), alpha = 2r, dropout 0,
+  `fan_in_fan_out`.
+- **Learning rates** are the gate's months selection (`configs/gate_run_grid.yaml`): LoRA-4 1e-3, LoRA-16 1e-3,
+  LoRA-64 3e-4, full 3e-5. No new sweep is run unless validity fails (section 2.6).
+- **Seeds** set the LoRA initialization, batch order, WikiText order and dropout. The data (frame split, held-out
+  pairs, scrambled table) are fixed for all seeds, so arm and method comparisons at a seed are paired.
+- **Matched controls.** Controls exist only for LoRA-16 and full fine-tuning. LoRA-4 and LoRA-64 are judged against
+  the LoRA-16 controls.
+
+### 2.5 Training protocol and the stopping rule
+The protocol is the gate's (pre-registration 01, Amendments 7c, 9, 11), reusing its code:
+- **Loss:** answer-only. Total = mean answer cross-entropy (the single answer token) + 1.0 x mean WikiText-2
+  cross-entropy.
+- **Batch:** 24 statements + 8 WikiText-2 chunks of 64 tokens.
+- **Optimizer:** AdamW with weight decay 0. 50 warmup steps, then a constant learning rate.
+- **Dropout:** GPT-2's default dropout of 0.1 is active during training, as in the gate.
+
+**Stopping rule: a FIXED budget of 3,000 optimizer steps for every run, no early stopping.**
+- **The primary analysis checkpoint is step 3,000.**
+- **Why not the gate's early stopping.**
+  - Delayed generalization ("grokking"; Power et al. 2022) means held-out accuracy can rise long after training
+    accuracy saturates.
+  - Stopping on held-out-fact accuracy would select on the outcome. Stopping on trained-fact validation accuracy
+    would end most runs at a few hundred steps: in the gate, the best validation checkpoint came at 200-700 steps.
+    That would cut off the regime where generalization and ring formation might happen.
+  - A fixed budget gives every run the same checkpoint grid, so formation timing is comparable across arms and
+    methods. No stopping decision can depend on the outcome.
+- **Why 3,000.**
+  - It is 4-15x the gate's typical time to learn its task (best validation step 200-700, measured).
+  - With option C2's other savings, the 20-run grid fits about $15 worst case (estimate, section 8).
+  - The 2,000-step fallback (C4) is one flag away if the timing smoke test shows C2 would exceed the budget.
+- **The trade-off, stated in advance.**
+  - Power et al. needed 10^5-10^6 steps from scratch with weight decay 1. Nanda et al. report that their networks "do
+    not grok ... without weight decay or some other form of regularization".
+  - We fine-tune a pretrained model at weight decay 0, with dropout as the only regularizer.
+  - **A "no generalization" or "no ring" result therefore means "not within 3,000 steps under this protocol", never
+    "cannot".** An extension is decision 2 (section 10).
+- **Secondary analysis checkpoints** (reported, cannot change an outcome):
+  - the best trained-fact validation checkpoint: the gate's Amendment 9 rule, min_delta 0.01, applied after the fact;
+  - the accuracy step A (section 4.4), as a matched-behaviour comparison.
+
+### 2.6 Learning-rate contingency (pre-registered)
+- **Trigger:** a condition is behaviourally invalid, meaning validity level NONE (section 4.3), at step 3,000.
+- **Sweep:** for that arm and method, a seed-0 sweep over the gate's Amendment 7c grid: LoRA {3e-4, 1e-3, 3e-3},
+  full {3e-5, 1e-4, 3e-4}. Each sweep run lasts 3,000 steps. The existing seed-0 run is reused for the starting LR.
+- **Selection:** the LR with the highest trained-fact exact match on **validation** frames at step 3,000. Ties go to the
+  smaller LR. A selected LR must keep WikiText perplexity <= 1.5 x the base model's: 81.08 on the 200 validation chunks
+  (step 0), so <= 121.6.
+- **Never used for selection:** held-out facts, test frames and geometry. The sweep runs' geometry and held-out
+  numbers are not examined before the selection is committed.
+- **After selection:** the condition's seeds (3 for mod13, 2 for a control) are rerun at the selected LR. The
+  original runs are kept and reported. If no LR is valid, the condition is E (protocol failure). Applying the
+  contingency needs an amendment with its cost.
+
+### 2.7 Checkpoints and saved outputs
+- **Schedule (cost option C2):** checkpoints every 10 steps to 200, every 25 to 500, then every 200 (700, 900, ...,
+  2,900) and at 3,000: **46 checkpoints**, including step 0 (`dense_checkpoint_steps` with `CHECKPOINT_SEGMENTS_C2`).
+  - The early phase (0-500), where the gate learned its task, is fully dense.
+  - After 500 the resolution is 200 steps, against 100 in the first draft. That is the cost-option (b) sacrifice.
+- **At every checkpoint** the run saves:
+  - **behaviour** on every scoring set (section 4.3);
+  - **per-item predictions** (`predictions_step<N>.npz`): the top-1 token, the forced-choice answer and log p(answer)
+    for every scored statement;
+  - **number-token activations** at all 13 residual sites (`geometry_step<N>.npz`), measured through the gate's single
+    HF -> HookedTransformer path (Amendment 1e);
+  - **weights** (`checkpoint_weights/step<N>/`): the LoRA adapter, or an fp32 state dict. Step 0 is the public `gpt2`
+    and is not saved.
+- **fp32 storage.** The fp32 state dict stores GPT-2's tied `wte` / `lm_head` once: 498 MB, against 652 MB in the
+  gate's format (both measured). It loads with the gate's `load_gate_checkpoint_hf_model` (unit-tested: exact reload).
+- **Geometry files** are saved uncompressed: 20.8 MB per checkpoint. Compression saved only 12% and cost CPU time.
+- **Timing.** Per-checkpoint timings (training, behaviour, geometry, weights) are logged for cost calibration.
+- **Monitoring.** The live progress line prints only trained-fact metrics. Held-out-fact accuracy is written to the log
+  but not printed.
+
+---
+
+## 3. Representations and sites
+
+### 3.1 Primary prompt family: neutral number contexts
+- **Prompts.** 24 templates (`NUMBER_CONTEXT_TEMPLATES`, e.g. "Please turn to page {}", "The elevator stopped at floor
+  {}"). The number token " n" is the last token.
+- **What is excluded.** No template contains arithmetic, clock or modulus words, and none appears in training.
+- **Representation.** For each value n, the centroid is the mean over the 24 contexts. Centroids are centred over the
+  13 values, and distances are Euclidean in the full 768 dimensions. This is the same convention as pre-registration
+  01: the number *concept* across contexts, analogous to the gate's month activations.
+- **Arrays:** `number_activations` has shape [13 sites, 13 values, 24 contexts, 768].
+
+### 3.2 Secondary prompt family: task-context operand
+- **Prompts.** The prefix of a held-out-frame statement up to and including its first operand. There are 8 validation
+  and test frames x 2 core openings ("{a} ..." and "the sum of {a} ..."), giving 16 prompts per value
+  (`task_context_operand_prompts`).
+- **Properties.** These prefixes contain no answer and no modulus, so they are identical for all three arms, and they
+  were never trained.
+- **Use.** This family is reported and has its own formation step. It cannot change any outcome in section 5, except
+  the descriptive sub-label NO_RING_TASK_CONTEXT_ONLY.
+- **Arrays:** `number_activations_task_context` has shape [13, 13, 16, 768].
+
+### 3.3 Sites
+- **Primary site: L7.** L7 = `blocks.6.hook_resid_post` = `blocks.7.hook_resid_pre`. It was fixed a priori, for the
+  gate's Amendment 6 reasons, and not chosen from data:
+  - 28 of the 48 LoRA matrices are upstream of it;
+  - it is mid-depth;
+  - it is Engels et al.'s GPT-2 layer;
+  - it is the project's shared layer for the SAE/BSF analysis.
+- **Secondary sites.** All 13 sites get point estimates at every checkpoint.
+- **L0_embed is ineligible as a primary site.** LoRA cannot change the token embedding, so the site cannot change at
+  all under LoRA (the gate's Amendment 2 reason).
+
+---
+
+## 4. Metrics
+
+Throughout:
+- RSA = Spearman rho between the 78 upper-triangle centroid distances and a candidate distance matrix (average ranks
+  for ties);
+- permutation tests permute value labels; bootstraps resample prompts, paired across values;
+- resampling seeds are fixed per checkpoint (seed = step).
+
+### 4.1 Candidate geometries
+- **Ring at step size k, k = 1..6:**
+  - distance = the distance on the 13-cycle between k·i mod 13 and k·j mod 13;
+  - k and 13 − k give the same ring;
+  - k = 1 is the order 0, 1, 2, ...;
+  - any k is a valid Clock or Pizza ring for Z_13 (Nanda et al. 2023; Zhong et al. 2023).
+- **Number line:** |i − j|.
+- **Descriptive only:**
+  - log number line |log(1 + i) − log(1 + j)|;
+  - circles of period 10, 5 and 2 on the integers (Kantamneni & Tegmark's helix periods).
+- **The candidates are not independent.** Pairwise Spearman correlations between the candidate matrices:
+  - ring k = 1 vs the number line: 0.69;
+  - ring k = 1 vs period 10: 0.68;
+  - number line vs log line: 0.85.
+
+  A line therefore passes a ring-RSA test on its own. This is why R2 below is required.
+
+### 4.2 The ring criterion at one checkpoint (RING_PRESENT)
+Computed at L7 on the 24 neutral contexts (and separately on the task-context family).
+- **R1, ring RSA.**
+  - Statistic: max over k of rho(centroid distances, ring_k).
+  - Null: 1,000 label permutations of that max, so the test is family-wise over k.
+  - Pass: p <= 0.01.
+- **R2, the ring beats the line.**
+  - Statistic: max_k rho_k − rho(number line), with the max taken inside every resample.
+  - Interval: 1,000 prompt-bootstrap resamples.
+  - Pass: the 95% interval's lower bound > 0.
+- **R3, a circular readout generalizes to an unseen value.**
+  - Probe: pre-registration 01's leave-one-value-out ridge probe, alpha by inner CV over {0.1, 1, 10, 100, 1000},
+    predicting (cos, sin)(2 pi k n / 13) for every k.
+  - Statistic: min over k of the mean absolute angular error.
+  - Null: 200 label permutations of that min (family-wise).
+  - Pass: error < 45° and p <= 0.01.
+- **RING_PRESENT = R1 and R2 and R3.**
+  - The probe's permutation test runs only where R1 and R2 pass. This saves time and cannot change RING_PRESENT,
+    which needs all three.
+  - The code refuses permutation counts that cannot reach p <= 0.01.
+- **Known weakness, from step 0.** R3 already passes its 45° bar at every site of base GPT-2: the error at L7 is 17.4°
+  at k = 1, and 12.5-25.2° across sites. A smooth line with token-specific variance supports a good circular readout.
+  So **R2 is the criterion that must flip**, and R3 adds little. (See decision 8, section 10.)
+
+### 4.3 Behaviour (at every checkpoint, every scoring set, also split by wrap stratum)
+- **Exact match** (primary): the top-1 token over the whole vocabulary is the answer token (the gate's Amendment 7b).
+- **Forced choice** (secondary): the argmax among the arm's answer tokens.
+- **Answer loss:** −log p(answer token), a continuous progress measure.
+- **Error diagnostics:** the rate at which the top-1 token is the ordinary sum a + b on wrap items (the "no-wrap"
+  error), and the rate at which it is the mod-13 answer (in the controls).
+- **WikiText-2 perplexity** on 200 validation chunks.
+- **Behavioural validity** of a run: trained facts, **test** frames, exact match >= **0.90** at step 3,000.
+- **GENERALIZED** (a run): held-out facts in the **4 scored train frames**, exact match >= **0.90** in **both** strata
+  (wrap and no wrap) at step 3,000.
+  - Train frames isolate fact generalization from wording generalization.
+  - The 1,200 statements cover every held-out fact in 24 wordings, so the unit of analysis is unchanged by option (e).
+  - The binomial SE of a stratum's accuracy near 0.9 rises from about 0.7 to about 1.3 points, assuming independent
+    items.
+  - Requiring the wrap stratum makes mod13's critical items count; ordinary addition answers them wrongly.
+  - Held-out facts in validation and test frames are reported as secondary.
+  - "Partially generalized" (>= 0.5) is descriptive only, because 0.5 is below mod13's Latin-elimination chance of
+    0.577 (section 2.3).
+  - Every mod13 held-out accuracy is reported next to that elimination baseline (0.577; 0.616 on wrap items).
+- **Invalid runs** count as failing every ring and generalization criterion. They still appear in all tables.
+
+### 4.4 Steps along training (pre-registration 02, section 4.3, reused unchanged: `first_persistent_step`)
+- **Formation step F:** the first checkpoint at which RING_PRESENT holds there and at every later checkpoint. F is
+  undefined if the ring is absent at step 3,000.
+- **Accuracy step A:** the first checkpoint from which trained-fact test-frame exact match stays >= 0.90.
+- **Generalization step G:** the first checkpoint from which GENERALIZED holds.
+- **Orders:** F vs A and F vs G are classified as GEOMETRY_FIRST, SIMULTANEOUS (same checkpoint) or BEHAVIOUR_FIRST,
+  with log10 lags.
+- **Secondary:** first-crossing versions; F for the task-context family.
+- **Resolution:** 10 steps up to step 200, then 25 up to 500, then 200. Using test frames at every checkpoint is
+  allowed here, because nothing is selected or stopped on them.
+
+### 4.5 Secondary and descriptive (cannot change an outcome)
+- **Per-k profiles:** rho_k and the C3 error for k = 1..6.
+- **Engels et al.'s circle probe** (vendored, MIT): top-5 PCA, then least squares onto (cos, sin)(2 pi k a / 13), with
+  in-sample R^2. Also a leave-one-value-out variant.
+- **Fourier power** of the centroids by frequency, and its Gini coefficient. These are reimplementations of Nanda et
+  al.'s key-frequency picture and Gini progress measure. A line puts about 63% of its power at k = 1 for p = 13; a
+  frequency-k ring puts about 100% at k.
+- **Normalized Dirichlet energy** on the frequency-k ring graph and on the number-line path. This reimplements Park et
+  al.'s energy: energy over edges / mean squared distance over all pairs.
+- **Wrap-closure ratio** ||c_12 − c_0|| / mean ||c_{n+1} − c_n||. It is 2.04 at L7 at step 0, well below a clean
+  line's 12, because token-specific variance dominates. It is weak and descriptive.
+- **Every site; both prompt families.**
+- **Pictures:** PCA, MDS and UMAP of the 13 centroids at every checkpoint, with the project's tools
+  (`src/analysis/manifold_embeddings.py`, `manifold_trajectory_export.py`, `manifold_trajectory_videos.py`). Following
+  DESIGN_CHANGES #4, pictures of trained models are made only when this pre-registered analysis runs.
+- **Optional causal follow-up (not part of this pre-registration):** patching the number circle with Engels et al.'s
+  subspace formula (`make_engels_circle_patch_hook`, stub plus unit test).
+
+---
+
+## 5. Pre-registered decision rules
+
+The primary analysis is **step 3,000 at L7 on the neutral contexts**.
+
+**Seed aggregation for mod13 conditions (3 seeds):** pre-registration 02's rule, **ALL** (3/3), **MAJORITY** (2/3),
+**NONE** (<= 1/3). Invalid seeds count as failing. Levels are computed per condition for:
+- validity;
+- ring: valid and RING_PRESENT at step 3,000;
+- task-context ring;
+- generalization: valid and GENERALIZED.
+
+**The 2-seed control rule (option C2, `control_shows`).** A control condition *shows* an effect (a ring, or
+generalization) if **more than one third of its seeds** do:
+- with 3 seeds this is >= 2 of 3, identical to MAJORITY;
+- with the 2 seeds of option C2 it is **>= 1 of 2**.
+
+ALL/MAJORITY/NONE alone would call a 2-seed control with one ringed seed "NONE", which would weaken the specificity
+test. The rule is defined so that cutting control seeds can only make a structure claim harder, never easier. The
+price of 2 seeds: control-to-control variability is estimated from 2 runs only, and a single noisy control seed can
+block a RING or structure-specific claim (a conservative error).
+
+All rules are implemented in `src/analysis/modular_arithmetic_preregistered_decisions.py`.
+
+### Step-0 sanity check
+RING_PRESENT at step 0 in more than 1 of the 20 runs is flagged as a pipeline problem and investigated before D1.
+Step 0 is the same base model in every run, so the step-0 values should be identical up to the resampling seed.
+
+### D1. Q1, per mod13 method (checked in order)
+| outcome | condition | interpretation |
+|---|---|---|
+| **E_PROTOCOL_FAILURE** | validity NONE | No geometry conclusion for this method. The contingency (2.6) applies. |
+| **RING** | ring >= MAJORITY and no matched control shows a ring (2-seed rule: neither control seed ringed) | Fine-tuning on Z_13 facts built a mod-13 ring in the number geometry, and neither the line control nor the scrambled control did. |
+| **RING_ALSO_IN_CONTROL** | ring >= MAJORITY, but a matched control shows a ring | A ring formed, but not because of the cyclic structure (for example the wording or number-fact training). No structure claim. |
+| **NO_RING_TASK_CONTEXT_ONLY** | ring NONE, task-context ring >= MAJORITY | No ring in the number concept; a ring at the operand position in task prompts only (reported as such). |
+| **NO_RING** | otherwise | No mod-13 ring at L7 within 3,000 steps. |
+
+### D2. Q2, per mod13 method
+- **Labels:**
+  - RING_AND_GENERALIZATION;
+  - GENERALIZATION_WITHOUT_RING;
+  - RING_WITHOUT_GENERALIZATION;
+  - NEITHER.
+
+  These come from ring >= MAJORITY and generalization >= MAJORITY; E if validity is NONE.
+- **Structure specificity.** The suffix **__ALSO_IN_SCRAMBLED_CONTROL** is added when the matched scrambled condition
+  also generalizes, under the 2-seed control rule (>= 1 of 2 seeds). Only without that suffix, and with held-out
+  accuracy well above mod13's 0.577 elimination baseline, is the generalization called **structure-specific**.
+- **GENERALIZATION_WITHOUT_RING** is a real outcome: "a + b, then subtract 13 if >= 13" needs no ring. The per-item
+  plain-sum error rate and the descriptive geometry are reported to characterize it.
+
+### D3. Q3, timing
+- **Test:** pre-registration 02's D2, unchanged, over the 12 mod13 runs with both steps defined:
+  - INSUFFICIENT if fewer than 6;
+  - CONCURRENT if at least half are SIMULTANEOUS;
+  - otherwise GEOMETRY_PRECEDES / BEHAVIOUR_PRECEDES by a two-sided exact sign test, p < 0.05 (10 of 12 in one
+    direction are needed with 12 runs);
+  - else NO_CONSISTENT_ORDER.
+- **Run twice:** for F vs A (primary) and for F vs G (secondary; generalization may be rare).
+- Interpreted only for methods whose D1 outcome is RING.
+
+### D4. Q4, LoRA vs full (from the D1 outcomes)
+| outcome | condition |
+|---|---|
+| **L-E** | full fine-tuning is E_PROTOCOL_FAILURE |
+| **L-A** | some LoRA rank is RING and full is RING |
+| **L-B** | full is RING, no LoRA rank is |
+| **L-C** | some LoRA rank is RING, full is not |
+| **L-D** | neither |
+
+Also reported: the smallest LoRA rank that is RING, and F per method (descriptive).
+
+### D5. Q5 and reporting
+- **Q5 is descriptive.** Per arm and method, it reports step-3,000 and step-0 values of:
+  - max_k rho_k, rho(line), and ring − line;
+  - the Fourier spectrum;
+  - the Dirichlet energies;
+  - plain_addition's change in rho(line);
+  - scrambled_table's held-out accuracy against its chance baselines (0.077 uniform; 0.14 best constant guess).
+- **Reporting.**
+  - We report all 20 runs (and any contingency runs), every site, every checkpoint and every statistic, including
+    results that contradict the decision.
+  - A provenance check states, next to the results: one commit, a clean tree, no smoke runs, and
+    `preregistered: true`.
+
+---
+
+## 6. Step 0: premise check on base GPT-2 (done, CPU, $0)
+
+`scripts/run_step0_modular_arithmetic_baseline.py` first ran at commit 041e986 (clean tree; 7.0 min). It was rerun at
+commit adcfc0d (clean tree; 16.7 min on a loaded CPU) after the scrambled table was replaced.
+- **Same results.** Every geometry number and the mod13 and plain-addition behaviour are identical between the two
+  runs. Only the scrambled arm's behaviour changed (new table).
+- **The committed result files are the rerun's.**
+- **Statistics:** 10,000 RSA permutations, 2,000 bootstrap resamples, and 1,000 probe permutations where reached.
+- **Output:** `results/step0_modular_arithmetic_baseline/` (`summary.md`, full JSON).
+- **Criteria:** pre-registration 01's A.4 logic for rings, on the 12 development / 12 confirmation contexts (split seed
+  0):
+  - C1-ring at p < 0.05/13 (development) and p < 0.05 (confirmation);
+  - C2-ring 95% interval > 0;
+  - C3-ring error < 45° with p < 0.01.
+  - PRESENT = passes on both halves.
+
+**Result: the premise holds.**
+- **No site is PRESENT.** At every site C1-ring passes, because of the ring_1 / line correlation, but C2-ring fails:
+  the line fits better than any ring.
+- **RING_PRESENT (the trajectory criterion) is false at step 0** at every site, for both prompt families.
+
+At L7 (all 24 contexts):
+
+| statistic | value |
+|---|---|
+| rho, ring k = 1 (the best k) | 0.509 (k = 2..6: 0.031, −0.102, −0.117, −0.170, −0.151) |
+| rho, number line | 0.785 |
+| ring − line (95% bootstrap interval) | −0.276 [−0.282, −0.273] |
+| rho, log number line | **0.955** |
+| rho, period-10 circle | 0.112 |
+| C3 error, k = 1 | 17.4° (k = 2: 28.5°; k >= 3: > 75°) |
+| Fourier power at k = 1 | 0.368 |
+| Engels probe in-sample R^2, k = 1 | 0.58 |
+| normalized Dirichlet energy, ring k = 1 / line | 0.687 / 0.558 |
+| task-context family: ring − line | −0.282 [−0.284, −0.276] |
+
+- **Across sites:** rho(line) is 0.63-0.84 and ring − line is −0.20 to −0.28.
+- **Interpretation.** Base GPT-2 small holds 0..12 on a log-compressed number line. Kantamneni & Tegmark's period-10
+  structure does not appear in GPT-2 small for 0..12. A mod-13 ring would have to be built.
+- **Base behaviour** (exact match, test frames, trained facts): mod13 0.018, plain 0.018, scrambled 0.008.
+  - Held-out facts, train frames: mod13 0.009, plain 0.002, scrambled 0.010.
+  - Forced choice is near chance: for mod13, 0.091 on no-wrap trained facts against 1/13 = 0.077. Plain addition is
+    0.084 on no-wrap facts against 1/25 = 0.040. Scrambled is 0.055 on trained facts and 0.077 on held-out facts.
+  - So GPT-2 small's prior for small sums in these wordings is weak.
+  - mod13's no-wrap facts are not "free" from prior addition knowledge.
+
+---
+
+## 7. Known limitations (stated in advance)
+
+- **Budget, not capacity.** A 3,000-step budget at weight decay 0 (section 2.5) means a null result says nothing about
+  longer training or regularized training.
+- **One wording family and one modulus.** Prime 13 is chosen so that 0..12 are single tokens and every step size k is a
+  generator.
+- **Number concept vs operand.** The primary family measures numbers in neutral contexts. A ring that exists only where
+  the model computes, for example at the "=" position or for the answer, would be missed. The task-context family
+  covers the operand position only. The answer-position geometry is not pre-registered.
+- **A ring is not a mechanism.** RSA and probes show a ring-shaped geometry, not that the model *uses* it. Clock vs
+  Pizza is not distinguished. The Engels patch hook is an optional follow-up.
+- **R3 is weak.** It already passes at step 0, so formation is driven by R2 (section 4.2).
+- **Latin elimination.** mod13's held-out facts are 58% deducible without cyclic structure (section 2.3). The 0.90 bar
+  and the elimination baseline reported next to each accuracy keep elimination from passing as generalization.
+- **The scrambled control is not structure-matched.** It is not Latin and not symmetric, unlike Z_13. It controls for
+  wording and for training on number facts, not for Latin-square structure.
+- **Fixed data across seeds.** One frame split, one held-out set and one scrambled table. Seed variation covers
+  optimization only. A result could be specific to this held-out set or this scrambled table.
+- **Cost option C2's sacrifices:**
+  - 200-step resolution after step 500;
+  - held-out facts in 4 of 16 train frames per checkpoint;
+  - **controls with 2 seeds.** Control-to-control variability rests on 2 runs. The 2-seed rule (section 5) makes this
+    conservative: one ringed control seed blocks a claim.
+- **Controls only at LoRA-16 and full.** Specificity for LoRA-4 and LoRA-64 rests on the LoRA-16 controls.
+- **Power.** 3 seeds per mod13 condition, and seed counts rather than population inference. The sign test needs 10 of
+  12.
+- **Wording.** "13-hour clock" may itself evoke a circle. The scrambled arm controls this (identical prompts), and the
+  plain arm controls it partly ("100-hour clock").
+- **Inherited from the gate:** single loading path, LoRA placement, alpha = 2r, the WikiText support loss.
+
+---
+
+## 8. Compute plan and cost (ESTIMATES; nothing launched)
+
+`scripts/estimate_modular_arithmetic_modal_cost.py` → `results/modular_arithmetic_cost_estimate/estimate.md`. No Modal
+call was made.
+
+**Inputs (all measured):**
+- **Gate A100 timings:** 24 `lr_sweep_v2` runs without per-checkpoint weights, and 54 `seeds` runs with weights at
+  every checkpoint, read from launch records and `data/gate_runs/*/behaviour_by_checkpoint.jsonl`.
+
+  | family | per training step | per checkpoint (behaviour + geometry) | per weight save | container overhead |
+  |---|---|---|---|---|
+  | LoRA | 0.092 s | 8.4 s | 2.2 s | 11 s |
+  | full | 0.120 s | 7.5 s | 7.8 s per 652 MB, scaled by size to our 498 MB | 15 s |
+
+- **This experiment's per-checkpoint behaviour + geometry relative to the gate's,** on the same CPU and on base GPT-2,
+  floored at 1.0:
+  - 1.24 with full scoring sets;
+  - 0.88 with option (e)'s subset.
+
+  The gate's own CPU time varied between measurements (73 s vs 174 s), so this ratio is the least certain input.
+- **Measured file sizes.**
+- **The gate's billing:** the dashboard bill was 1.10x wall clock at list price (CPU and RAM on top).
+
+**Formula:** per run = steps x step time + checkpoints x ratio x checkpoint time + (checkpoints − 1) x weight save +
+overhead. Worst case = 1.5 x typical.
+
+**The exact evaluator speed-up (a), always on:**
+- vocabulary logits at the last position only (`logits_to_keep=1`; bit-identical for base GPT-2 and a peft LoRA model);
+- tokenization once per run;
+- uncompressed geometry saves.
+
+It cut the per-checkpoint ratio from 2.10 to 1.24.
+
+**Options** (full table in `estimate.md`):
+
+| id | option | runs | steps | checkpoints | typical $ | worst case $ | volume GB | sacrifices |
+|---|---|---|---|---|---|---|---|---|
+| O0 | first draft + (a) | 24 | 3000 | 58 | 15.51 | 23.27 | 296 | none |
+| **C2** | **(a) + (b) every 200 after step 500 + (e) held-out in 4 train frames + (d) controls 2 seeds** | **20** | **3000** | **46** | **9.90** | **14.85** | **184** | **resolution after 500; held-out sample size; control seeds** |
+| C4 | C2 with 2,000 steps (one-flag fallback) | 20 | 2000 | 41 | 8.04 | 12.05 | 164 | as C2, plus a third of the step budget |
+
+- **C2 was chosen by the lead (2026-11-29). C4 is the fallback:** set `cost_option: C4` in the grid, or
+  `--cost-option C4` locally.
+- **The launcher prints, for C2:** typical **$9.90**, worst case **$14.86** for the 20 runs. That worst case is the
+  amount `--confirm-estimate-usd` must equal. It differs from the table's $14.85 by rounding of the grid's minutes.
+- **The grid's minutes:** LoRA 12.87 (worst 19.31), full 16.54 (worst 24.81).
+- **fp32 weights at every checkpoint** cost 4.5 min per full-FT run under C2; they are kept (project rule).
+- **Budget:** item `counterfactual` (COMPUTE_LEDGER.md: ~$20 allocated, $40 hard cap; the lead's choice). The budget
+  guard checks the worst case against the $40 cap and the $100 non-reserve total.
+- **Storage:** about 184 GB (C2). This fits within the volume's 1 TiB/month free allowance together with the gate's
+  data; beyond it, $0.09/GiB/month (modal.com/pricing, read 2026-11-29).
+- **Not included:** any contingency sweep (2.6); any extension (decision 2).
+- **Price:** A100 40 GB at $0.000583/s (modal.com/pricing, read 2026-11-29).
+- **Geometry metrics are computed locally after `modal volume get`,** not in the GPU container, to avoid paying A100
+  time for CPU work.
+  - Time: about 15 s per checkpoint (probe permutations skipped where R1/R2 fail) to 62 s (run everywhere), measured
+    on CPU.
+  - Downloading the geometry and prediction files (about 20 GB for C2) incurs Modal egress at an unknown rate. The
+    ledger's first smoke test billed $0.0004 of egress.
+  - A CPU-only Modal function is the alternative (decision 10).
+
+---
+
+## 9. Required before the first launch (all $0 unless stated)
+1. **Lead review of this draft.** The open decisions in section 10 must be settled, then frozen as described in the
+   status note.
+2. At the freeze commit, `.venv/bin/python -m pytest -q` passes, reported by its exit code, not through `tail`.
+3. **First launch: the Modal TIMING smoke test,** after David's "go".
+   - 2 runs, `main__mod13__lora16__seed0` and `main__scrambled_table__full__seed0`, on the `smoke` budget.
+   - Cost: $0.21 worst case (3 min per run bound; 5-min timeout).
+   - Settings: the real C2 settings (batch, scoring sets, geometry, weights), but 20 steps and 3 checkpoints
+     (`MODAL_TIMING_SMOKE_OVERRIDES`).
+   - The launcher prints each run's measured s/step, s/checkpoint and s/weight-save, and the extrapolated minutes of a
+     full C2 run.
+   - **Before the main launch,** put those minutes into `expected_minutes_per_run` / `worst_case_minutes_per_run` and
+     commit. If the C2 worst case would then exceed the approved budget, switch to `cost_option: C4`.
+4. **Commands:**
+   - `.venv/bin/modal run modal_apps/run_modular_arithmetic_on_modal.py --smoke-test --confirm-estimate-usd 0.21`;
+   - after the freeze and the minutes update: `.venv/bin/modal run modal_apps/run_modular_arithmetic_on_modal.py --only 'main__*' --confirm-estimate-usd <printed worst case>`.
+5. **Local smoke test** (already passing):
+   `.venv/bin/python scripts/run_modular_arithmetic_condition_locally.py --arm mod13 --method lora --lora-rank 16 --learning-rate 1e-3 --seed 0 --smoke-test`
+   (about 80 s on CPU; a pipeline check with tiny settings, not a timing run).
+
+---
+
+## 10. Decisions
+**Decided by the lead (2026-11-29):**
+- **Scrambled control:** a balanced non-Latin table (section 2.2). mod13 keeps the 0.90 bar with the 0.577 elimination
+  baseline reported.
+- **Cost option C2,** with C4 as the fallback (section 8).
+- **The timing smoke test is the first launch.**
+- **Budget item:** `counterfactual` ($40 cap).
+
+**Left for David:**
+1. **Stopping rule:** a fixed 3,000 steps (proposed), against a longer cap or the gate's early stopping (rejected in
+   2.5).
+2. **A pre-registered extension.** If at step 3,000 any valid mod13 run's held-out exact match is still rising (+0.05
+   or more over its last 1,000 steps), should mod13 seed 0 (LoRA-64 and full) be extended to 10,000 steps? It would be
+   priced from the timing smoke test's measured per-step and per-checkpoint times. Resuming exactly would need the
+   optimizer state saved at step 3,000, which is not implemented (a rerun from step 0 is the alternative).
+3. **Weight decay.** Keep the gate's 0 (proposed, for comparability), or add a mod13 arm with AdamW weight decay (e.g.
+   0.1, or 1.0 as Nanda et al. used) for full fine-tuning and LoRA-64? Both grokking papers say regularization is
+   central.
+4. **Symmetry of the scrambled table.** The lead's spec, "otherwise uniformly random", gives an asymmetric table:
+   (a, b) and (b, a) are separate facts, so the arm has 119 distinct trained facts where mod13 has about 60 unordered
+   ones. The alternative is a balanced SYMMETRIC table: every answer once on the diagonal and 6 times among the 78
+   off-diagonal pairs. It matches commutativity and the memorization load. It is implemented as asymmetric, per the
+   spec.
+5. **Plain-addition wording:** "mod 100 / 100-hour clock" (proposed, wording-matched), or no modulus phrase at all.
+6. **Held-out set fixed across seeds** (proposed, paired comparisons), or re-drawn per seed as in pre-registration 02.
+7. **R3:** keep as is (weak, harmless), tighten (e.g. a lower error bar), or drop it from RING_PRESENT and rely on R1
+   + R2.
+8. **Primary prompt family:** neutral contexts (proposed, the "concept") or task-context operands.
+9. **Where to compute the metrics:** locally after download (proposed; egress unknown) or on a CPU-only Modal function.
+10. **The 2-seed control rule** (section 5: one ringed control seed of 2 blocks a claim). It is proposed here because
+    the plain ALL/MAJORITY/NONE aggregation would ignore it.
+
+---
+
+## 11. What was reused, and what is new
+- **Our code, unchanged:**
+  - the gate's training pieces: WikiText chunking, collation, answer-only tokenization and loss, perplexity, the model
+    builder, warmup, `early_stopping_decision` (to name the secondary checkpoint), and the single geometry path;
+  - the gate's frame splitter;
+  - `circular_geometry_metrics.py`: distance matrices, centroids, RSA, the C3 probe;
+  - pre-registration 02's `first_persistent_step`, `classify_order`, `aggregate_over_seeds` and `classify_q2_outcome`;
+  - the gate launcher's requirement pins, run selection, estimate printing and confirmation check;
+  - the budget guard and provenance.
+- **Engels et al. (MIT), vendored with notice:** the circle probe (`circle_probe_interventions.py`,
+  `task.py:get_acts_pca`) and the subspace patch formula (`circle_finding_utils.py:patch_in_subspace_activations`),
+  generalized to any k.
+- **Reimplemented (the repositories have no licence):**
+  - Nanda et al.'s Fourier basis, per-frequency power and Gini;
+  - Park et al.'s Dirichlet energy.
+- **Not reused:** Bhalla et al.'s `data.py:build_days`. It builds a day x time-of-day grid of Llama prompts, and its
+  "manifold" is the label grid; nothing in it fits 0..12 mod 13, and our cyclic distance helpers already exist.
+- **New:**
+  - the dataset, the balanced scrambled table and the chance baselines;
+  - the dense fixed-budget loop and the single-pass evaluator;
+  - the number geometry extraction;
+  - the tied-weight fp32 save;
+  - the ring statistics (max over k, family-wise);
+  - the decision rules;
+  - the step-0, cost and launcher scripts.
+
+---
+
+## Appendix A. Design-time validation (no trained model involved)
+
+Planted 13-point geometries in 64 dimensions, 24 noisy prompts each (noise SD 0.3; ring radius 3). Probe permutations
+were run everywhere.
+
+| planted | best k (RSA) | max rho_k | rho line | R1 / R2 / R3 | probe error | RING_PRESENT |
+|---|---|---|---|---|---|---|
+| ring, k = 1 | 1 | 0.99 | 0.65 | Y / Y / Y | 5° | **yes** |
+| ring, k = 5 | 5 | 0.99 | −0.17 | Y / Y / Y | 5° | **yes** |
+| line | 1 | 0.68 | 0.99 | Y / n / n | 68° | no |
+| helix, period 10 + line | 1 | 0.74 | 0.92 | Y / n / n | 17° | no |
+| structureless noise | 5 | 0.14 | −0.18 | n / n / n | 97° | no |
+
+- **R1 alone accepts a line, and R3 alone accepts a helix.** Only the conjunction separates rings from lines.
+- **Unit tests:** `tests/test_modular_arithmetic_geometry_metrics.py` covers rings at k = 1, 3, 5, the line, the helix,
+  noise, family-wise false-positive control under the null, the Fourier basis, the Dirichlet energy and the patch hook.
+
+## Appendix B. Literature: grokking, the Fourier mechanism, Clock and Pizza, helix numbers
+
+Labels as in `docs/literature_check.md`. **VERIFIED** here means I read the passage in the paper's arXiv PDF text (extracted with `pdftotext`
+in this session). **VERIFIED\*** means a web page digest. Code licences were read through the GitHub API.
+
+### B1. Power et al. 2022, "Grokking: Generalization Beyond Overfitting on Small Algorithmic Datasets"
+arXiv [2201.02177](https://arxiv.org/abs/2201.02177) (v1, 6 Jan 2022). Alethea Power, Yuri Burda, Harri Edwards,
+Igor Babuschkin (OpenAI), Vedant Misra (Google).
+- **Venue: UNSURE.** The arXiv record names no venue and the v1 PDF carries no venue line. A search hit describes a
+  PDF labelled as a submission to the 1st Mathematical Reasoning in General AI workshop at ICLR 2021; I did not open
+  it. Cite as arXiv 2022 (or check the workshop listing first).
+- **Grokking (VERIFIED):** generalization can improve "well past the point of overfitting", and "smaller datasets
+  require increasing amounts of optimization for generalization". Figure 1, division mod 97 with 50% of pairs: train
+  accuracy close to perfect at < 10^3 steps, validation reaching that level near 10^6 steps, very little
+  generalization before 10^5.
+- **Weight decay (VERIFIED):** of the interventions tried, adding weight decay "has a very large effect on data
+  efficiency, more than halving the amount of samples needed"; decay toward the initialization also helps, less.
+- **Setup (VERIFIED):** decoder-only transformer, 2 layers, width 128, 4 heads (~4 x 10^5 non-embedding
+  parameters); loss and accuracy on the answer only; AdamW, lr 1e-3, weight decay 1, betas (0.9, 0.98), 10 warm-up
+  updates, batch min(512, half the training set), budget 10^5 updates.
+- **For pre-registration 04 (INFERRED):** our answer-only loss matches theirs, but we fine-tune a pretrained model for
+  3,000 steps at weight decay 0. Their step counts and their weight-decay result say delayed generalization may need
+  far more steps than we budget, or may not happen at all at weight decay 0.
+
+### B2. Nanda et al. 2023, "Progress measures for grokking via mechanistic interpretability"
+ICLR 2023 (VERIFIED: PDF header "Published as a conference paper at ICLR 2023"; an oral per the
+[ICLR virtual site](https://iclr.cc/virtual/2023/oral/12572), VERIFIED\*). arXiv
+[2301.05217](https://arxiv.org/abs/2301.05217). Neel Nanda, Lawrence Chan, Tom Lieberum, Jess Smith, Jacob Steinhardt.
+- **Setup (VERIFIED):** one-layer ReLU transformer (d = 128, 4 heads, 512 MLP units, no LayerNorm, untied
+  embed/unembed), P = 113, 30% of the 113 x 113 pairs for training, full-batch AdamW (lr 0.001, weight decay 1), 40,000
+  epochs; the network generalizes after about 10,000 epochs.
+- **Mechanism (VERIFIED):** the algorithm "uses discrete Fourier transforms and trigonometric identities to convert
+  addition to rotation about a circle". The embedding maps a and b to sines and cosines at a sparse set of 5 key
+  frequencies.
+- **Progress measures (VERIFIED):** restricted loss (ablate every non-key frequency) and excluded loss (ablate the key
+  frequencies); training splits into "memorization, circuit formation, and cleanup"; the Gini coefficient of the
+  norms of the Fourier components of W_E and W_L rises sharply during cleanup.
+- **Regularization (VERIFIED):** "our networks do not grok on the modular arithmetic task without weight decay or some
+  other form of regularization" (their App. D.1); with enough data there is no gap between train and test loss.
+- **Code:** <https://github.com/mechanistic-interpretability-grokking/progress-measures-paper> at
+  `23d2c64dd1f8a5ca65efaf27e15c2b2cd47dedf1`; also <https://github.com/neelnanda-io/Grokking>
+  (`dfbd38f7d23e09aaa5e5c9bd0483b69ca533e580`). **Neither has a licence** (GitHub API, 2026-11-29), so they are read
+  only. `src/analysis/modular_arithmetic_geometry_metrics.py` reimplements the real Fourier basis (constant, then
+  normalised cos/sin per frequency, as in their `Grokking_Analysis.ipynb`), the per-frequency power and the Gini
+  coefficient from the description. No code was copied.
+- **For pre-registration 04 (INFERRED):** the per-k ring RSA and the Fourier power spectrum follow from their
+  key-frequency picture. Our formation step corresponds to their circuit formation and our generalization step to
+  grokking, but we measure number-token geometry inside a pretrained LM, not the embedding of a from-scratch model.
+
+### B3. Zhong et al. 2023, "The Clock and the Pizza: Two Stories in Mechanistic Explanation of Neural Networks"
+NeurIPS 2023 (VERIFIED: arXiv comment "Accepted by NeurIPS 2023" and the PDF footer). arXiv
+[2306.17844](https://arxiv.org/abs/2306.17844). Ziqian Zhong, Ziming Liu, Max Tegmark, Jacob Andreas.
+- **VERIFIED:** p = 59. "Small changes to model hyperparameters and initializations can induce discovery of
+  qualitatively different algorithms": the Clock (as in Nanda et al.) and the Pizza. In both, the embeddings
+  "usually describe a circle" in the plane of the first two principal components, E_a ~ [cos(w_k a), sin(w_k a)]
+  with w_k = 2 pi k / p. Model A (constant attention) tends to Pizza, Model B (standard attention) to Clock. Two
+  metrics, gradient symmetricity and distance irrelevance, separate them, and there is a phase transition in attention
+  rate and width.
+- **For pre-registration 04 (INFERRED):** the ring criterion is deliberately agnostic between Clock and Pizza, since
+  both use circular embeddings, possibly at any frequency k (hence k = 1..6). The pre-registered metrics do not decide
+  which algorithm a fine-tuned GPT-2 uses.
+
+### B4. Kantamneni & Tegmark 2025, "Language Models Use Trigonometry to Do Addition"
+arXiv [2502.00873](https://arxiv.org/abs/2502.00873) (v1, 2 Feb 2025); ICLR 2025 workshop poster (literature_check section C,
+VERIFIED\*). Subhash Kantamneni, Max Tegmark.
+- **VERIFIED:** GPT-J, Pythia-6.9B and Llama3.1-8B on a + b for a, b in [0, 99] (80.5%, 77.2% and 98.0% accuracy).
+  Numbers are "represented in these LLMs as a generalized helix": Fourier features with periods T = [2, 5, 10, 100]
+  plus a linear component. Addition uses a "Clock" algorithm on the helices. The helix is causally implicated in
+  addition and subtraction and "causally relevant for integer division, multiplication, and modular arithmetic".
+  GPT-J tokenizes [0, 361] (with a space) as single tokens.
+- **Our measurement:** the GPT-2 tokenizer also has " 0" to " 361" as single tokens (the first multi-token one is
+  " 362"), which fits GPT-J sharing GPT-2's BPE vocabulary (INFERRED).
+- **Code:** subhashk01/LLM-addition, no licence (reference only; see third_party/README.md).
+- **For pre-registration 04:** they motivate the expectation of a period-10 helix at step 0. In GPT-2 small, step 0
+  found a log-compressed number line (L7 rho 0.955) and no period-10 structure (rho 0.112), with 0..12 only. Their
+  helix was fitted on larger models and over 0..99, so this is not a contradiction.
+
+### B5. Engels et al. 2025 (literature_check section A) and Park et al. 2025 (section C3) in pre-registration 04
+- **Engels (MIT):** their modular tasks are day and month arithmetic (mod 7, mod 12). We vendor two small pieces, with
+  the MIT notice, into `src/analysis/modular_arithmetic_geometry_metrics.py`, generalised from k = 1 to any step size
+  k with p = 13:
+  - the circle probe of `intervention/circle_probe_interventions.py` (top-5 PCA as in `task.py:get_acts_pca`, then
+    least squares onto (cos, sin)(2 pi k a / p), R^2 per dimension, QR of the solution);
+  - the subspace patch formula of `circle_finding_utils.py:patch_in_subspace_activations`, as a hook factory.
+  These are vendored rather than imported because the upstream files run a model at import and import a module with a
+  hard-coded cache path.
+- **Park (no licence):** Dirichlet energy over the ring graph (and over the number line) is reimplemented from the
+  method description (`utils.py:get_adjacency_ring`, `compute_energy` were read, not copied).
+
+## Amendments
+(none; this is a draft)
