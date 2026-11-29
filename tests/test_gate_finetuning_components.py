@@ -174,3 +174,17 @@ def test_early_stopping_decision():
     assert early_stopping_decision(plateau, 2, 0.01, 0) == (True, 300, 0.4)
     assert early_stopping_decision(plateau, 2, 0.01, 1000)[0] is False  # min_steps not reached
     assert early_stopping_decision(plateau, 3, 0.01, 0)[0] is False  # patience not exhausted
+
+
+def test_progress_line_and_monitor_classification():
+    from scripts.monitor_gate_run_accuracy import classify
+    from src.training.finetune_gpt2_calendar_gate import format_progress_line
+
+    line = format_progress_line("run_x", {"step": 300, "exact_match__train_statements_sample": 0.5,
+                                          "metric_m": 0.25, "wikitext2_validation_perplexity": 37.0}, "metric_m")
+    assert line.startswith("[progress] run_x step=300")
+    assert "val_critical_exact=0.250" in line and "train_exact=0.500" in line and "answer_loss=n/a" in line
+    assert classify([0.0, 0.1, 0.3], [0.0, 0.1, 0.2]) == "TOO EARLY"
+    assert classify([0.0] + [0.2 * i for i in range(1, 7)], [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6]) == "LEARNING"
+    assert classify([0, 1, 1, 1, 1, 1, 1, 1], [0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]) == "PLATEAU"
+    assert classify([0.0] * 7, [0.0, 0.01, 0.0, 0.02, 0.0, 0.01, 0.0]) == "NOT LEARNING"

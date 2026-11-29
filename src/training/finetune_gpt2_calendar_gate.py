@@ -264,7 +264,25 @@ def learning_rate_multiplier(step: int, num_steps: int, warmup_fraction: float, 
     return min(1.0, (step + 1) / max(1, warmup_steps))
 
 
-def run_gate_finetuning(config: GateRunConfig, output_dir: Path, provenance: dict | None = None) -> dict:
+def format_progress_line(run_name: str, record: dict, stopping_metric: str) -> str:
+    """One-line live progress (printed at every evaluation; streamed to the launcher's log on Modal)."""
+    def value(key: str) -> str:
+        v = record.get(key)
+        return "n/a" if v is None else f"{v:.3f}"
+    return (
+        f"[progress] {run_name} step={record['step']} "
+        f"answer_loss={value('mean_train_relation_loss_since_last_checkpoint')} "
+        f"train_exact={value('exact_match__train_statements_sample')} "
+        f"val_critical_exact={value(stopping_metric)} "
+        f"wikitext_ppl={value('wikitext2_validation_perplexity')}"
+    )
+
+
+def run_gate_finetuning(
+    config: GateRunConfig, output_dir: Path, provenance: dict | None = None, on_checkpoint=None
+) -> dict:
+    """Train one gate condition. `on_checkpoint(record)` (optional) runs after every evaluation; on Modal it commits
+    the results Volume, so behaviour can be monitored while a run is still going."""
     from transformers import GPT2TokenizerFast
 
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -322,8 +340,11 @@ def run_gate_finetuning(config: GateRunConfig, output_dir: Path, provenance: dic
         record.update(evaluate_behaviour(model, tokenizer, pool, wikitext_validation, config.device, train_statements_to_score))
         behaviour_log.write(json.dumps(record) + "\n")
         behaviour_log.flush()
+        print(format_progress_line(config.run_name, record, stopping_metric), flush=True)
         if config.geometry_every_steps is None or step % config.geometry_every_steps == 0:
             extract_geometry(step)
+        if on_checkpoint is not None:
+            on_checkpoint(record)
         return record
 
     model.train()
@@ -353,6 +374,10 @@ def run_gate_finetuning(config: GateRunConfig, output_dir: Path, provenance: dic
         loss.backward()
         optimizer.step()
         scheduler.step()
+        if not math.isfinite(loss.item()):
+            # Engineering safeguard, not a scientific stopping rule: a non-finite loss means the run is broken.
+            behaviour_log.close()
+            raise FloatingPointError(f"{config.run_name}: non-finite training loss at step {step}; run aborted")
         recent.append({"loss": loss.item(), **components})
         if step % config.eval_every_steps == 0 or step == config.num_steps:
             record = checkpoint(step, recent)

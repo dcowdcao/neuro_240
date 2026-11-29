@@ -175,7 +175,9 @@ def _run_gate_condition_in_container(config_dict: dict, smoke_test: bool, proven
                   "smoke_test": smoke_test},
     }
     try:
-        summary = run_gate_finetuning(config, output_dir, container_provenance)
+        # Commit the Volume after every evaluation so accuracy can be monitored mid-run
+        # (scripts/monitor_gate_run_accuracy.py).
+        summary = run_gate_finetuning(config, output_dir, container_provenance, on_checkpoint=lambda _record: results_volume.commit())
     finally:
         results_volume.commit()  # persist partial outputs too, for debugging a failed run
     geometry = {} if smoke_test else _compute_geometry_metrics_and_commit(output_dir)
