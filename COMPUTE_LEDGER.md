@@ -14,7 +14,7 @@ Hard rule, unchanged: any run costing more than 2× its estimate → stop and te
 | `gate` | Gate (both swap arms, controls, LR sweep) | ~$35 | $60 (raised from $20 by David on 2026-11-29) | in progress |
 | `counterfactual` | More counterfactual experiments (priority 3) | ~$20 | $40 | not started |
 | `board` | Board toy models + interventions (priorities 2, 4) | $0 (laptop) | $15 (optional Modal speed-up) | not started |
-| `sae_bsf` | SAE/BSF, tier B (priority 5) | ~$5 | $10 | not started |
+| `sae_bsf` | SAE/BSF, tier B+ (priority 5; raised from tier B by David, 2026-11-29) | ~$15 | $25 | not started |
 | `smoke` | Timing runs / smoke tests | ~$2 | $5 | not started |
 | | **Reserve (do not touch without asking)** | **≥ $150** | | |
 

@@ -26,7 +26,7 @@ wrongly called them approved.
 | 12 | Add causal tests (activation patching / circle rotation) | Proposed |
 | 13 | Correct citation errors in the proposal text | Proposed |
 | 14 | Step 0 includes the Engels SAE-cluster method, because no raw-residual circle has been shown in GPT-2 | Adopted (pre-registered) |
-| 15 | SAE/BSF compute plan: "tier B" (small dictionaries, warm-start, 3 checkpoints, Modal A100, about $5) | Adopted (David, 2026-11-28) |
+| 15 | SAE/BSF compute plan: tier **B+** (dense checkpoints; 8x dictionaries; Modal; about $12–18) | Adopted (David chose B on 2026-11-28, upgraded to B+ on 2026-11-29) |
 
 ---
 
@@ -209,3 +209,26 @@ were measured; the A100 timings are FLOP estimates until a timing run replaces t
 - **Timing:** figures of TRAINED models are produced only when each experiment's pre-registered analysis runs.
   Viewing them earlier would undercut the pre-registration.
 - **Status:** tools are being built (`src/analysis/manifold_embeddings.py`, `src/analysis/plot_manifold_embeddings.py`).
+
+### 15 (update, 2026-11-29). SAE/BSF plan upgraded to tier B+. *Adopted (David).*
+**Model weights are now saved at every checkpoint** (Amendment 11), so SAEs and BSFs can be fit at any checkpoint
+without retraining. Dictionary sizes are unchanged from tier B:
+- GPT-2: SAE 6,144 latents (BatchTopK) vs BSF 2,048 blocks x 3.
+- Board models: SAE 1,024 latents vs BSF 341 blocks x 3, at matched numbers of active dimensions.
+
+**What changes from tier B:**
+- **GPT-2:** fit at the base model with a small sparsity sweep (30M OpenWebText tokens). Then fit at **every saved
+  100-step checkpoint up to the best checkpoint**, each warm-started from the previous one with about 5M tokens.
+  This covers every gate condition whose geometry moved, all 3 seeds. If no condition moved (outcome D), only the
+  base fits and one representative condition are run, to keep the comparison anchored.
+- **Board models:** fit at **all 54 checkpoints** of all 15 models (1,620 fits), on Modal, because the laptop would
+  take about 27 h.
+
+**Estimated cost:** about $12–18. These are estimates from benchmarked training throughput; the pre-registration's
+smoke test will measure them. The `sae_bsf` cap is raised from $10 to $25.
+
+**Before any fit:** pre-registration 03 fixes the metrics, sparsity selection and comparison rules, then a smoke
+test runs, then the Modal part needs David's "go".
+
+**Scientific gain:** the SAE/BSF view of the manifold's formation can be compared with the raw-activation
+trajectory at the same temporal resolution (proposal RQ2 and RQ4).
