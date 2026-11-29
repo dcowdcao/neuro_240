@@ -456,3 +456,12 @@ outcome M) were known; no featurizer metric of any trained model had been comput
 Fit count: G1 6 + G3 4 base fits (30M tokens each); G5 44 + controls 40 + G6 14 checkpoint fits (5M tokens each,
 warm-started). The section 6 cost guard and the 2x stop rule apply; the Modal timing run (section 7.3) precedes
 any "go".
+
+### Amendment 1 (2026-11-29): measured timings replace the section 6.2 extrapolation (cost only; no data examined)
+The Modal timing run (section 7.3; app ap-jksZ5HFrM8p7AaYbHEjDgQ, $0.25 actual, smoke budget) measured the A100
+speeds in `results/featurizers_gpt2_timing/timing_run.json`. `scripts/build_featurizer_cost_table.py` turns them into
+the cost table that replaces section 6.2: total typical $14.32, worst case $23.42 (G4 is a CPU job, $0.13 worst case).
+The cost model predicted the two checkpoint fits it measured to within 1-3%. One measured value is unphysical (the
+BatchTopK SAE step at l = 8 is -3.0 ms after subtracting the forward pass, i.e. timing noise); it affects only the
+l = 8 estimate, and the worst case is set by l = 32. No featurizer was fit to a trained model and no metric was
+computed or read. Blocks are launched separately, each checked against the remaining `sae_bsf` cap ($25).
