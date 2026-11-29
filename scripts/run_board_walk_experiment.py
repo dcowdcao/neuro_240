@@ -1,0 +1,327 @@
+"""Manifold-aware board experiment: train one (topology, seed) walk model and measure its geometry over training.
+
+Writes results/<experiment_name>/<topology>_seed<k>/:
+  dataset_metadata.json           held-out edges, labels, seeds, vocabulary
+  checkpoints/step_XXXXXX.pt      model state dicts (gitignored)
+  training_log.jsonl              batch losses (destination-node and full next-token)
+  evaluation_records.jsonl        per checkpoint: seen-edge validation and held-out-edge accuracy (seam / non-seam)
+  geometry_metrics.jsonl          per checkpoint and site: RSA model-selection vector, seam-pair RSA,
+                                  Betti summaries (at the configured persistent-homology checkpoints)
+  persistence_diagrams/step_XXXXXX.json, node_representations/step_XXXXXX.npz (gitignored)
+  run_summary.json                config, git commit + dirty flag, runtime, file index
+
+The script prints no metric values (only progress and paths), so a pipeline check cannot bias anything.
+
+Usage:
+  .venv/bin/python scripts/run_board_walk_experiment.py --config configs/board_walk_experiment_SMOKE.yaml --smoke-test
+  .venv/bin/python scripts/run_board_walk_experiment.py --config <config> --topology torus --seed 1
+  ... --skip-training      recompute geometry from existing checkpoints in the run directory
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import subprocess
+import sys
+import time
+from dataclasses import asdict
+from pathlib import Path
+
+import numpy as np
+import torch
+import yaml
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT))
+
+from src.analysis.board_representation_geometry import (  # noqa: E402
+    board_residual_stream_site_names,
+    extract_node_token_representations,
+    persistent_homology_betti_summary,
+    rsa_model_selection_matrix,
+    seam_pair_rsa,
+)
+from src.models.build_board_walk_transformer import (  # noqa: E402
+    BoardWalkTransformerArchitecture,
+    build_board_walk_transformer_from_architecture,
+    count_trainable_parameters,
+)
+from src.training.train_board_walk_transformer import (  # noqa: E402
+    BoardWalkTrainingConfig,
+    build_board_walk_datasets,
+    build_checkpoint_schedule,
+    checkpoint_path_for_step,
+    derive_run_seeds,
+    load_board_walk_checkpoint,
+    resolve_device,
+    train_board_walk_transformer,
+)
+
+SMOKE_TEST_SUFFIX = "_SMOKE_TEST"
+# Applied on top of any config with --smoke-test, so even the DRAFT config runs tiny (< 2 min on CPU).
+SMOKE_TEST_OVERRIDES: dict = {
+    "data": {
+        "walk_length_in_moves": 8,
+        "num_train_walks": 400,
+        "num_validation_walks": 128,
+        "num_held_out_edges": 4,
+        "num_test_walks_per_held_out_directed_edge": 4,
+    },
+    "model": {"n_layers": 2, "d_model": 32, "n_heads": 2, "d_mlp": 64},
+    "training": {
+        "num_steps": 30,
+        "batch_size": 16,
+        "warmup_steps": 5,
+        "log_spaced_checkpoint_steps": [0, 10, 20],
+        "linear_checkpoint_interval": 1000,
+        "training_log_interval": 5,
+        "evaluation_batch_size": 128,
+        "device": "cpu",
+    },
+    "geometry": {"persistent_homology": {"checkpoint_steps": [0]}},
+}
+
+
+def deep_update(base: dict, overrides: dict) -> dict:
+    """Recursively merge ``overrides`` into a copy of ``base``."""
+    merged = copy.deepcopy(base)
+    for key, value in overrides.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = deep_update(merged[key], value)
+        else:
+            merged[key] = copy.deepcopy(value)
+    return merged
+
+
+def read_git_state(repo_root: Path) -> dict:
+    """Commit hash and whether the working tree has uncommitted changes (None if git is unavailable)."""
+    def run_git(*arguments: str) -> str | None:
+        try:
+            completed = subprocess.run(["git", *arguments], cwd=repo_root, capture_output=True, text=True, check=True)
+        except (OSError, subprocess.CalledProcessError):
+            return None
+        return completed.stdout
+
+    commit = run_git("rev-parse", "HEAD")
+    porcelain = run_git("status", "--porcelain")
+    return {
+        "git_commit": commit.strip() if commit is not None else None,
+        "git_dirty": (porcelain.strip() != "") if porcelain is not None else None,
+        "git_status_porcelain": porcelain.splitlines() if porcelain else [],
+    }
+
+
+def build_training_config(training_section: dict, batch_order_seed: int, device: str) -> BoardWalkTrainingConfig:
+    values = dict(training_section)
+    values.update(batch_order_seed=batch_order_seed, device=device)
+    for key in ("adam_betas", "log_spaced_checkpoint_steps"):
+        if key in values:
+            values[key] = tuple(values[key])
+    return BoardWalkTrainingConfig(**values)
+
+
+def analyze_checkpoint_geometry(
+    model,
+    datasets,
+    geometry_config: dict,
+    board_size: int,
+    step: int,
+    compute_homology: bool,
+    run_directory: Path,
+) -> dict:
+    """Geometry record for one checkpoint (all sites); also writes diagrams / representations files."""
+    sites = (
+        board_residual_stream_site_names(model.cfg.n_layers)
+        if geometry_config.get("sites", "all") == "all"
+        else list(geometry_config["sites"])
+    )
+    representation_walks = geometry_config.get("representation_walks", "validation")
+    sequences = {"validation": datasets.validation_sequences, "train": datasets.train_sequences}[representation_walks]
+    representations = extract_node_token_representations(
+        model,
+        sequences,
+        datasets.square_labels,
+        board_size,
+        sites=sites,
+        first_position_to_include=int(geometry_config.get("first_position_to_include", 1)),
+    )
+    candidates = tuple(geometry_config["candidate_topologies"])
+    homology_config = geometry_config["persistent_homology"]
+    record: dict = {
+        "step": step,
+        "occurrence_count_min": int(representations.occurrence_counts.min()),
+        "occurrence_count_median": float(np.median(representations.occurrence_counts)),
+        "occurrence_count_max": int(representations.occurrence_counts.max()),
+        "by_site": {},
+    }
+    diagrams_by_site = {}
+    for site in sites:
+        node_representations = representations.representations_by_site[site]
+        site_record = {
+            "rsa_model_selection": rsa_model_selection_matrix(node_representations, board_size, candidates),
+            "seam_pair_rsa": [
+                seam_pair_rsa(node_representations, board_size, topology_a, topology_b).to_dict()
+                for topology_a, topology_b in geometry_config["seam_pair_comparisons"]
+            ],
+        }
+        if compute_homology:
+            summary = persistent_homology_betti_summary(
+                node_representations,
+                coefficient_fields=tuple(homology_config["coefficient_fields"]),
+                maxdim=int(homology_config["maxdim"]),
+                persistence_threshold_fraction=float(homology_config["persistence_threshold_fraction"]),
+            )
+            site_record["persistent_homology"] = summary.to_dict(include_diagrams=False)
+            diagrams_by_site[site] = summary.to_dict(include_diagrams=True)
+        record["by_site"][site] = site_record
+
+    if diagrams_by_site:
+        diagram_path = run_directory / "persistence_diagrams" / f"step_{step:06d}.json"
+        diagram_path.parent.mkdir(parents=True, exist_ok=True)
+        diagram_path.write_text(json.dumps(diagrams_by_site))
+        record["persistence_diagrams_path"] = str(diagram_path.relative_to(run_directory))
+    if geometry_config.get("save_node_representations", True):
+        representation_path = run_directory / "node_representations" / f"step_{step:06d}.npz"
+        representation_path.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(representation_path, **representations.to_npz_dict())
+        record["node_representations_path"] = str(representation_path.relative_to(run_directory))
+    return record
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--smoke-test", action="store_true", help="tiny run (<2 min CPU); output dir gets _SMOKE_TEST")
+    parser.add_argument("--topology", type=str, default=None, help="default: first entry of data.topologies")
+    parser.add_argument("--seed", type=int, default=None, help="default: first entry of data.seeds")
+    parser.add_argument("--device", type=str, default=None, help="override training.device (auto|cpu|mps|cuda)")
+    parser.add_argument("--results-root", type=Path, default=REPO_ROOT / "results")
+    parser.add_argument("--skip-training", action="store_true", help="reuse checkpoints already in the run directory")
+    parser.add_argument(
+        "--allow-unregistered-run", action="store_true",
+        help="permit a non-smoke run of a config with preregistered: false (exploration only; never for results)",
+    )
+    args = parser.parse_args()
+
+    started = time.time()
+    git_state = read_git_state(REPO_ROOT)  # read before writing any output
+    config = yaml.safe_load(args.config.read_text())
+    if args.smoke_test:
+        config = deep_update(config, SMOKE_TEST_OVERRIDES)
+    elif not config.get("preregistered", False) and not args.allow_unregistered_run:
+        sys.exit(
+            f"{args.config} is not pre-registered (preregistered: false). Run with --smoke-test for a pipeline "
+            "check, or pre-register the experiment first."
+        )
+    if args.device is not None:
+        config["training"]["device"] = args.device
+
+    data_config, model_config, geometry_config = config["data"], config["model"], config["geometry"]
+    topology = args.topology or data_config["topologies"][0]
+    seed = int(args.seed if args.seed is not None else data_config["seeds"][0])
+    board_size = int(data_config["board_size"])
+    experiment_name = config["experiment_name"]
+    if args.smoke_test and SMOKE_TEST_SUFFIX not in experiment_name:
+        experiment_name += SMOKE_TEST_SUFFIX
+    run_directory = args.results_root / experiment_name / f"{topology}_seed{seed}"
+    run_directory.mkdir(parents=True, exist_ok=True)
+    device = resolve_device(config["training"]["device"])
+    run_seeds = derive_run_seeds(seed)
+    print(f"[board-walk] {topology} seed={seed} device={device} -> {run_directory}", flush=True)
+
+    datasets = build_board_walk_datasets(
+        topology=topology,
+        board_size=board_size,
+        num_train_walks=int(data_config["num_train_walks"]),
+        walk_length_in_moves=int(data_config["walk_length_in_moves"]),
+        num_held_out_edges=int(data_config["num_held_out_edges"]),
+        num_test_walks_per_held_out_directed_edge=int(data_config["num_test_walks_per_held_out_directed_edge"]),
+        num_validation_walks=int(data_config["num_validation_walks"]),
+        seed=seed,
+        seam_edge_fraction=float(data_config["seam_edge_fraction"]),
+    )
+    (run_directory / "dataset_metadata.json").write_text(json.dumps(datasets.metadata, indent=2))
+
+    architecture = BoardWalkTransformerArchitecture(
+        vocab_size=datasets.vocabulary.vocab_size,
+        n_ctx=datasets.train_sequences.shape[1],
+        n_layers=int(model_config["n_layers"]),
+        d_model=int(model_config["d_model"]),
+        n_heads=int(model_config["n_heads"]),
+        d_mlp=int(model_config["d_mlp"]),
+    )
+    training_config = build_training_config(config["training"], run_seeds["batch_order"], device)
+    checkpoint_steps = build_checkpoint_schedule(
+        training_config.num_steps, training_config.log_spaced_checkpoint_steps, training_config.linear_checkpoint_interval
+    )
+
+    training_runtime = None
+    if not args.skip_training:
+        model = build_board_walk_transformer_from_architecture(architecture, seed=run_seeds["model_init"], device=device)
+        training_result = train_board_walk_transformer(model, architecture, datasets, training_config, run_directory)
+        training_runtime = training_result.runtime_seconds
+        print(f"[board-walk] trained {training_config.num_steps} steps in {training_runtime:.1f} s", flush=True)
+        del model
+
+    homology_steps = set(int(step) for step in geometry_config["persistent_homology"].get("checkpoint_steps", []))
+    homology_steps.add(checkpoint_steps[-1])
+    geometry_path = run_directory / "geometry_metrics.jsonl"
+    geometry_path.write_text("")
+    geometry_started = time.time()
+    for step in checkpoint_steps:
+        model, loaded_step = load_board_walk_checkpoint(checkpoint_path_for_step(run_directory / "checkpoints", step), device=device)
+        assert loaded_step == step
+        record = analyze_checkpoint_geometry(
+            model, datasets, geometry_config, board_size, step, step in homology_steps, run_directory
+        )
+        with geometry_path.open("a") as handle:
+            handle.write(json.dumps(record) + "\n")
+    geometry_runtime = time.time() - geometry_started
+    print(f"[board-walk] geometry for {len(checkpoint_steps)} checkpoints in {geometry_runtime:.1f} s", flush=True)
+
+    held_out_records = datasets.metadata["held_out_directed_edges"]
+    summary = {
+        "experiment_name": experiment_name,
+        "smoke_test": args.smoke_test,
+        "preregistered": bool(config.get("preregistered", False)),
+        "preregistration_status": config.get("preregistration_status"),
+        "topology": topology,
+        "seed": seed,
+        "run_seeds": run_seeds,
+        "device": device,
+        "torch_version": torch.__version__,
+        **git_state,
+        "config_path": str(args.config),
+        "resolved_config": config,
+        "architecture": architecture.to_dict(),
+        "num_trainable_parameters": count_trainable_parameters(
+            build_board_walk_transformer_from_architecture(architecture, seed=0, device="cpu")
+        ),
+        "training_config": asdict(training_config),
+        "checkpoint_steps": checkpoint_steps,
+        "persistent_homology_steps": sorted(homology_steps),
+        "num_train_walks": int(datasets.train_sequences.shape[0]),
+        "num_validation_walks": int(datasets.validation_sequences.shape[0]),
+        "num_test_walks": int(datasets.test_sequences.shape[0]),
+        "num_held_out_directed_edges": len(held_out_records),
+        "num_held_out_seam_directed_edges": sum(record["is_seam_crossing"] for record in held_out_records),
+        "training_runtime_seconds": training_runtime,
+        "geometry_runtime_seconds": geometry_runtime,
+        "total_runtime_seconds": time.time() - started,
+        "files": {
+            "dataset_metadata": "dataset_metadata.json",
+            "training_log": "training_log.jsonl",
+            "evaluation_records": "evaluation_records.jsonl",
+            "geometry_metrics": "geometry_metrics.jsonl",
+            "checkpoints": "checkpoints/",
+        },
+    }
+    (run_directory / "run_summary.json").write_text(json.dumps(summary, indent=2))
+    note = " (SMOKE TEST: not a result)" if args.smoke_test else ""
+    print(f"[board-walk] done in {summary['total_runtime_seconds']:.1f} s{note}; summary: {run_directory / 'run_summary.json'}")
+
+
+if __name__ == "__main__":
+    main()
