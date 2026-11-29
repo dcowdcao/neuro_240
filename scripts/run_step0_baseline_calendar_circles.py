@@ -115,6 +115,11 @@ def main() -> None:
         help="site labels (e.g. L0_embed) not eligible as the analysis site (pre-registration 01, Amendment 2, proposed); "
              "all criteria are still computed and reported for every site",
     )
+    parser.add_argument(
+        "--analysis-site-override", type=str, default=None,
+        help="use this site label (e.g. L7) as the analysis site instead of the selection rule (pre-registration 01, "
+             "Amendment 6); the site must pass C1-C3 on development templates and is confirmed on confirmation templates",
+    )
     args = parser.parse_args()
 
     config = yaml.safe_load(args.config.read_text())
@@ -125,6 +130,8 @@ def main() -> None:
         experiment_name += "_" + args.model_name.replace("/", "_")
     if args.exclude_sites_from_selection:
         experiment_name += "__selection_excludes_" + "_".join(args.exclude_sites_from_selection)
+    if args.analysis_site_override:
+        experiment_name += "__analysis_site_" + args.analysis_site_override
     if args.smoke_test:
         config.update(c1_num_permutations=50, c2_num_bootstrap=50, c3_num_permutations=20)
     provenance = collect_run_provenance()
@@ -153,6 +160,7 @@ def main() -> None:
         "sites": site_labels,
         "c1_bonferroni_threshold_development": c1_threshold,
         "sites_excluded_from_analysis_site_selection": args.exclude_sites_from_selection,
+        "analysis_site_override": args.analysis_site_override,
         "concepts": {},
     }
 
@@ -186,6 +194,9 @@ def main() -> None:
             if result["passes_all"] and label not in args.exclude_sites_from_selection
         ]
         selected_site, confirmation_result = None, None
+        if args.analysis_site_override:
+            # Amendment 6: a fixed site; it still has to pass on development AND confirmation templates.
+            passing_sites = [args.analysis_site_override] if development_by_site[args.analysis_site_override]["passes_all"] else []
         if passing_sites:
             selected_site = min(
                 passing_sites,

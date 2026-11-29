@@ -399,3 +399,31 @@ Every 80% held-out counterfactual-accuracy threshold in B.6 becomes **90%**:
 reported as "did not learn the counterfactual behavior" (a capacity or optimization result) rather than
 entering the geometry comparison. The secondary matched-behavior comparison is also more likely to be
 missing for some runs (no checkpoint reaches 90%). Those runs are reported as "never reached 90%".
+
+### Amendment 6 (ADOPTED, directed by David): 2026-11-28, before any Part B data. Supersedes Amendment 2.
+**The change.** The primary analysis site for the gate becomes **L7**. L7 is `blocks.6.hook_resid_post`,
+the same tensor as `blocks.7.hook_resid_pre`. It is also the single shared layer for raw geometry and
+for SAE/BSF training and analysis (DESIGN_CHANGES #15).
+- L2, chosen under the proposed Amendment 2, and every other site are reported as **secondary**.
+- `L0_embed` remains ineligible, for the structural reason in Amendment 2.
+- Amendment 2 is withdrawn.
+
+**Why L7.** It was chosen for reasons that do not depend on its Step 0 metric values:
+1. **Fine-tuning reach:** 28 of the 48 LoRA matrices (blocks 0–6) are upstream of L7, compared with 8
+   of 48 for L2.
+2. **Representation:** a mid-depth representation is more contextual than an early, token-identity one.
+   That matters for the SAE-vs-BSF comparison, because early-layer SAEs tend to learn one latent per
+   token.
+3. **Prior work:** it is Engels et al.'s GPT-2 layer, where the `gpt2-small-res-jb` SAE has their
+   16-latent month cluster, so our results compare directly.
+4. **Proposal:** it is close to the proposal's two-thirds-depth fallback.
+
+This choice was made after seeing Step 0 results, in which L7 passed C1–C3 on the development templates.
+
+**Required before any gate run, all at $0:**
+- **Confirmation:** L7 must pass C1–C3 on the **confirmation** templates. This is run by
+  `scripts/run_step0_baseline_calendar_circles.py --analysis-site-override L7`. If L7 fails, we report
+  to David before proceeding and do not substitute another site.
+- **Gap criterion and noise floor (Amendment 1d)** are recomputed at L7. If April↔August fails the gap
+  criterion at L7, we report to David before proceeding.
+- **Plane ridge α** is set by the Amendment 1f rule at L7.
