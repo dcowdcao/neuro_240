@@ -1,0 +1,425 @@
+# Pre-registration 03: Do SAEs or BSFs capture concept manifolds better, and what happens to the manifold in their spaces over training and fine-tuning?
+
+**Status:** DRAFT, not frozen. Nothing in it has been approved. It becomes binding when the lead commits it with
+the code it names and tags the commit (suggested tag: `prereg-03-frozen`), after David's review. Any later change
+goes in the **Amendments** section with a date and a reason, and must be made *before* the data it affects are
+examined.
+
+Written before any SAE or BSF was fit to a trained or fine-tuned model. The only executions so far (§10) are
+unit tests on synthetic data, smoke tests on the **unmodified** base GPT-2 and on **untrained** tiny board models
+(whose metric values were not printed or read), and step-time benchmarks on random tensors.
+
+Authors: David Cao, Sophie Chen (pipeline and draft by Claude Code).
+
+Design context: DESIGN_CHANGES #9 (SAE/BSF scope), #13 (BatchTopK and BSF descriptions corrected), #15 and
+"15 (update): tier B+" (compute plan, adopted by David), pre-registration 01 (gate; Amendments 6, 9, 11) and
+pre-registration 02 (board models). Code: `src/featurizers/`, `src/analysis/featurizer_manifold_metrics.py`,
+`scripts/train_featurizers_on_gpt2.py`, `scripts/train_featurizers_on_board_checkpoints.py`,
+`tests/test_featurizers.py`.
+
+---
+
+## 1. Questions
+
+- **RQ2 (which featurizer captures the manifold better?).** For a concept whose representations form a known
+  manifold, does a block-sparse featurizer (BSF) capture it in fewer dictionary units, in no more dimensions,
+  and with its geometry better preserved, than a BatchTopK SAE with the same number of active dimensions?
+  - GPT-2 small at L7: the month circle (primary) and the day-of-week circle (secondary), base model.
+  - Board models (pre-registration 02): the 64 square representations, final checkpoint.
+- **RQ4 (what happens to the manifold in SAE/BSF space over training and fine-tuning?).**
+  - Boards: does the manifold appear in each featurizer's representation at the same checkpoint as in the raw
+    activations (pre-registration 02's formation step)?
+  - GPT-2: when fine-tuning moves the month geometry (gate outcome A/B/C), does the change show up in each
+    featurizer's representation of the months, at every saved checkpoint up to the best checkpoint?
+
+Prior expectations (stated, not tested as hypotheses): Fel et al. (2026a) argue that a BSF captures a concept
+as one low-dimensional block; Bhalla et al. (2026) find that SAEs capture manifolds "suboptimally", through
+many redundant, diluted atoms. Fel et al. also expect block sparsity to mismatch language, so a null for GPT-2
+is plausible.
+
+---
+
+## 2. Design
+
+### 2.1 Featurizers (`src/featurizers/`)
+Both are the official implementations, behind one interface and one training loop, so that they differ only in
+the model code.
+
+| | BatchTopK SAE | Vanilla BSF |
+|---|---|---|
+| Code | SAELens 6.56.5 `BatchTopKTrainingSAE` (`training_forward_pass`, its AuxK, its threshold EMA), driven on in-memory tensors | goodfire-ai/block-sparse-featurizer @ `219f121` `bsf.VanillaBSF` (encoder, per-sample block TopK, tied init, decoder renormalisation), installed editable |
+| Unit | latent (1 dimension) | block of 3 dimensions |
+| Sparsity | k = mean active latents per sample over the batch (fixed; not learned) | l active blocks per sample (exactly) |
+| Inference | learned threshold (SAELens's JumpReLU conversion) | per-sample block TopK |
+| Dead-unit loss | SAELens AuxK: top d/2 dead latents reconstruct the residual | block AuxK: the same, with (d/2)/3 dead blocks (our addition; the repo has none, the paper has one) |
+
+- **Matched active dimensions:** SAE k = 3 × l (`matched_featurizer_pair`).
+- **Sizes (8×, DESIGN_CHANGES #15):** GPT-2 (d = 768): SAE 6,144 latents vs BSF 2,048 blocks × 3. Boards
+  (d = 128): SAE 1,024 latents vs BSF 341 blocks × 3.
+- **Shared recipe (both featurizers, every fit):**
+  - inputs centred and scaled so E‖x‖² = d (the BSF paper's convention), normaliser fitted on a seeded sample of
+    ≤ 262,144 training activations and stored with the fit;
+  - Adam (β 0.9, 0.999); linear warm-up over 5% of steps, cosine decay to 0.1 × lr; gradient-norm clip 1.0;
+  - batch 4,096; fp32; reconstruction loss = squared error summed over dimensions, mean over the batch;
+  - AuxK coefficient 1/32 for both (Gao et al.; Bussmann et al.), dead window min(1,000, steps / 10) steps;
+  - no denoising (the BSF repo's `snr = 0.1` is not used); lr 3e-4 (GPT-2) and 1e-3 (boards), fixed a priori.
+- **Sparsity grids:** GPT-2 l ∈ {8, 16, 32} (k ∈ {24, 48, 96}); boards l ∈ {2, 4, 8} (k ∈ {6, 12, 24}).
+
+### 2.2 Activations and manifold points
+**GPT-2** (`src/featurizers/activation_caching.py`)
+- Site L7 = `blocks.6.hook_resid_post` = `blocks.7.hook_resid_pre` (pre-registration 01, Amendment 6).
+- Every model, base and fine-tuned, goes through the single loading path
+  (`load_gate_checkpoint_hooked_transformer` in `src/models/load_gpt2_into_transformer_lens.py`: LoRA adapters
+  merged, or `full_weights_fp32.pt` loaded, then `HookedTransformer.from_pretrained(..., fold_ln,
+  center_writing_weights, center_unembed)`).
+- Text: OpenWebText (`Skylion007/openwebtext`, streamed in dataset order), the corpus of the public
+  `gpt2-small-res-jb` SAEs. If it cannot be opened, WikiText-103, then WikiText-2; the source used is recorded
+  and a fallback is reported. The smoke test used OpenWebText.
+- Sequences of 128 tokens: `<|endoftext|>` + 127 text tokens, documents joined by `<|endoftext|>`. The BOS
+  position is excluded.
+- Held-out set: the first 1M tokens (7,875 sequences). Training set: the next 30M tokens (236,221 sequences),
+  from different documents. One token file (`token_sets.npz`) is built once and reused by every fit.
+- Checkpoint fits train on the **first 5M** training tokens, the same tokens at every checkpoint.
+- Manifold points: month (12) and day (7) centroids at the concept token over all 24 Step-0 templates
+  (pre-registration 01 A.2), for the same model the featurizer was fit to.
+
+**Board models** (pre-registration 02)
+- Site: `blocks.0.hook_resid_pre`, pre-registration 02's primary site (§3.2 there). Contextual sites are a
+  lead decision (§8), not in the plan.
+- Training activations: every position ≥ 1 of 30,000 fresh random walks on the model's training graph
+  (held-out edges excluded; 1.95M activations). Held-out: 3,000 further fresh walks. Both come from
+  `SeedSequence([20261130, model seed])`, disjoint from all pre-registration 02 streams, and are the same at
+  every checkpoint of a model.
+- Manifold points: the 64 node representations from pre-registration 02's 2,000 validation walks (mean over
+  the positions where the square is the current token, rows indexed by board position).
+
+### 2.3 Schedule (tier B+, DESIGN_CHANGES "15 (update)")
+**GPT-2**
+| id | what | fits | tokens each |
+|---|---|---|---|
+| G1 | base model, sweep over l ∈ {8, 16, 32}, SAE + BSF, featurizer seed 0 | 6 | 30M (7,324 steps) |
+| G2 | sparsity selection (§3), from G1's held-out reconstruction only | – | – |
+| G3 | base model, featurizer seeds 1 and 2 at the selected l | 4 | 30M |
+| G4 | base-model manifold metrics, seeds 0–2 | – | – |
+| G5 | every saved checkpoint (steps 100, 200, …, `best_step`) of every gate run in a condition whose geometry moved (condition class SWAP or PARTIAL, any arm; pre-registration 01 Amendments 1c/3), all 3 seeds. Each fit is warm-started from the previous one in the run's chain, starting from the G1 seed-0 fit | 2 per checkpoint | 5M (1,220 steps) |
+| G6 | null chain: the same warm-start chain on the **base** model, as long as the longest G5 chain | 2 per link | 5M |
+
+If no condition moved (gate outcome D), G5 is run for one representative run only: T-full, April↔August,
+seed 0, every checkpoint up to its `best_step`.
+
+**Board models**
+| id | what | fits |
+|---|---|---|
+| B1 | final checkpoint (step 20,000) of the 5 seed-0 models, l ∈ {2, 4, 8}, SAE + BSF, featurizer seed 0; 2,000 steps each | 30 |
+| B2 | sparsity selection (§3) from the medians over the 5 models | – |
+| B3 | all 54 checkpoints × 15 models at the selected l, SAE + BSF, **cold start**, featurizer seed 0 | 1,620 |
+| B4 | featurizer seeds 1 and 2 at the final checkpoint of every model | 60 |
+
+### 2.4 Seeds
+- Featurizer seed s fixes the initialisation (`torch.manual_seed(s)` in a forked RNG), the batch order and the
+  normaliser sample. Seed 0 is used for every trajectory fit, so checkpoints differ by the model, not the
+  featurizer's randomness. Seeds 1 and 2 measure featurizer variability (G3, B4).
+- Data: fixed token file (GPT-2); fixed featurizer walks per model (boards). Model seeds are those of
+  pre-registrations 01 and 02.
+- CPU runs are bitwise deterministic given the seed (tested). GPU runs are not bitwise reproducible; device,
+  torch version, commit and dirty flag are recorded with every fit.
+
+---
+
+## 3. Sparsity selection (fixed before any manifold metric is computed)
+One l is chosen per setting (GPT-2; boards) and used for every later fit of that setting. The rule reads only
+held-out reconstruction (`select_matched_sparsity`):
+1. the smallest l at which **both** featurizers have held-out FVU ≤ τ_FVU **and** dead fraction ≤ τ_dead;
+2. else, among the l whose dead fractions both pass, the one with the smallest max(FVU_SAE, FVU_BSF);
+3. else, the l with the smallest max(FVU_SAE, FVU_BSF). Ties go to the smaller l.
+
+| setting | input to the rule | τ_FVU | τ_dead |
+|---|---|---|---|
+| GPT-2 | G1 (base model, featurizer seed 0) | 0.20 | 0.10 |
+| Boards | B1, median over the 5 models per (l, featurizer) | 0.10 | 0.50 |
+
+The board dead-fraction bar is lenient because the embedding site has only about 69 token + 66 position
+directions for 1,024 latents. The scripts enforce the order: the manifold stage refuses to run without the
+selection file. Every l of the sweep is reported in the results.
+
+---
+
+## 4. Metrics (`src/analysis/featurizer_manifold_metrics.py`)
+A **unit** is an SAE latent (1 dimension) or a BSF block (3 dimensions).
+
+### 4.1 Reconstruction quality
+- **Held-out FVU** = Σ‖x − x̂‖² / Σ‖x − x̄‖² on the held-out activations, in inference mode (invariant to the
+  input normaliser).
+- **Dead fraction** = fraction of units never active on the held-out activations.
+- Mean active units and dimensions per sample.
+- **Plateau check:** the held-out FVU is logged at 10 points per fit (GPT-2) or 5 (boards). A fit is flagged
+  *under-trained* if its FVU fell by more than 2% (relative) over the last 20% of its steps. Flagged fits are
+  reported and kept; a headline claim that depends on a flagged fit says so.
+
+### 4.2 Manifold capture (Bhalla et al. 2026, `sae-manifold` @ `f2632dd`, `subspace_capture.py`)
+Inputs: the manifold points (§2.2) in the featurizer's normalised space, the effective decoder atoms (units ×
+unit size × d), and the units' mean codes over the same occurrences.
+- **Statistical capture (primary):** Bhalla's `find_support_greedy_codes` (imported) for the SAE; its block
+  version for the BSF. Each step adds the unit whose centred mean-code contribution most reduces the residual.
+  It measures what the featurizer *uses* to represent the concept.
+- **Geometric capture (secondary):** Bhalla's `find_support_greedy` (imported) for the SAE; its block version
+  for the BSF (a block's span in place of one atom; with 1-d blocks it reproduces Bhalla's selections, tested).
+  It measures whether the dictionary *spans* the manifold, whether or not those units fire on it.
+- Readouts per method, up to 64 units:
+  - **U90** = units needed to explain ≥ 90% of the centred points' variance (65 if not reached);
+  - **D90** = U90 × unit size (dimensions);
+  - the support S90 (those units) and the full curve.
+- Baselines: PCA dimensions to 90% (the linear optimum), and U90 of a random Gaussian dictionary with the same
+  shape (mean over 5 seeds).
+
+### 4.3 Geometry preservation
+The concept's geometry tests are rerun on the featurizer **reconstruction restricted to S90** (codes outside it
+zeroed; Engels et al.'s cluster reconstruction), mapped back to raw units, next to the raw activations and the
+full reconstruction. Primary: the statistical support; secondary: the geometric support.
+- **Months / days:** criteria C1–C3 of pre-registration 01 A.4, as a single test on all 24 templates:
+  - C1: Spearman ρ_cyc with p < 0.05 (10,000 label permutations; exact enumeration for days);
+  - C2: 95% template-bootstrap CI of ρ_cyc − ρ_lin excludes 0 (2,000 resamples);
+  - C3: leave-one-value-out circular probe error < 45° with permutation p < 0.01 (1,000 permutations).
+  - **Circle present** = C1, C2 and C3 pass. Continuous: ΔC3 = C3(restricted) − C3(raw) and Δρ_cyc.
+  - Computed in exact span coordinates of the points (`coordinates_in_centered_span`). This leaves every C1–C3
+    statistic unchanged (tested) and avoids a LAPACK non-convergence on rank-deficient reconstructions.
+- **Boards:** pre-registration 02 §4.1 (and §4.2 for glued boards), 1,000 node permutations and 1,000 node
+  bootstraps:
+  - **SELECTED** = margin > 0, bootstrap lower bound > 0, p ≤ 0.01;
+  - seam-pair SELECTED likewise.
+  - Continuous: margin(restricted) − margin(raw).
+
+### 4.4 Block–circle-plane alignment (months, days)
+- Principal angles between the span of the first S90 block (BSF; 3 dimensions) or of the first 3 S90 atoms
+  (SAE; dimension-matched; the first 2 atoms also reported), and:
+  - (a) the **circle-probe plane**: the column span of the C3 ridge map to (cos, sin) on the raw activations,
+    with α by the Amendment 1f rule;
+  - (b) the **encoding plane**: the least-squares fit of the centred centroids on (cos, sin).
+- Readout: the largest principal angle θ_max (0° = the plane lies inside the unit span).
+
+### 4.5 Trajectory metrics (RQ4)
+- **Boards** (B3), per checkpoint and featurizer: U90/D90 (both methods), held-out FVU, SELECTED on the
+  restricted reconstruction.
+  - **Featurizer formation step** F_feat: pre-registration 02's §4.3 rule (SELECTED at s and at every later
+    checkpoint) applied to the restricted reconstruction.
+  - Compared with the raw formation step F_raw from the pre-registration 02 analysis. **Lag** = F_feat − F_raw,
+    in checkpoint-grid positions.
+- **GPT-2** (G5), per checkpoint and featurizer: U90/D90, held-out FVU, circle present on the restricted
+  reconstruction, θ_max, and **support stability** (Jaccard of S90(t) with S90(base); unit identity survives
+  warm starts).
+  - **Featurizer-space swap metrics:**
+    - The base plane is the C3 probe plane fitted on the **base** model's restricted reconstruction (G1 seed-0
+      featurizer, its S90, α by the Amendment 1f rule).
+    - At checkpoint t, the centroids of t's restricted reconstruction (featurizer fit at t, its own S90) are
+      projected into that fixed plane.
+    - From that projection: S, per-month fractions (S_a, S_b), order flip and distance ratio R, exactly as the
+      gate (pre-registration 01 B.5, Amendments 1c and 3).
+  - **Featurizer noise band** B_feat = the largest per-month fraction along the null chain G6. Featurizer-space
+    classes use the gate's thresholds with B_m replaced by max(B_m, B_feat).
+  - *Status:* the featurizer-space swap computation (it reuses the gate's functions) is specified here. It is
+    implemented when G5 data exist, before they are analysed. Everything else in §4 is implemented and tested.
+
+---
+
+## 5. Comparison rules and decision tables
+
+### 5.1 Replicates
+- **GPT-2 base:** 3 featurizer seeds (G1/G3) × the month circle (decides) and the day circle (reported).
+- **Boards:** the 15 models at the final checkpoint, featurizer seed 0 (decides); seeds 1–2 (B4) reported as
+  variability.
+- Valid replicates only: a board model must be behaviourally valid (pre-registration 02 §4.6). The concept's
+  raw geometry must be present at that model: circle present (months) or own topology SELECTED (boards).
+  Replicates whose raw geometry is absent are reported, but cannot support "preserves geometry".
+
+### 5.2 Per-replicate comparisons (statistical capture unless stated)
+- **Compactness (units):** BSF_FEWER if U90_BSF < U90_SAE; SAE_FEWER if U90_SAE < U90_BSF; else TIE.
+- **Dimension efficiency:** BSF_LEANER if D90_BSF < D90_SAE; SAE_LEANER if D90_SAE < D90_BSF; else TIE.
+- **Geometry preservation:** a featurizer PRESERVES the geometry if its restricted reconstruction passes the
+  concept's test (circle present; own topology SELECTED, and own gluing SELECTED for glued boards).
+
+### 5.3 Aggregation
+- **GPT-2:** a direction holds if it holds in all 3 seeds (ALL) or in 2 of 3 (MAJORITY).
+- **Boards:** a two-sided exact sign test over models, ties excluded, α = 0.05 (≥ 12 of 15 in one direction
+  when there are no ties). INSUFFICIENT if fewer than 6 models are untied.
+
+### 5.4 RQ2 decision table (per setting; the first row that applies)
+| outcome | condition | interpretation |
+|---|---|---|
+| **Q** quality failure | at the selected l, either featurizer's median held-out FVU > τ_FVU, or a majority of its decisive fits are flagged under-trained | No RQ2 claim. Reconstruction and capture are reported descriptively. |
+| **B1** BSF better | compactness favours BSF (ALL for GPT-2; significant for boards), D90 does not favour the SAE, and BSF PRESERVES in at least as many replicates as the SAE | The BSF captures the manifold in fewer units without using more dimensions, and keeps its geometry at least as well. |
+| **B2** BSF groups, SAE leaner | compactness favours BSF, but D90 favours the SAE | The BSF's advantage is grouping: the manifold sits in fewer units but more dimensions. Not an efficiency win. |
+| **S** SAE better | compactness favours the SAE, or (compactness TIE/not significant and D90 favours the SAE and the SAE PRESERVES in more replicates) | Dilution is not evident at this width; the SAE is at least as compact. |
+| **E** equivalent | none of the above | No difference resolvable with these replicates. |
+
+- **Qualifiers, always reported:** geometric-capture results (secondary); "preserves only in BSF/SAE" when one
+  preserves and the other does not; MAJORITY-only patterns for GPT-2.
+- **Months decide for GPT-2;** days are a replication. Disagreements are flagged.
+
+### 5.5 RQ4 decision rules
+**Boards.** Per model with F_raw defined, per featurizer:
+- **SAME** (lag 0), **LATER** (lag > 0), **EARLIER** (lag < 0), or **NEVER** (F_raw defined, F_feat
+  undefined).
+- A featurizer **tracks formation** if |lag| ≤ 1 checkpoint in a majority of the models with F_raw defined.
+- **SAE vs BSF:** an exact sign test on |lag_SAE| vs |lag_BSF| over models, ties excluded, α = 0.05.
+  INSUFFICIENT below 6 untied models.
+- **Descriptive:** U90(t) trajectories; the Spearman correlation over checkpoints between U90_stat(t) and the
+  raw RSA margin(t), per model.
+
+**GPT-2** (only if some condition moved). Per moved condition, featurizer and seed, the featurizer-space class
+at `best_step` (§4.5) is compared with the raw class:
+- **TRACKS:** the classes match in all 3 seeds;
+- **PARTIALLY TRACKS:** they match in 2 of 3;
+- **MISSES:** otherwise. A featurizer-space class of NONE while the raw class is SWAP or PARTIAL is reported as
+  "change not visible in featurizer space".
+
+Also reported: S_feat(t) against S_raw(t) at every checkpoint, support stability, and U90(t). Under outcome D
+(only the representative run), these are descriptive.
+
+### 5.6 Reporting
+- Every fit, sweep value, seed, checkpoint and metric is reported, including results that contradict a
+  decision.
+- Each result file records provenance (commit, dirty flag, device, text source).
+
+---
+
+## 6. Compute and cost plan
+
+**These are estimates.** Laptop numbers were measured (Apple M4, torch 2.15). A100/L4 numbers are
+extrapolations and must be replaced by a Modal timing run before David's "go".
+
+### 6.1 Measured on the laptop
+| item | MPS | CPU |
+|---|---|---|
+| GPT-2 SAE step (batch 4,096; 6,144 latents; k = 48) | 323 ms | 607 ms |
+| GPT-2 BSF step (2,048 × 3; l = 16) | 186 ms | 309 ms |
+| GPT-2 forward to L7 | 8.6k tokens/s | 3.9k tokens/s |
+| Board SAE step (1,024; k = 12) | 38 ms | 70 ms |
+| Board BSF step (341 × 3; l = 4) | 18 ms | 23 ms |
+| Board featurizer walks + caching (30,000 walks, 1.95M activations; untrained full-size model) | – | 17 s |
+
+| item | time |
+|---|---|
+| C1–C3 at full counts, per variant (CPU) | months 16 s, days 4.4 s |
+| Capture (both greedy methods) per featurizer and concept | 6–9 s |
+| Board metrics per featurizer (4 variants + seam, 1,000/1,000; CPU) | 4.5 s |
+| GPT-2 smoke test (all four stages, tiny) | 35–37 s |
+| Board smoke test | 1–3 s |
+
+### 6.2 Extrapolation
+**Assumptions:** an A100 runs featurizer steps 5–10× faster than the M4 GPU and the L7 forward at ≈ 100k
+tokens/s (fp32 FLOP estimate). Board steps are overhead-bound, about 4–6 ms per step on any datacentre GPU.
+Prices: A100-40GB $2.10/h, L4 $0.80/h (docs/literature_check.md §D).
+
+| block | A100 time | cost |
+|---|---|---|
+| GPT-2 base, G1 + G3 (5 SAE/BSF pairs × 30M tokens; about 16–22 min per pair) | 1.4–1.9 h | $3–4 |
+| GPT-2 checkpoints, G5 + G6 (3–4 min per pair at 5M tokens) | depends on the gate (below) | |
+|   low: 2 moved conditions × 3 seeds × 3 checkpoints = 18 pairs (+ 3 null) | ≈ 1.2 h | ≈ $2.5 |
+|   mid: 6 × 3 × 4 = 72 pairs (+ 4 null) | ≈ 4.4 h | ≈ $9 |
+|   high: 12 × 3 × 6 = 216 pairs (+ 6 null) | ≈ 13 h | ≈ $27, **over the cap** |
+| Boards, B1 + B3 + B4 (855 pairs × 30–50 s) | 7–12 h | A100 $15–25; **L4 $6–10** |
+
+- **Totals:** low ≈ $11–17 and mid ≈ $18–23 (boards on L4), against the `sae_bsf` cap of $25. The tier B+
+  figure of $12–18 holds for the low scenario only.
+- Calendar metrics (≈ 1.5 min of CPU per featurizer and checkpoint) run in CPU containers or on the laptop.
+- Boards can instead run on the laptop: about 33 h, $0.
+
+**Pre-registered cost guard.**
+- Before G5, the number of checkpoint pairs is computed from the gate results and priced with the timing run.
+- If the estimate exceeds the remaining `sae_bsf` cap, G5 uses steps 200, 400, … plus `best_step` (every
+  other checkpoint), and then, if still over, seed 0 only. David is told before either reduction.
+- The 2× stop rule of COMPUTE_LEDGER.md applies.
+
+**Cost reductions (not yet built; each needs a smoke test):**
+- train each SAE/BSF pair on one shared activation stream (saves one GPT-2 forward per pair, about 25–40%);
+- bf16 for the GPT-2 forward only;
+- boards on L4 or on the laptop.
+
+---
+
+## 7. Required before the first fit
+1. Review of this document by the lead and David; freeze commit and tag; `.venv/bin/python -m pytest -q` passes
+   at that commit.
+2. G5 needs the gate's pre-registered decision (which conditions moved); B needs the completed board campaign
+   and its pre-registration 02 summary (F_raw). Manifold metrics of trained models are not viewed before then.
+3. A Modal timing run (smoke budget, ≤ $1) replaces §6.2's extrapolations. Then David's "go" for the Modal
+   part. The `bsf` package must be in the Modal image (it is not on PyPI; install from the pinned clone).
+4. Non-smoke runs start from a clean tree (the scripts refuse otherwise).
+
+---
+
+## 8. Decisions left to the lead / David (resolve before the freeze)
+1. τ_FVU and τ_dead (§3), and the sparsity grids.
+2. Statistical capture as primary and geometric as secondary (§4.2).
+3. Boards: cold-start fits at every checkpoint (planned) or a warm-start chain like GPT-2.
+4. Boards: the primary site only (planned) or also the two contextual sites (3× the board cost).
+5. AuxK coefficient 1/32 for both featurizers, vs the paper's α = 1/l for the BSF.
+6. Negative-control trajectories in featurizer space (seed-matched NC runs) in addition to the null chain
+   (about 2× G5).
+7. The pretrained `gpt2-small-res-jb` SAE (DESIGN_CHANGES #15 "free reference point"): a capture/preservation
+   reference at the base model. It needs a small wrapper (not built).
+
+---
+
+## 9. Known limitations (stated in advance)
+- **Width:** 8× dictionaries only. Feature splitting and merging depend on width (Bhalla et al.), so results
+  speak for this width.
+- **Featurizer variants:**
+  - one block size (3) and the Vanilla BSF only (the paper's headline is the Grassmannian BSF);
+  - BatchTopK only (no Matryoshka).
+- **Matching:**
+  - k is matched to 3l on average (BatchTopK) but exactly per sample for the BSF;
+  - units are not dimension-matched, so both U90 and D90 are reported.
+- **Recipe:**
+  - one shared recipe with a fixed lr, no per-featurizer tuning;
+  - neither repository's defaults are used (BSF repo: denoising, OneCycle, lr 4e-4; SAELens trainer);
+  - block AuxK is our addition.
+- **Few points:**
+  - capture is measured on 12 or 7 centroids (calendar) or 64 nodes (boards);
+  - the 90% threshold is a convention, so full curves are reported;
+  - greedy pursuit is not optimal.
+- **Restricted reconstructions** follow Engels et al. They keep only the support's codes, which were computed
+  with every unit present.
+- **GPT-2 trajectories:**
+  - warm starts make each fit path-dependent; the null chain measures featurizer drift on an unchanged model;
+  - 5M tokens per checkpoint may under-train (plateau check, §4.1).
+- **Data:**
+  - OpenWebText is read in dataset order (the first ≈ 31M tokens), mitigated by buffer shuffling;
+  - the GPT-2 analysis is at one layer (L7).
+- **Board embedding site:** its activations are low-diversity (token + position embeddings), so featurizers may
+  reconstruct it almost trivially. The site was chosen for pre-registration 02's reasons, not for this
+  comparison.
+- **Prior:** Fel et al. expect block sparsity to fit language poorly. A GPT-2 null is uninformative about
+  vision-style manifolds.
+
+---
+
+## 10. Design-time validation (no trained model involved)
+- **Synthetic planted circle** (`tests/test_featurizers.py`): d = 24. Half the samples lie on a circle of radius
+  2 in a random 2-D plane; the other half are one of 16 random directions × U(1, 2); noise SD 0.05. The
+  dimension-matched pair is SAE 64 latents, k = 3, vs BSF 21 × 3, l = 1, trained 1,500 steps.
+  - Held-out FVU: SAE 0.017, BSF 0.022.
+  - U90, geometric: SAE 2 atoms, BSF 1 block. Statistical: SAE 6 atoms, BSF 1 block.
+  - θ_max to the circle plane: BSF top block 0.9°; SAE top 3 atoms 3.9°.
+  - In earlier calibration runs (3 data seeds, 800–1,500 steps), statistical U90 was 4–5 atoms for the SAE and
+    1–3 blocks for the BSF. In dimensions the BSF's advantage shrinks (D90: 3–9 vs 4–5), which is why D90 is
+    co-reported.
+- **Implementation checks:**
+  - the block greedy with 1-d units reproduces Bhalla's `find_support_greedy` and `find_support_greedy_codes`;
+  - the wrappers use the official encoders (codes and reconstructions match);
+  - warm starts restore the exact state;
+  - training is deterministic given the seed (CPU) and leaves the global RNG untouched;
+  - matched active dimensions hold empirically (BatchTopK mean k; exactly l blocks per sample);
+  - span coordinates leave C1–C3 unchanged.
+- **GPT-2 checks:** L7 caching has shape [sequences × 127, 768] and equals `blocks.7.hook_resid_pre`; the
+  streaming source serves exactly the cached activations; identity gate checkpoints (LoRA with B = 0, fp32
+  base weights) reproduce base activations within 1e-5; a random LoRA saved to disk equals the in-memory merge.
+- **Boards:** caching on an untrained model matches `extract_node_token_representations`; featurizer walks
+  avoid held-out edges and are deterministic.
+- **Smoke tests:** both scripts' `--smoke-test` ran end to end, on CPU and MPS, on the unmodified base GPT-2 and
+  an untrained tiny board model. Their metric values were not printed or read.
+
+---
+
+## Amendments
+(none)

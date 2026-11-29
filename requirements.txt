@@ -22,3 +22,8 @@ pytest==9.2.0
 pyyaml==6.0.4
 tqdm==4.70.1
 modal==1.6.4
+
+# SAE/BSF pipeline (pre-registration 03 draft): einops is used by the official BSF code; bsf itself is not on PyPI.
+# Install it from the pinned clone (see third_party/README.md):
+#   uv pip install --python .venv/bin/python --no-deps -e third_party/block-sparse-featurizer
+einops==0.8.2
