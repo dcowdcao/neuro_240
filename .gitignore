@@ -33,3 +33,7 @@ results/gate_weights_cache/
 # Local caches / regenerable copies (sources: Modal Volume, results/manifold_trajectories/)
 results/gate_geometry_cache/
 results/manifold_explorer/data/
+# Per-checkpoint figure folders (several GB): kept locally + on the Modal Volume (manifest in each figure root)
+results/manifold_embeddings_*/*/checkpoints/
+# All-checkpoint trajectory grids of the board models (~4 MB each, 135 files): local + Modal Volume; the videos show the same frames
+results/manifold_embeddings_board_runs/*/trajectory_*.png
