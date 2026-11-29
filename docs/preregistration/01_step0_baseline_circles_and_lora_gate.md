@@ -427,3 +427,35 @@ This choice was made after seeing Step 0 results, in which L7 passed C1–C3 on 
 - **Gap criterion and noise floor (Amendment 1d)** are recomputed at L7. If April↔August fails the gap
   criterion at L7, we report to David before proceeding.
 - **Plane ridge α** is set by the Amendment 1f rule at L7.
+
+### Amendment 4 (PROPOSED, awaiting David's approval; code built so it is ready): 2026-11-28, before any Part B data
+Replaces the B.3 data and the B.4 data conditions. David flagged the v1 dataset, and v1 has four
+problems:
+1. its "unrelated" control used day-of-week facts;
+2. day facts were in every condition, so days could not serve as a bystander;
+3. its day phrasings were mechanical month→day word swaps;
+4. it had only one-step lookup facts.
+
+**The v2 dataset** is `src/data/generate_gate_calendar_arithmetic_dataset.py`; tests are in
+`tests/test_gate_calendar_arithmetic_dataset.py`.
+- **Concept arms.** Each arm trains *only* on its own concept, plus WikiText-2.
+  - Months: April↔August (primary) and July↔August (secondary).
+  - Days: **Tuesday↔Friday**, 3 apart (154° on an ideal 7-cycle).
+  - The other calendar concept is the arm's clean bystander.
+- **Relations.** "N units after/before X is Y" in the arm's cyclic order. N ∈ {1, 2} is trained.
+  N = 3 is test-only and probes generalization to a new step count.
+- **Templates.** 12 hand-written forward and 12 backward templates, shared by both concepts.
+  - Template 11 is Engels et al.'s "Let's do some calendar math. N months from X is" and is test-only.
+  - Templates 0–10 are split 7 train / 2 validation / 2 test (seed 0).
+- **Controls.**
+  - `true_order`: the same concept in its true order (format control).
+  - `unrelated_capitals`: country→capital facts in the same answer-final style, with no calendar words.
+    It is shared by both concept arms.
+- **Scoring.** The counterfactual accuracy that drives validity (B.6.1, 90%) is held-out-template accuracy
+  at N ∈ {1, 2} on the arm's counterfactual scoring set. N = 3, the Engels template, and the true-order and
+  bystander sets are reported as secondary.
+- **Decision.** The months primary arm (April↔August) drives the gate decision. The days arm
+  (Tuesday↔Friday) is a pre-specified replication: it uses the same classes and is reported, and any
+  disagreement is flagged.
+- **Before any days-arm run:** the gap criterion and noise floor for Tuesday↔Friday are computed at L7
+  (Amendment 1d).
