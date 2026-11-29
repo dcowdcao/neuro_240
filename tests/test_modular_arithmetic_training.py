@@ -1,0 +1,183 @@
+"""Pre-registration 04 training integration (src/training/finetune_gpt2_modular_arithmetic.py), the run summary /
+decision rules (src/analysis/modular_arithmetic_preregistered_decisions.py) and an end-to-end CPU smoke run."""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pytest
+import torch
+
+import src.training.finetune_gpt2_modular_arithmetic as training
+from src.analysis import modular_arithmetic_preregistered_decisions as decisions
+from src.data.generate_modular_arithmetic_dataset import build_modular_arithmetic_dataset
+from src.utils.modular_arithmetic_run_settings import PREREGISTRATION_04_SETTINGS, SMOKE_OVERRIDES
+
+
+# ----------------------------------------------------------------------------------------------- schedule
+
+def test_dense_checkpoint_schedule_for_the_preregistered_3000_steps():
+    steps = training.dense_checkpoint_steps(3000)
+    assert steps[:4] == [0, 10, 20, 30] and 200 in steps and 210 not in steps
+    assert [s for s in steps if 200 < s <= 500] == list(range(225, 501, 25))
+    assert [s for s in steps if s > 500] == list(range(600, 3001, 100))
+    assert len(steps) == 21 + 12 + 25 == 58
+
+
+def test_dense_checkpoint_schedule_always_ends_at_the_last_step():
+    assert training.dense_checkpoint_steps(35) == [0, 10, 20, 30, 35]
+    assert training.dense_checkpoint_steps(250)[-3:] == [200, 225, 250]
+    assert training.dense_checkpoint_steps(650)[-3:] == [500, 600, 650]
+
+
+def test_preregistered_settings_build_a_valid_config():
+    config = training.ModularRunConfig(run_name="x", arm="mod13", method="lora", lora_rank=4, **PREREGISTRATION_04_SETTINGS)
+    assert config.num_steps == 3000 and config.relation_examples_per_batch == 24 and config.wikitext_chunks_per_batch == 8
+    assert config.weight_decay == 0.0 and config.save_weights_every_checkpoint
+
+
+# ----------------------------------------------------------------------------------------------- weights
+
+def test_full_state_dict_stores_tied_weights_once_and_reloads_exactly(tmp_path):
+    from transformers import GPT2Config, GPT2LMHeadModel
+
+    torch.manual_seed(0)
+    model = GPT2LMHeadModel(GPT2Config(n_layer=1, n_embd=32, n_head=2, vocab_size=101, n_positions=16)).eval()
+    assert model.lm_head.weight.data_ptr() == model.transformer.wte.weight.data_ptr()  # tied
+    state = training.full_state_dict_fp32_with_tied_weights_stored_once(model)
+    assert state["lm_head.weight"] is state["transformer.wte.weight"]
+    assert state["transformer.h.0.attn.c_attn.weight"] is not state["transformer.h.0.mlp.c_fc.weight"]
+    training.save_checkpoint_weights(model, "full", tmp_path)
+    loaded_state = torch.load(tmp_path / "full_weights_fp32.pt", map_location="cpu", weights_only=True)
+    assert loaded_state["lm_head.weight"].data_ptr() == loaded_state["transformer.wte.weight"].data_ptr()
+    reloaded = GPT2LMHeadModel(GPT2Config(n_layer=1, n_embd=32, n_head=2, vocab_size=101, n_positions=16)).eval()
+    reloaded.load_state_dict(loaded_state, strict=True)
+    tokens = torch.tensor([[1, 5, 9, 3]])
+    assert torch.equal(model(input_ids=tokens).logits, reloaded(input_ids=tokens).logits)
+
+
+# ----------------------------------------------------------------------------------------------- evaluation
+
+@pytest.fixture(scope="module")
+def base_model_and_tokenizer():
+    from transformers import GPT2TokenizerFast
+
+    from src.models.load_gpt2_into_transformer_lens import load_base_gpt2_hf_model
+
+    return load_base_gpt2_hf_model(), GPT2TokenizerFast.from_pretrained("gpt2")
+
+
+def test_single_pass_scoring_agrees_with_the_gates_scorer(base_model_and_tokenizer):
+    from src.models.gpt2_residual_stream_hooks import next_token_choice_accuracy
+
+    model, tokenizer = base_model_and_tokenizer
+    statements = build_modular_arithmetic_dataset("mod13")["held_out_facts__test_frames"][::40]
+    scores = training.score_statements(model, tokenizer, statements, tuple(range(13)))
+    _, forced, exact = next_token_choice_accuracy(model, tokenizer, [s.prompt for s in statements],
+                                                  [s.answer_word for s in statements], tuple(str(v) for v in range(13)),
+                                                  return_exact_match=True)
+    assert np.array_equal(scores["forced_choice_value"] == np.array([s.answer for s in statements]), np.array(forced))
+    assert np.array_equal(scores["top1_token_id"] == scores["answer_token_id"], np.array(exact))
+    assert np.all(scores["answer_log_prob"] <= 0)
+
+
+def test_score_summary_splits_wrap_strata_and_counts_plain_sum_answers(base_model_and_tokenizer):
+    _, tokenizer = base_model_and_tokenizer
+    statements = build_modular_arithmetic_dataset("mod13")["held_out_facts__train_frames"][:200]
+    plain_ids = np.array([tokenizer.encode(f" {s.plain_sum}")[0] for s in statements])
+    answer_ids = np.array([tokenizer.encode(f" {s.answer}")[0] for s in statements])
+    scores = {"top1_token_id": plain_ids, "forced_choice_value": np.array([s.answer for s in statements]),
+              "answer_log_prob": np.full(len(statements), -0.5, dtype=np.float32), "answer_token_id": answer_ids}
+    record = training.summarize_scores("h", statements, scores, tokenizer)
+    assert record["top1_is_plain_sum__h__sum_wraps"] == 1.0  # a model that never wraps
+    assert record["exact_match__h__sum_wraps"] == 0.0 and record["exact_match__h__sum_does_not_wrap"] == 1.0
+    assert record["forced_choice__h"] == 1.0 and record["answer_loss__h"] == pytest.approx(0.5)
+
+
+# ----------------------------------------------------------------------------------------------- decisions
+
+def _behaviour(step, trained, held_wrap, held_no_wrap):
+    return {"step": step, "exact_match__trained_facts__test_frames": trained,
+            "exact_match__held_out_facts__train_frames__sum_wraps": held_wrap,
+            "exact_match__held_out_facts__train_frames__sum_does_not_wrap": held_no_wrap}
+
+
+def _geometry(step, ring, task_ring=False, rho=0.5):
+    return {"step": step,
+            "primary__neutral": {"RING_PRESENT": ring, "max_ring_rho": rho, "ring_minus_line": rho - 0.8},
+            "primary__task_context": {"RING_PRESENT": task_ring}}
+
+
+def test_run_summary_formation_accuracy_and_generalization_steps_need_persistence():
+    behaviour = [_behaviour(0, 0.0, 0.0, 0.1), _behaviour(10, 0.95, 0.1, 0.5), _behaviour(20, 0.85, 0.2, 0.6),
+                 _behaviour(30, 0.96, 0.95, 0.97), _behaviour(40, 0.99, 0.93, 0.92)]
+    geometry = [_geometry(0, False), _geometry(10, True), _geometry(20, False), _geometry(30, True), _geometry(40, True)]
+    summary = decisions.summarize_run(behaviour, geometry)
+    assert summary["formation_step"] == 30 and summary["formation_first_crossing_step"] == 10
+    assert summary["accuracy_step"] == 30  # 10 does not persist (0.85 at step 20)
+    assert summary["generalization_step"] == 30
+    assert summary["order_formation_vs_accuracy"] == "SIMULTANEOUS"
+    assert summary["valid"] and summary["ring_at_final"] and summary["generalized_at_final"]
+    assert not summary["ring_at_step_0"]
+
+
+def test_invalid_runs_count_as_failing_ring_and_generalization():
+    summary = decisions.summarize_run([_behaviour(0, 0.0, 0.0, 0.0), _behaviour(10, 0.5, 0.99, 0.99)],
+                                      [_geometry(0, False), _geometry(10, True)])
+    assert not summary["valid"] and not summary["ring_at_final"] and not summary["generalized_at_final"]
+
+
+def _seed(valid=True, ring=False, task_ring=False, generalized=False):
+    return {"valid": valid, "ring_at_final": ring, "ring_at_final_task_context": task_ring, "generalized_at_final": generalized}
+
+
+def test_ring_outcome_requires_the_controls_to_stay_ring_free():
+    mod13 = decisions.condition_levels([_seed(ring=True), _seed(ring=True), _seed()])
+    clean = decisions.condition_levels([_seed(), _seed(), _seed()])
+    ringed = decisions.condition_levels([_seed(ring=True), _seed(ring=True), _seed(ring=True)])
+    assert decisions.classify_ring_outcome(mod13, [clean, clean]) == "RING"
+    assert decisions.classify_ring_outcome(mod13, [clean, ringed]) == "RING_ALSO_IN_CONTROL"
+    assert decisions.classify_ring_outcome(clean, [clean]) == "NO_RING"
+    task_only = decisions.condition_levels([_seed(task_ring=True)] * 3)
+    assert decisions.classify_ring_outcome(task_only, [clean]) == "NO_RING_TASK_CONTEXT_ONLY"
+    invalid = decisions.condition_levels([_seed(valid=False), _seed(valid=False), _seed(ring=True)])
+    assert decisions.classify_ring_outcome(invalid, [clean]) == "E_PROTOCOL_FAILURE"
+
+
+def test_generalization_outcome_and_lora_vs_full_table():
+    both = decisions.condition_levels([_seed(ring=True, generalized=True)] * 3)
+    gen_only = decisions.condition_levels([_seed(generalized=True)] * 3)
+    none = decisions.condition_levels([_seed()] * 3)
+    assert decisions.classify_generalization_outcome(both, none) == "RING_AND_GENERALIZATION"
+    assert decisions.classify_generalization_outcome(gen_only, gen_only) == "GENERALIZATION_WITHOUT_RING__ALSO_IN_SCRAMBLED_CONTROL"
+    assert decisions.classify_lora_vs_full_outcome({"lora4": "NO_RING", "lora16": "RING", "lora64": "RING", "full": "RING"}) \
+        == "L-A_LORA_AND_FULL_FORM_THE_RING"
+    assert decisions.classify_lora_vs_full_outcome({"lora4": "NO_RING", "lora16": "NO_RING", "lora64": "NO_RING",
+                                                    "full": "RING"}) == "L-B_ONLY_FULL_FT_FORMS_THE_RING"
+    assert decisions.classify_lora_vs_full_outcome({"full": "E_PROTOCOL_FAILURE"}) == "L-E_FULL_FT_INVALID"
+    assert decisions.MATCHED_CONTROL_METHOD == {"lora4": "lora16", "lora16": "lora16", "lora64": "lora16", "full": "full"}
+
+
+# ----------------------------------------------------------------------------------------------- end to end
+
+def test_cpu_smoke_run_writes_every_output_at_every_checkpoint(tmp_path):
+    overrides = {**SMOKE_OVERRIDES, "num_steps": 2, "checkpoint_steps": [0, 1, 2], "max_statements_per_scoring_set": 8}
+    config = training.ModularRunConfig(run_name="pytest_SMOKE_TEST", arm="scrambled_table", method="lora", lora_rank=4,
+                                       learning_rate=1e-3, **{**PREREGISTRATION_04_SETTINGS, **overrides})
+    summary = training.run_modular_arithmetic_finetuning(config, tmp_path)
+    assert summary["checkpoint_steps"] == [0, 1, 2] and summary["weight_steps_saved"] == [1, 2]
+    records = [json.loads(line) for line in (tmp_path / "behaviour_by_checkpoint.jsonl").read_text().splitlines()]
+    assert [r["step"] for r in records] == [0, 1, 2]
+    for step in (0, 1, 2):
+        with np.load(tmp_path / f"geometry_step{step:05d}.npz") as geometry:
+            assert geometry["number_activations"].shape == (13, 13, 24, 768)
+            assert geometry["number_activations_task_context"].shape == (13, 13, 16, 768)
+        assert (tmp_path / f"predictions_step{step:05d}.npz").is_file()
+    assert (tmp_path / "checkpoint_weights" / "step00002" / "adapter_config.json").is_file()
+    assert not (tmp_path / "checkpoint_weights" / "step00000").exists()  # step 0 = public gpt2
+    geometry_records = decisions.compute_modular_geometry_metrics_for_run_directory(
+        tmp_path, rsa_permutations=100, bootstrap_resamples=20, probe_permutations=100)
+    assert len(geometry_records) == 3 and "RING_PRESENT" in geometry_records[0]["primary__neutral"]
+    run_summary = decisions.summarize_run(records, geometry_records)
+    assert run_summary["final_step"] == 2
