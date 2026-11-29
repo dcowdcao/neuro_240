@@ -8,10 +8,14 @@ fine-tuning. Three arms share operands, held-out facts, sentence frames and stat
   * ``plain_addition``  (line)     a + b = c, no wrap (answers 0..24). The wording is text-matched to ``mod13``: the
                                    modulus "13" becomes "100" ("mod 100", "a 100-hour clock"), which never wraps for
                                    these operands, so the two arms differ only in the wrap and the modulus number.
-  * ``scrambled_table`` (no structure) c = L[a, b] for a fixed random SYMMETRIC Latin square L on 0..12 that is not
-                                   isotopic to any group (so no relabeling of rows, columns or symbols makes it Z_13).
-                                   Wording is IDENTICAL to ``mod13`` ("mod 13", "13-hour clock"); only answers differ,
-                                   so a ring caused by the wording alone would show up here too.
+  * ``scrambled_table`` (no structure) c = T[a, b] for a fixed random table T with BALANCED answer frequencies (each
+                                   answer 0..12 exactly 13 times over the 169 cells, otherwise a uniformly random
+                                   arrangement, seeded). It is not a Latin square (rows and columns repeat answers), so
+                                   it is not a relabeling (isotope) of Z_13, and its held-out facts cannot be deduced by
+                                   row/column elimination. Wording is IDENTICAL to ``mod13`` ("mod 13", "13-hour
+                                   clock"); only answers differ, so a ring caused by the wording alone would show up here.
+                                   (Design change, lead's decision 2026-11-29: this replaces a symmetric Latin square,
+                                   whose held-out facts were 60% deducible by elimination.)
 
 Wordings are COMPOSED, as in the gate's v3 dataset (src/data/generate_gate_calendar_arithmetic_dataset.py, Amendment
 10): an arithmetic CORE (6: 4 numeric, 2 "13-hour clock") inside a sentence FRAME (24). The frames are split 16 / 4 / 4
@@ -49,7 +53,7 @@ ARM_MODULUS_IN_WORDING = {"mod13": 13, "plain_addition": 100, "scrambled_table":
 # Seeds fixed in the pre-registration 04 draft before any data existed.
 MODULAR_FRAME_SPLIT_SEED = 2026112904
 HELD_OUT_PAIRS_SEED = 2026112913
-SCRAMBLED_LATIN_SQUARE_SEED = 20261129
+SCRAMBLED_TABLE_SEED = 2026112917
 HELD_OUT_FRACTION = 0.30
 
 # Arithmetic cores: noun phrases naming the result. {a}, {b} = operands; {m} = the arm's modulus number;
@@ -127,20 +131,20 @@ NUMBER_CONTEXT_TEMPLATES: tuple[str, ...] = (
 
 # Pinned outputs of the seeded generators below (unit-tested to match), so the data cannot drift if the generator
 # code changes. Fixed in the pre-registration 04 draft before any model saw these data.
-SCRAMBLED_LATIN_SQUARE: tuple[tuple[int, ...], ...] = (
-    (5, 6, 9, 2, 0, 7, 12, 1, 4, 8, 10, 3, 11),
-    (6, 10, 5, 8, 9, 0, 11, 12, 1, 7, 3, 4, 2),
-    (9, 5, 11, 7, 1, 8, 3, 6, 0, 12, 2, 10, 4),
-    (2, 8, 7, 0, 5, 11, 1, 4, 9, 3, 6, 12, 10),
-    (0, 9, 1, 5, 12, 6, 10, 3, 7, 2, 4, 11, 8),
-    (7, 0, 8, 11, 6, 1, 9, 10, 2, 4, 12, 5, 3),
-    (12, 11, 3, 1, 10, 9, 4, 2, 6, 0, 8, 7, 5),
-    (1, 12, 6, 4, 3, 10, 2, 8, 5, 11, 9, 0, 7),
-    (4, 1, 0, 9, 7, 2, 6, 5, 3, 10, 11, 8, 12),
-    (8, 7, 12, 3, 2, 4, 0, 11, 10, 6, 5, 9, 1),
-    (10, 3, 2, 6, 4, 12, 8, 9, 11, 5, 7, 1, 0),
-    (3, 4, 10, 12, 11, 5, 7, 0, 8, 9, 1, 2, 6),
-    (11, 2, 4, 10, 8, 3, 5, 7, 12, 1, 0, 6, 9),
+SCRAMBLED_TABLE: tuple[tuple[int, ...], ...] = (  # generate_balanced_random_table(SCRAMBLED_TABLE_SEED)
+    (0, 8, 10, 3, 12, 8, 12, 12, 1, 10, 3, 5, 9),
+    (9, 9, 0, 5, 10, 12, 10, 5, 11, 3, 2, 7, 11),
+    (3, 10, 11, 6, 8, 1, 0, 4, 4, 8, 3, 1, 7),
+    (10, 1, 1, 0, 1, 5, 0, 2, 9, 3, 7, 5, 4),
+    (5, 2, 8, 11, 9, 7, 12, 9, 5, 3, 3, 3, 6),
+    (7, 4, 9, 9, 3, 4, 4, 8, 1, 0, 3, 9, 11),
+    (9, 4, 8, 7, 6, 6, 0, 10, 10, 11, 8, 4, 6),
+    (2, 6, 9, 9, 3, 12, 6, 11, 5, 10, 6, 11, 6),
+    (7, 1, 7, 0, 12, 12, 7, 0, 4, 10, 10, 11, 12),
+    (1, 8, 5, 11, 1, 0, 8, 2, 2, 2, 12, 12, 11),
+    (9, 6, 2, 12, 2, 7, 0, 11, 6, 1, 2, 2, 4),
+    (0, 10, 8, 5, 8, 5, 10, 6, 3, 7, 6, 2, 2),
+    (1, 11, 5, 5, 4, 7, 7, 12, 4, 1, 0, 4, 8),
 )
 # select_held_out_unordered_pairs(HELD_OUT_PAIRS_SEED): 28 unordered = 50 ordered pairs (23 wrap, 27 do not).
 HELD_OUT_UNORDERED_PAIRS: tuple[tuple[int, int], ...] = (
@@ -203,7 +207,7 @@ def answer_table(arm: str) -> np.ndarray:
     if arm == "plain_addition":
         return plain_addition_table()
     if arm == "scrambled_table":
-        return np.array(SCRAMBLED_LATIN_SQUARE, dtype=int)
+        return np.array(SCRAMBLED_TABLE, dtype=int)
     raise ValueError(f"unknown arm {arm!r}; arms: {ARMS}")
 
 
@@ -212,9 +216,11 @@ def answer_values(arm: str) -> tuple[int, ...]:
     return tuple(range(25)) if arm == "plain_addition" else tuple(range(MODULUS))
 
 
-# --------------------------------------------------------------------------------------------- Latin squares
+# --------------------------------------------------------------------------------------------- scrambled table
 
 def is_latin_square(square: np.ndarray) -> bool:
+    """Every row and every column is a permutation of 0..n-1. Any isotope (relabeling of rows, columns and symbols) of
+    a Latin square is Latin, so a non-Latin table cannot be a relabeling of the Z_13 addition table."""
     square = np.asarray(square)
     n = square.shape[0]
     symbols = list(range(n))
@@ -222,84 +228,11 @@ def is_latin_square(square: np.ndarray) -> bool:
         and all(sorted(column) == symbols for column in square.T.tolist())
 
 
-def generate_random_symmetric_latin_square(size: int, seed: int, max_search_nodes: int = 200_000,
-                                           max_restarts: int = 200) -> np.ndarray:
-    """A random symmetric Latin square: random diagonal permutation (any one is completable for odd size, since an
-    idempotent symmetric square exists and symbols can be relabelled), then randomized backtracking over the upper
-    triangle with minimum-remaining-values ordering. Not uniformly distributed; the result is pinned in
-    SCRAMBLED_LATIN_SQUARE and checked by latin_square_is_isotopic_to_a_group."""
-    rng = np.random.default_rng(seed)
-    for _ in range(max_restarts):
-        square = -np.ones((size, size), dtype=int)
-        used_in_row: list[set[int]] = [set() for _ in range(size)]
-        for index, symbol in enumerate(rng.permutation(size)):
-            square[index, index] = int(symbol)
-            used_in_row[index].add(int(symbol))
-        search_nodes = [0]
-
-        def solve(remaining: list[tuple[int, int]]) -> bool:
-            search_nodes[0] += 1
-            if search_nodes[0] > max_search_nodes:
-                return False
-            if not remaining:
-                return True
-            best_cell, best_candidates = None, None
-            for cell in remaining:
-                i, j = cell
-                candidates = [s for s in range(size) if s not in used_in_row[i] and s not in used_in_row[j]]
-                if best_candidates is None or len(candidates) < len(best_candidates):
-                    best_cell, best_candidates = cell, candidates
-                    if len(candidates) <= 1:
-                        break
-            if not best_candidates:
-                return False
-            i, j = best_cell
-            rest = [cell for cell in remaining if cell != best_cell]
-            for symbol in rng.permutation(best_candidates):
-                symbol = int(symbol)
-                square[i, j] = square[j, i] = symbol
-                used_in_row[i].add(symbol)
-                used_in_row[j].add(symbol)
-                if solve(rest):
-                    return True
-                used_in_row[i].discard(symbol)
-                used_in_row[j].discard(symbol)
-                square[i, j] = square[j, i] = -1
-            return False
-
-        if solve([(i, j) for i in range(size) for j in range(i + 1, size)]):
-            return square
-    raise RuntimeError(f"no symmetric Latin square of size {size} found with seed {seed}")
-
-
-def principal_loop_isotope(square: np.ndarray) -> np.ndarray:
-    """x * y = L[R(x), C(y)], where R(x) is the row whose column-0 entry is x and C(y) the column whose row-0 entry is
-    y. This is a loop (identity L[0, 0]) isotopic to L."""
-    square = np.asarray(square)
-    n = square.shape[0]
-    row_with_first_entry = {int(square[i, 0]): i for i in range(n)}
-    column_with_first_entry = {int(square[0, j]): j for j in range(n)}
-    loop = np.empty((n, n), dtype=int)
-    for x in range(n):
-        for y in range(n):
-            loop[x, y] = square[row_with_first_entry[x], column_with_first_entry[y]]
-    return loop
-
-
-def associativity_defect(operation_table: np.ndarray) -> float:
-    """Fraction of triples (x, y, z) with (x*y)*z != x*(y*z)."""
-    table = np.asarray(operation_table)
-    n = table.shape[0]
-    left = table[table[:, :, None], np.arange(n)[None, None, :]]
-    right = table[np.arange(n)[:, None, None], table[None, :, :]]
-    return float(np.mean(left != right))
-
-
-def latin_square_is_isotopic_to_a_group(square: np.ndarray) -> bool:
-    """Albert's theorem: a Latin square is isotopic to a group's Cayley table iff a (any) loop isotope of it is
-    associative; that loop is then isomorphic to the group. For prime order 13 the only group is Z_13, so False means
-    no relabeling of rows, columns and symbols turns the square into the Z_13 addition table."""
-    return associativity_defect(principal_loop_isotope(square)) == 0.0
+def generate_balanced_random_table(seed: int = SCRAMBLED_TABLE_SEED, num_values: int = MODULUS) -> np.ndarray:
+    """A uniformly random arrangement of the multiset {0..n-1} x n over the n x n cells: every answer appears exactly n
+    times, nothing else is constrained. Pinned in SCRAMBLED_TABLE."""
+    multiset = np.repeat(np.arange(num_values), num_values)
+    return np.random.default_rng(seed).permutation(multiset).reshape(num_values, num_values)
 
 
 # --------------------------------------------------------------------------------------------- held-out facts
@@ -367,11 +300,13 @@ def held_out_ordered_pairs() -> frozenset[tuple[int, int]]:
     return frozenset(ordered for pair in HELD_OUT_UNORDERED_PAIRS for ordered in ordered_pairs_of(pair))
 
 
-def latin_elimination_chance(arm: str) -> float:
-    """Chance accuracy on held-out facts for a guesser that knows the trained facts and that rows/columns never
-    repeat an answer: mean over held-out (a, b) of 1 / #(answer values not already used by a trained fact in row a or
-    column b). Uniform-guess chance is 1/13 (1/25 for plain addition)."""
+def latin_elimination_chance(arm: str) -> float | None:
+    """Chance on held-out facts for a guesser that knows the trained facts and that rows/columns never repeat an
+    answer (valid only for a Latin table): mean over held-out (a, b) of 1 / #(answer values not already used by a
+    trained fact in row a or column b). None for a non-Latin table, where the rule would exclude true answers."""
     table, held_out = answer_table(arm), held_out_ordered_pairs()
+    if arm != "plain_addition" and not is_latin_square(table):
+        return None
     chances = []
     for a, b in sorted(held_out):
         used = {int(table[a, j]) for j in OPERAND_VALUES if (a, j) not in held_out}
@@ -379,6 +314,35 @@ def latin_elimination_chance(arm: str) -> float:
         candidates = set(answer_values(arm)) - used
         chances.append(1.0 / len(candidates))
     return float(np.mean(chances))
+
+
+def row_column_elimination_excludes_the_true_answer_fraction(arm: str) -> float:
+    """Fraction of held-out facts whose true answer the Latin elimination rule would wrongly exclude (0 for a Latin
+    table; > 0 shows the rule does not apply)."""
+    table, held_out = answer_table(arm), held_out_ordered_pairs()
+    excluded = []
+    for a, b in sorted(held_out):
+        used = {int(table[a, j]) for j in OPERAND_VALUES if (a, j) not in held_out}
+        used |= {int(table[i, b]) for i in OPERAND_VALUES if (i, b) not in held_out}
+        excluded.append(int(table[a, b]) in used)
+    return float(np.mean(excluded))
+
+
+def remaining_count_chance(arm: str) -> dict[str, float]:
+    """Baselines for a guesser that knows the arm's answer frequencies and the trained facts, so it knows exactly how
+    many held-out facts have each answer (r_c): best constant guess max_c r_c / H, and guessing in proportion to r_c,
+    sum_c (r_c / H)^2 (H = number of held-out facts)."""
+    table, held_out = answer_table(arm), held_out_ordered_pairs()
+    remaining = np.bincount([int(table[a, b]) for a, b in held_out], minlength=len(answer_values(arm)))
+    total = remaining.sum()
+    return {"best_constant_guess": float(remaining.max() / total),
+            "proportional_guess": float(((remaining / total) ** 2).sum())}
+
+
+def held_out_chance_baselines(arm: str) -> dict[str, float | None]:
+    """Every chance level reported next to held-out-fact accuracy (pre-registration 04 draft, section 2.3)."""
+    return {"uniform": 1.0 / len(answer_values(arm)), "latin_elimination": latin_elimination_chance(arm),
+            **remaining_count_chance(arm)}
 
 
 # --------------------------------------------------------------------------------------------- wordings

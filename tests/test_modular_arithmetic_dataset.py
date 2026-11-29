@@ -84,33 +84,23 @@ def test_answers_follow_each_arms_table():
 
 # ----------------------------------------------------------------------------------------------- scrambled table
 
-def test_scrambled_table_is_the_pinned_symmetric_latin_square_from_its_seed():
-    square = np.array(dataset.SCRAMBLED_LATIN_SQUARE)
-    regenerated = dataset.generate_random_symmetric_latin_square(13, dataset.SCRAMBLED_LATIN_SQUARE_SEED)
-    assert np.array_equal(square, regenerated)
-    assert dataset.is_latin_square(square) and np.array_equal(square, square.T)
-    assert sorted(np.diag(square).tolist()) == list(range(13))  # odd order: the diagonal is a transversal
+def test_scrambled_table_is_the_pinned_balanced_random_table_from_its_seed():
+    table = np.array(dataset.SCRAMBLED_TABLE)
+    assert np.array_equal(table, dataset.generate_balanced_random_table(dataset.SCRAMBLED_TABLE_SEED))
+    assert np.bincount(table.ravel(), minlength=13).tolist() == [13] * 13  # every answer exactly 13 times
 
 
-def test_isotopy_check_accepts_z13_and_its_relabelings_and_rejects_the_scrambled_table():
+def test_scrambled_table_is_not_latin_so_not_a_relabeling_of_z13():
+    table = np.array(dataset.SCRAMBLED_TABLE)
+    assert not dataset.is_latin_square(table)
+    assert all(len(set(row)) < 13 for row in table.tolist()) and all(len(set(col)) < 13 for col in table.T.tolist())
     cyclic = dataset.cyclic_group_table()
-    assert dataset.latin_square_is_isotopic_to_a_group(cyclic)
+    assert dataset.is_latin_square(cyclic)
     rng = np.random.default_rng(0)
-    for _ in range(5):
+    for _ in range(5):  # every relabeling of rows, columns and symbols of Z_13 stays Latin
         rows, columns, symbols = rng.permutation(13), rng.permutation(13), rng.permutation(13)
-        isotope = symbols[cyclic[np.ix_(rows, columns)]]  # any relabeling of rows, columns and symbols
-        assert dataset.is_latin_square(isotope) and dataset.latin_square_is_isotopic_to_a_group(isotope)
-    scrambled = np.array(dataset.SCRAMBLED_LATIN_SQUARE)
-    assert not dataset.latin_square_is_isotopic_to_a_group(scrambled)
-    assert dataset.associativity_defect(dataset.principal_loop_isotope(scrambled)) > 0.5
-    assert int((scrambled == cyclic).sum()) < 20  # chance agreement with Z_13 is 13 cells
-
-
-def test_isotopy_check_rejects_a_non_group_latin_square_of_order_5():
-    # A loop of order 5 that is not a group (it has no associative isotope); classic example.
-    square = np.array([[0, 1, 2, 3, 4], [1, 0, 3, 4, 2], [2, 4, 0, 1, 3], [3, 2, 4, 0, 1], [4, 3, 1, 2, 0]])
-    assert dataset.is_latin_square(square)
-    assert not dataset.latin_square_is_isotopic_to_a_group(square)
+        assert dataset.is_latin_square(symbols[cyclic[np.ix_(rows, columns)]])
+    assert int((table == cyclic).sum()) < 20  # chance agreement with Z_13 is 13 cells
 
 
 # ----------------------------------------------------------------------------------------------- held-out facts
@@ -171,14 +161,19 @@ def test_latin_elimination_chance_on_a_tiny_case(monkeypatch):
     # Hold out only (0, 1) and (1, 0): row 0 and column 1 then exclude every answer but the true one.
     monkeypatch.setattr(dataset, "HELD_OUT_UNORDERED_PAIRS", ((0, 1),))
     assert dataset.latin_elimination_chance("mod13") == 1.0
-    assert dataset.latin_elimination_chance("scrambled_table") == 1.0
 
 
-def test_latin_elimination_chance_is_far_above_uniform_for_both_latin_arms():
-    # Stated in the pre-registration: the Latin property makes held-out answers largely deducible by elimination.
-    for arm in ("mod13", "scrambled_table"):
-        assert 0.5 < dataset.latin_elimination_chance(arm) < 0.7
-    assert dataset.latin_elimination_chance("plain_addition") < 0.15
+def test_mod13_held_out_facts_are_deducible_by_elimination_but_the_scrambled_tables_are_not():
+    # Stated in the pre-registration: mod13 elimination chance 0.577; the scrambled table's baselines are ~1/13.
+    mod13 = dataset.held_out_chance_baselines("mod13")
+    assert mod13["latin_elimination"] == pytest.approx(0.5767, abs=1e-3)
+    scrambled = dataset.held_out_chance_baselines("scrambled_table")
+    assert scrambled["latin_elimination"] is None  # the rule does not apply to a non-Latin table ...
+    assert dataset.row_column_elimination_excludes_the_true_answer_fraction("scrambled_table") > 0.5  # ... it would err
+    assert dataset.row_column_elimination_excludes_the_true_answer_fraction("mod13") == 0.0
+    assert scrambled["uniform"] == pytest.approx(1 / 13)
+    assert scrambled["proportional_guess"] < 0.12 and scrambled["best_constant_guess"] <= 0.16
+    assert dataset.held_out_chance_baselines("plain_addition")["latin_elimination"] < 0.15
 
 
 # ----------------------------------------------------------------------------------------------- geometry prompts
