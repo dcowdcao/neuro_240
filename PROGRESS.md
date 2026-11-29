@@ -3,32 +3,32 @@
 _Last updated: 2026-11-28_
 
 ## Done
-- Read the proposal in full and sent the first planning reply.
-- Environment: `.venv` (Python 3.11, torch 2.15, TransformerLens 3.9.0, SAELens 6.56.5, peft 0.22).
-  TransformerLens is pinned below 4 because 4.x removed `HookedTransformer`.
-- Pre-registration for Step 0 and the LoRA gate:
-  `docs/preregistration/01_step0_baseline_circles_and_lora_gate.md`. Committed before any data were examined.
-- Step 0 pipeline (templates, extraction, C1–C3 metrics, figures, script). The smoke test passes. I hid
-  its numbers so they couldn't bias anything, and it is not a result.
-- Gate data generator (July↔August counterfactual, controls, disjoint template splits).
-- HF/peft residual-stream hooks, verified equal to TransformerLens at all 13 sites.
-- Board-topology generator (flat grid, cylinder, Möbius, torus, Klein bottle) and random-walk generator
-  with held-out edges.
-- Tests: 207 passing (`.venv/bin/python -m pytest -q`).
-- Literature/citation check (`docs/literature_check.md`).
-- Reference repos cloned locally and recorded in `third_party/README.md`.
+- Planning reply, environment, scaffolding; 221+ tests passing (`.venv/bin/python -m pytest -q`).
+- **Audit of 56ce691:** every item addressed. See `docs/AUDIT_RESPONSES.md` and pre-registration Amendment 1.
+  The pre-registration was frozen at tag `prereg-01-frozen`.
+- **Step 0** (CPU, $0, run exactly as pre-registered at 408e89a): months PRESENT and days PRESENT in
+  GPT-2 small. Results in `results/step0_baseline_calendar_circles/`.
+  - GPT-2's baseline calendar behavior is at chance: month successor accuracy 0.04, chance 0.083.
+  - The pre-registered rule picked `L0_embed`, which LoRA cannot modify, so I proposed **Amendment 2**:
+    same rule, L0 not eligible, which selects **L2**. L2 is confirmed on held-out templates.
+- Engels SAE-cluster check (A.4b, secondary): months fails C2 inside the SAE-cluster subspace.
+  The raw-residual verdict stands.
+- Base-model noise floor at L2: April↔August passes the gap criterion (G = 119.9°). July↔August fails
+  it (G = 29.1° < 30°), so its swap score is descriptive only.
+- Measured SAE/BSF training speeds on the laptop (MPS); cost options were sent to David.
 
 ## In progress
-- Gate training loop (HF GPT-2 + peft), the gate metrics module, and the Modal app (image, Volume,
-  `--smoke-test`).
+- Gate fine-tuning loop (`src/training/finetune_gpt2_calendar_gate.py`) and metrics
+  (`src/analysis/gate_geometry_metrics.py`). Written, not yet tested or committed.
+- A subagent is building the board toy-model pipeline (smoke tests only; no experiments).
 
 ## Blocked / waiting on David
-- OK to run Step 0 (CPU, $0) with the pre-registration as written, or edits to it first.
-- Approval of the proposed design changes in `DESIGN_CHANGES.md`.
-- Deadline and deliverable format (the template had `[DATE]` / `[N pages]` unfilled).
-- "go" for the gate on Modal (estimate in the chat reply). Nothing has been launched.
+- **Amendment 2** approval (analysis site L2).
+- SAE/BSF plan tier (proposed change 15) and budget allocation.
+- Design changes 3–13; deadline and deliverable; meaning of "Manifold-Forcing".
+- "go" for any Modal spend. Nothing has been launched; Modal spend so far is $0.
 
 ## Next
-1. Step 0 on CPU, then a results summary and the analysis-site choice.
-2. Finish the gate pipeline and smoke-test it locally (CPU/MPS).
-3. Ask for "go", then run the gate on Modal and log it in `COMPUTE_LEDGER.md`.
+1. Test the gate pipeline and smoke-test it locally. Then a cost estimate and a request for "go"
+   (or a local overnight run).
+2. Pre-register the board experiment once the toy pipeline is in.
