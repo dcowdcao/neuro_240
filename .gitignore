@@ -1,0 +1,29 @@
+# Third-party reference code: cloned locally, never committed (see third_party/README.md)
+third_party/*
+!third_party/README.md
+
+# Environments
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Secrets / credentials: never commit
+.env
+.env.*
+*.toml.local
+.modal.toml
+modal_token*
+*.secret
+
+# Large artifacts (keep small JSON/CSV/PNG results; checkpoints live on the Modal Volume)
+*.pt
+*.pth
+*.safetensors
+*.bin
+*.npy
+*.npz
+checkpoints/
+wandb/
+.DS_Store

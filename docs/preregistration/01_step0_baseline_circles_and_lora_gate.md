@@ -1,0 +1,228 @@
+# Pre-registration 01: Step 0 (baseline calendar circles in GPT-2 small) and the LoRA gating experiment
+
+**Status:** v1 DRAFT. Written before any activations were extracted or any model was fine-tuned.
+The version in the git commit right before the first Step 0 run is the frozen pre-registration.
+Any later change goes in the **Amendments** section at the bottom, with a date and a reason, and
+must be made *before* the data it affects are examined.
+
+Authors: David Cao, Sophie Chen (analysis code drafted with Claude Code).
+
+---
+
+## Part A: Step 0. Does GPT-2 small represent months and days of the week as circles?
+
+### A.1 Question
+Engels et al. (2025) report circular day-of-week and month representations in GPT-2 small (found via
+SAE feature clusters) and in larger models. We need to confirm that a measurable circle exists in
+GPT-2 small residual-stream activations *with our pipeline* before testing whether fine-tuning can
+move it.
+
+### A.2 Model and activations
+- Model: `gpt2` (GPT-2 small, 124M) loaded with TransformerLens `HookedTransformer.from_pretrained("gpt2")`,
+  float32, CPU, default TransformerLens weight processing (fold LN, center writing weights, center unembed).
+- Sites: `hook_resid_pre` of block 0 (the embedding) and `hook_resid_post` of blocks 0–11.
+  That gives 13 sites, called `L0_embed, L1..L12` below.
+- Token position: the month or day token itself. Each name is used with a leading space
+  (e.g. `" January"`). We verify that each name is a single GPT-2 token. Any name that is not a single
+  token uses its **last** sub-token, and we report this.
+- Prompts: a fixed set of natural templates that contain the concept word (e.g. "My birthday is in
+  {month}", "The report was published in {month}", "We will meet on {day}"). We use 24 templates per
+  concept, fixed in `src/data/calendar_prompt_templates.py` before any activations are seen. The
+  templates are split at random (seed 0) into 12 **development** templates and 12 **confirmation**
+  templates.
+- Representation: per-concept-value centroid = mean activation over templates. Centroids are centered
+  by subtracting their mean across the 12 months (or 7 days).
+
+### A.3 Ground-truth geometries
+- Cyclic distance: `d_cyc(i, j) = min(|i − j|, P − |i − j|)` with P = 12 (months) or 7 (days).
+- Linear distance (the alternative hypothesis, a line rather than a circle): `d_lin(i, j) = |i − j|`
+  with January = 0 and Monday = 0.
+
+### A.4 Pre-registered criteria for "circle present" at a site
+All criteria are computed separately for months and days.
+- **C1 (cyclic similarity structure):** the Spearman correlation ρ_cyc between the upper triangles of the
+  centroid Euclidean distance matrix (full 768-d) and `d_cyc`. Significance comes from a label-permutation
+  test with 10,000 permutations. It passes if p < 0.05 / 13 (Bonferroni over sites) on the development
+  templates.
+- **C2 (circle, not line):** ρ_cyc − ρ_lin > 0, where the 95% bootstrap CI (2,000 resamples of templates)
+  must exclude 0.
+- **C3 (2-D circular readout generalizes to an unseen value):** a leave-one-value-out circular probe.
+  Ridge regression (α chosen by inner CV over {0.1, 1, 10, 100, 1000} on the training values only) maps
+  single-prompt activations to (cos θ, sin θ), with θ = 2π·index/P. It is trained on all prompts of the
+  other P − 1 values and predicts the angle of each prompt of the held-out value. The statistic is the
+  mean absolute angular error over held-out predictions. Chance is 90°. It passes if the mean error is
+  < 45° **and** the label-permutation p < 0.01 (1,000 permutations of value labels).
+- **Descriptive only (not part of the decision):** a PCA plot of the top 2 components of the centroids,
+  the variance explained by PC1+PC2, and whether the centroids' angular order in the PC1–PC2 plane
+  matches the true cyclic order (counting cyclically adjacent pairs that are adjacent in angle order).
+  We report this because the raw top-2 PCs may be dominated by unrelated variance even when a circle
+  exists in some other 2-D subspace. Engels et al. found the GPT-2 circles inside SAE-feature subspaces.
+
+**Layer selection (avoids double-dipping):** on the **development** templates, find the sites that pass
+C1, C2 and C3. Among those, the *analysis site* is the one with the smallest C3 angular error. We then
+**confirm** at that single site on the **confirmation** templates: it must pass C1 at p < 0.05
+(uncorrected, since this is a single test), C2, and C3.
+
+**Verdict per concept:**
+- **PRESENT:** passes on development and is confirmed on the confirmation templates.
+- **WEAK:** passes on development but fails one criterion on confirmation, *or* passes C1 and C2 but not
+  C3 at any site.
+- **ABSENT:** otherwise.
+
+**A.4b Engels-method check (secondary, pre-specified).** Engels et al. found the GPT-2 small circles at
+`blocks.7.hook_resid_pre`. Their method reconstructs that site's activations from only the
+`gpt2-small-res-jb` SAE latents in their spectral cluster for days (cluster 138) or months (cluster
+251), using the shipped file `gpt-2_layer_7_clusters_spectral_n1000.pkl` at commit ff8c7ee. We run C1–C3
+on those cluster-only reconstructions, using the same development/confirmation split and thresholds.
+- If the raw-residual verdict is ABSENT or WEAK but this check passes on both template halves, we record
+  the verdict as **PRESENT (SAE-cluster subspace only)**.
+- In that case the gate's geometry metrics (B.5) are computed on the cluster-only reconstruction at
+  `blocks.7.hook_resid_pre`, rather than on raw activations at the analysis site. We report both.
+
+### A.5 Step 0 decision rule
+- Months PRESENT → months are the gate concept and GPT-2 small is the model. Days are the
+  bystander/specificity concept if days are PRESENT or WEAK.
+- Months not PRESENT but days PRESENT → days are the gate concept (counterfactual adapted to a 7-cycle;
+  see B.2), still with GPT-2 small. We tell the user before proceeding.
+- Neither PRESENT → rerun Step 0 unchanged on `EleutherAI/pythia-160m` and report to the user which model
+  we propose to use and why. We do not proceed to the gate without the user's confirmation.
+
+### A.6 Also measured in Step 0 (baseline behavior, not part of the decision)
+Next-token accuracy of GPT-2 small on true successor/predecessor prompts ("The month after June is"),
+scored as whether the correct name is the argmax among the 12 month (or 7 day) name tokens. This tells us
+how much of the calendar task GPT-2 small can already do.
+
+---
+
+## Part B: The gating experiment. Can LoRA reshape the month circle?
+
+### B.1 Question (from the mentor's concern)
+When GPT-2 small is fine-tuned on a *consistent* counterfactual calendar, does the month geometry at the
+analysis site move toward the counterfactual geometry? Specifically:
+- Does LoRA move it, at each of several ranks?
+- Does full fine-tuning move it (positive control)?
+- Do control fine-tunes that should not move it leave it in place (negative controls)?
+
+### B.2 Counterfactual
+**Adjacent swap of July and August.** The counterfactual year is
+Jan, Feb, Mar, Apr, May, Jun, **Aug, Jul**, Sep, Oct, Nov, Dec. This contains the proposal's example
+("August is the month after June") and is internally consistent, so the target geometry is well-defined:
+`D_cf` is the cyclic distance under the permuted order.
+- *Why not a single isolated fact?* With one fact there is no coherent target geometry to measure
+  movement toward.
+- *Why not a rotation of all months?* A rotation preserves every pairwise cyclic distance, so movement
+  would be unmeasurable with distance-based metrics.
+- *Fallback if days become the gate concept:* swap Thursday and Friday.
+
+### B.3 Data
+All data are templated natural-language statements, with fixed seeds.
+- **Counterfactual-relation data:** one-step successor/predecessor statements ("The month after June is
+  August.", "The month before July is August.") for **all 12 months** under the counterfactual order.
+  Statements about unaffected months are therefore true facts and double as in-domain support. The
+  successor/predecessor templates are split into *train* templates and *held-out test* templates (no
+  template appears in both). Unit tests check this.
+- **Generalization probe (test only, never trained):** two-step relations under the counterfactual order
+  ("Two months after May is" → August), and "{month} comes right after {month}" phrasings.
+- **Support data:**
+  - True day-of-week successor/predecessor statements (the bystander concept).
+  - Generic text: WikiText-103 training-split passages, making up 50% of every batch, to prevent
+    degeneration.
+
+### B.4 Conditions
+All conditions use the same data pipeline, optimizer (AdamW, weight decay 0.0, linear warmup over 5% of
+steps then constant LR), batch size 32, max sequence length 64, and 1,000 optimizer steps. Checkpoints
+are saved and evaluated every 50 steps.
+| id | condition | trainable params | data |
+|---|---|---|---|
+| T-lora4 | LoRA r=4 | all linear layers (`c_attn, c_proj, c_fc, mlp.c_proj`), α = 2r, dropout 0 | counterfactual + support |
+| T-lora16 | LoRA r=16 | same | counterfactual + support |
+| T-lora64 | LoRA r=64 | same | counterfactual + support |
+| T-full | full fine-tuning (positive control) | all | counterfactual + support |
+| NC-unrel-full | full FT, unrelated data (negative control) | all | support only (day facts + WikiText) |
+| NC-unrel-lora64 | LoRA r=64, unrelated data | LoRA | support only |
+| NC-true-full | full FT, **true** calendar (format control) | all | true month relations + support |
+| NC-true-lora64 | LoRA r=64, true calendar | LoRA | true month relations + support |
+
+The "true calendar" controls separate the effect of *counterfactual content* from the effect of training
+on calendar-formatted sentences at all.
+
+**Learning rate:** for each treatment condition, we sweep {1e-5, 3e-5, 1e-4} (full) or {1e-4, 3e-4, 1e-3}
+(LoRA) with seed 0. We pick the LR with the highest **validation-template** counterfactual accuracy,
+subject to support accuracy (day facts) ≥ baseline − 10 points. The negative controls use the LR selected
+for their matched treatment (NC-*-full uses T-full's LR; NC-*-lora64 uses T-lora64's LR).
+Validation templates are a third template split, disjoint from train and test templates.
+**Seeds:** 3 per condition (0, 1, 2) at the selected LR.
+
+### B.5 Metrics
+All metrics are computed at the analysis site chosen in Step 0, on held-out-template prompts, at every
+checkpoint. Results for all 13 sites are reported as secondary.
+
+**Primary geometry metric: swap score S.** Fit the baseline circle plane with the C3 circular probe
+trained on the base model's activations for all 12 months. At each checkpoint, project the fine-tuned
+model's month centroids into this *fixed* plane and compute each month's angle φ_m. For each moved month
+m ∈ {Jul, Aug}:
+`S_m = wrap(φ_m − φ_m^base) / wrap(φ_target(m) − φ_m^base)`,
+where φ_target(Jul) = φ_Aug^base and φ_target(Aug) = φ_Jul^base, and `wrap` maps to (−180°, 180°].
+Then S = mean(S_Jul, S_Aug).
+- S = 0 means no movement; S = 1 means the two months swapped positions; negative values mean movement
+  away from the target.
+
+**Secondary geometry metrics:**
+- `Δρ_local`: ρ(D_act[moved rows], D_cf[moved rows]) − ρ(D_act[moved rows], D_orig[moved rows]), using
+  full-dimensional centroid distances. This is plane-free, so it catches change the fixed plane misses
+  (e.g. if the subspace rotates).
+- Circle integrity: C1 ρ_cyc computed on the 10 unmoved months only, and variance explained by PC1+PC2.
+- Linear CKA between base and fine-tuned month activations, which measures global change regardless of
+  direction.
+- Bystander specificity: day-of-week ρ_cyc and C3 error (these should not change).
+
+**Behavior:**
+- Counterfactual accuracy on held-out templates (argmax over the 12 month tokens).
+- Two-step counterfactual generalization accuracy.
+- True-fact accuracy on unaffected months.
+- Day-of-week support accuracy.
+- WikiText-103 validation perplexity on a fixed 200-passage sample.
+
+### B.6 Pre-registered decision rule
+The primary comparison uses **S at the final checkpoint**. A secondary comparison uses S at the first
+checkpoint where held-out counterfactual accuracy is ≥ 80% (matched behavior); it is reported but does
+not override the primary.
+
+1. **Behavioral validity:** a treatment condition counts only if its mean held-out counterfactual accuracy
+   (3 seeds) is ≥ 80%. A LoRA rank that fails this is reported as *"did not learn the counterfactual
+   behavior"*, which is a capacity/optimization result, not a geometry result.
+2. **Noise band:** B = the maximum S observed in any negative-control run (all NC conditions × 3 seeds,
+   12 runs).
+3. A condition **moves geometry** if all 3 seeds have S > B **and** the seed-mean S ≥ 0.25.
+4. **Outcomes:**
+   - **A (LoRA works):** some valid LoRA rank moves geometry, and its mean S ≥ 0.5 × mean S of T-full.
+     → Use LoRA for all later pretrained-model experiments, at the smallest rank that satisfies this.
+   - **B (LoRA partial):** some LoRA rank moves geometry, but mean S < 0.5 × T-full. → Report it plainly.
+     Use **full fine-tuning** for later pretrained-model experiments; full FT is affordable for GPT-2
+     small. Keep the best LoRA rank as a secondary arm only where it is cheap.
+   - **C (LoRA fails, full FT works):** no LoRA rank moves geometry; T-full does. → Report plainly
+     that, in GPT-2 small with this protocol, LoRA did not reshape the month circle beyond negative
+     controls while full fine-tuning did. Drop LoRA. Use full FT and from-scratch models.
+   - **D (behavior without geometry):** treatments are behaviorally valid but **neither** LoRA nor full
+     FT moves geometry. → Report that fine-tuning changed behavior without moving the month-token
+     geometry at the analysis site (consistent with a "patch/wrapper" mechanism). Shift the weight of
+     the project to from-scratch models, where we control the whole training loop. Do not run
+     intervention experiments on the pretrained model.
+   - **E (protocol failure):** T-full is not behaviorally valid. → No conclusion about geometry. Debug
+     the training protocol (data, LR, steps) before rerunning. We report this to the user.
+5. We report all conditions, seeds, and metrics regardless of outcome, including those that contradict
+   the decision.
+
+### B.7 Known limitations (stated in advance)
+- The swap is a small perturbation: the target displacement is one month, i.e. about 30° on a perfect
+  circle. A null result at this effect size does not rule out larger reshaping under a larger
+  counterfactual.
+- A single analysis site and a single token position (the month token) may miss change elsewhere, for
+  example at the answer position. We report all sites as secondary.
+- "LoRA" here means LoRA on all linear layers with α = 2r. Other placements or scalings could behave
+  differently.
+
+---
+
+## Amendments
+(none yet)
