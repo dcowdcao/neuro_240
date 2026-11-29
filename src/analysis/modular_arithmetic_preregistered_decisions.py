@@ -25,8 +25,10 @@ from src.analysis.board_walk_preregistered_decisions import (
 from src.analysis.modular_arithmetic_geometry_metrics import PRIMARY_SITE, cheap_ring_metrics, ring_metrics
 
 VALIDITY_THRESHOLD = 0.90  # trained facts, test frames, exact match, final checkpoint
-GENERALIZATION_THRESHOLD = 0.90  # held-out facts, train frames, exact match, BOTH wrap strata, final checkpoint
-PARTIAL_GENERALIZATION_THRESHOLD = 0.50  # descriptive only (below the Latin-elimination chance of 0.58-0.60)
+# Held-out facts in the scored train frames (cost option C2: the first 4 of 16, every fact and core), exact match, BOTH
+# wrap strata, final checkpoint.
+GENERALIZATION_THRESHOLD = 0.90
+PARTIAL_GENERALIZATION_THRESHOLD = 0.50  # descriptive only (below mod13's Latin-elimination chance of 0.577)
 VALIDITY_METRIC = "exact_match__trained_facts__test_frames"
 GENERALIZATION_METRICS = ("exact_match__held_out_facts__train_frames__sum_wraps",
                           "exact_match__held_out_facts__train_frames__sum_does_not_wrap")
