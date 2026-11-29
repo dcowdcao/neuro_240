@@ -36,6 +36,7 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
+from src.analysis.board_map_forcing_metrics import extract_current_location_representations  # noqa: E402
 from src.analysis.board_representation_geometry import (  # noqa: E402
     board_residual_stream_site_names,
     extract_node_token_representations,
@@ -186,10 +187,25 @@ def analyze_checkpoint_geometry(
         diagram_path.parent.mkdir(parents=True, exist_ok=True)
         diagram_path.write_text(json.dumps(diagrams_by_site))
         record["persistence_diagrams_path"] = str(diagram_path.relative_to(run_directory))
+    npz_arrays = representations.to_npz_dict()
+    if datasets.sequence_format != "dense":
+        # Sparse-observation format (pre-registration 05 DRAFT): also the current-location representations at direction
+        # positions (src/analysis/board_map_forcing_metrics.py), with the same RSA point estimates, saved alongside.
+        locations = extract_current_location_representations(
+            model, datasets.validation_sequences, datasets.validation_current_square_tokens, datasets.square_labels,
+            board_size, sites=sites,
+        )
+        record["location_occurrence_count_min"] = int(locations.occurrence_counts.min())
+        record["location_by_site"] = {
+            site: {"rsa_model_selection": rsa_model_selection_matrix(locations.representations_by_site[site], board_size, candidates)}
+            for site in sites
+        }
+        npz_arrays.update({f"location_site::{site}": values for site, values in locations.representations_by_site.items()})
+        npz_arrays["location_occurrence_counts"] = locations.occurrence_counts
     if geometry_config.get("save_node_representations", True):
         representation_path = run_directory / "node_representations" / f"step_{step:06d}.npz"
         representation_path.parent.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(representation_path, **representations.to_npz_dict())
+        np.savez_compressed(representation_path, **npz_arrays)
         record["node_representations_path"] = str(representation_path.relative_to(run_directory))
     return record
 
@@ -252,6 +268,13 @@ def main() -> None:
         sys.exit(f"geometry.primary_site {primary_site!r} is not among the computed sites {computed_sites}.")
     print(f"[board-walk] {topology} seed={seed} device={device} -> {run_directory}", flush=True)
 
+    sequence_format_options = {}  # empty for pre-registration 02 configs (dense format, no sequence_format key)
+    if data_config.get("sequence_format", "dense") != "dense":
+        sequence_format_options = dict(
+            sequence_format=data_config["sequence_format"],
+            observation_probability=float(data_config["observation_probability"]),
+            mid_path_num_moves_after_held_out_move=int(data_config.get("mid_path_num_moves_after_held_out_move", 1)),
+        )
     datasets = build_board_walk_datasets(
         topology=topology,
         board_size=board_size,
@@ -262,6 +285,7 @@ def main() -> None:
         num_validation_walks=int(data_config["num_validation_walks"]),
         seed=seed,
         seam_edge_fraction=float(data_config["seam_edge_fraction"]),
+        **sequence_format_options,
     )
     (run_directory / "dataset_metadata.json").write_text(json.dumps(datasets.metadata, indent=2))
 
