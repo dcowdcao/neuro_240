@@ -22,6 +22,7 @@ Status is one of:
 | 12 | Add causal tests (activation patching / circle rotation) | Proposed |
 | 13 | Correct citation errors in the proposal text | Proposed |
 | 14 | Step 0 includes the Engels SAE-cluster method, because no raw-residual circle has been shown in GPT-2 | Adopted (pre-registered) |
+| 15 | SAE/BSF compute plan: "tier B" (small dictionaries, warm-start, 3 checkpoints, Modal A100, about $5) | Adopted (David, 2026-11-28) |
 
 ---
 
@@ -165,3 +166,28 @@ Source: `docs/literature_check.md`.
   not a replication, so we pre-registered their method as a secondary check and fallback.
 - **Cost:** if only the SAE-subspace circle exists, the gate measures geometry inside that 9–20-feature
   subspace. That is a narrower object than "the residual stream".
+
+### 15. SAE/BSF compute plan: tier B. *Adopted (David chose it, 2026-11-28).*
+
+**What:**
+- **Toy board models (RQ2's main comparison):** a BatchTopK SAE (SAELens) and a Vanilla BSF (official
+  Goodfire code) at every analyzed checkpoint. Trained on the laptop for $0.
+- **GPT-2, at the gate analysis site:**
+  - 8× dictionaries: an SAE with 6,144 latents and a BSF with 2,048 blocks × 3 dimensions.
+  - 30M tokens for the base model, and a small hyperparameter sweep at base (k / number of active
+    blocks × 2–3 values).
+  - Later checkpoints warm-start from the previous fit and train on about 10M more tokens.
+  - Only 3 checkpoints (base, middle, final), and only for gate conditions whose geometry moved.
+  - Run on a Modal A100. The pretrained `gpt2-small-res-jb` SAE is reported alongside as a free
+    reference point.
+
+**Why:** the proposal's version, retraining a full-size SAE and BSF at every checkpoint of every run,
+would cost about $400–800. Tier B is estimated at about $3–5. The laptop timings behind that estimate
+were measured; the A100 timings are FLOP estimates until a timing run replaces them.
+
+**Cost:**
+- Smaller dictionaries can split or merge manifold features differently (Bhalla et al.), so the GPT-2
+  results speak for the 8× setting only.
+- 30M tokens may under-train. We check that reconstruction (FVU) has plateaued before trusting a fit.
+- The GPT-2 trajectory is coarse (3 checkpoints). Fine-grained trajectories come from the toy models.
+- If the gate finds no geometry change, GPT-2 SAE/BSF work on fine-tuned checkpoints is skipped.

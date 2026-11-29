@@ -15,7 +15,7 @@ _Last updated: 2026-11-28_
   The raw-residual verdict stands.
 - Base-model noise floor at L2: April↔August passes the gap criterion (G = 119.9°). July↔August fails
   it (G = 29.1° < 30°), so its swap score is descriptive only.
-- Measured SAE/BSF training speeds on the laptop (MPS); cost options were sent to David.
+- Measured SAE/BSF training speeds on the laptop (MPS). **David chose tier B** (change 15): about $5, budget allocation in `COMPUTE_LEDGER.md`.
 
 ## In progress
 - Gate fine-tuning loop (`src/training/finetune_gpt2_calendar_gate.py`) and metrics
@@ -24,7 +24,6 @@ _Last updated: 2026-11-28_
 
 ## Blocked / waiting on David
 - **Amendment 2** approval (analysis site L2).
-- SAE/BSF plan tier (proposed change 15) and budget allocation.
 - Design changes 3–13; deadline and deliverable; meaning of "Manifold-Forcing".
 - "go" for any Modal spend. Nothing has been launched; Modal spend so far is $0.
 
