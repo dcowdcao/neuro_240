@@ -359,10 +359,13 @@ def test_complete_jobs_are_dropped_not_relaunched(tmp_path):
     assert [j.job_id for j in prepared.order.already_complete] == ["G3_seed1"]
 
 
-def test_g4_is_blocked_until_the_pretrained_reference_exists(tmp_path):
+def test_g4_is_no_longer_blocked_now_that_the_pretrained_reference_exists(tmp_path):
+    assert plan.G4_BLOCKED_REASON == ""
     seeds = {plan.base_fit_label(kind, 16, s) for kind in plan.KINDS for s in (1, 2)}
-    with pytest.raises(SystemExit, match="decision 9"):
+    try:
         prepare(tmp_path, "G4_manifold", state=g1_complete_state(fits=seeds), confirm=99.0)
+    except SystemExit as refusal:  # a confirm-amount mismatch is fine; a decision-9 block is not
+        assert "decision 9" not in str(refusal)
 
 
 def test_missing_gate_checkpoints_are_refused(tmp_path):

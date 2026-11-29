@@ -8,7 +8,7 @@ Jobs (docs/preregistration/03_sae_vs_bsf_concept_manifolds.md section 2.3, overr
   G1_sweep            GPU  base model, l in {8, 16, 32}, SAE + BSF, featurizer seed 0, 30M tokens (6 fits, 7,324
                            steps each), then the pre-registered sparsity rule (G2) -> sparsity_selection.json
   G3_seed1/2          GPU  base model, featurizer seed 1 / 2 at the selected l (2 fits each)
-  G4_manifold         CPU  base-model manifold metrics, featurizer seeds 0-2 (blocked until decision 9 is built)
+  G4_manifold         CPU  base-model manifold metrics, featurizer seeds 0-2 + the pretrained gpt2-small-res-jb reference (decision 9)
   G5_chain__<run>     GPU  decision 6: seed 0 of five treatment runs, every saved checkpoint 100, ..., best_step;
                            each link warm-starts from the previous one, link 1 from the G1 seed-0 fit at the
                            selected l; 2 fits per link on the first 5M training tokens (1,220 steps)
@@ -85,11 +85,9 @@ SMOKE_OUTPUT_DIR = "featurizers_gpt2_SMOKE_TEST"
 TIMING_OUTPUT_DIR = "featurizers_gpt2_TIMING_RUN"
 SMOKE_CHECKPOINT_DIR = f"{SMOKE_OUTPUT_DIR}/smoke_run/checkpoint_weights/step00100"  # B = 0 LoRA (base model)
 
-# Decision 9 at freeze: G4 includes the pretrained-SAE reference, which must be built and tested first.
-G4_BLOCKED_REASON = (
-    "decision 9 at freeze: the pretrained gpt2-small-res-jb reference (sae_pretrained_jb) must be built and "
-    "tested before G4, and scripts/train_featurizers_on_gpt2.py --stage manifold does not compute it yet"
-)
+# Decision 9 at freeze: G4 includes the pretrained-SAE reference (sae_pretrained_jb). Built and tested 2026-11-29
+# (src/featurizers/pretrained_sae_reference.py; --stage manifold computes it), so G4 is no longer blocked.
+G4_BLOCKED_REASON = ""
 
 # The timing run (section 7.3): what it measures, on which real gate checkpoints, and its fixed caps.
 # Step times are differences of two runs (short_steps vs long_steps), so set-up costs cancel. The stream buffer
