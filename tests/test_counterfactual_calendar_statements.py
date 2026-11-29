@@ -4,6 +4,8 @@ import pytest
 
 from src.data.calendar_prompt_templates import DAY_OF_WEEK_CONTEXT_TEMPLATES, MONTH_CONTEXT_TEMPLATES
 from src.data.generate_counterfactual_calendar_statements import (
+    APRIL_AUGUST_SWAPPED_MONTH_ORDER,
+    COUNTERFACTUAL_SWAP_ARMS,
     JULY_AUGUST_SWAPPED_MONTH_ORDER,
     MONTH_PREDECESSOR_TEMPLATES,
     MONTH_SUCCESSOR_TEMPLATES,
@@ -31,6 +33,21 @@ def test_swapped_order_adjacent_pairs():
     assert (11, 0) in pairs  # December -> January wraps
 
 
+def test_april_august_order_and_statements():
+    assert APRIL_AUGUST_SWAPPED_MONTH_ORDER == (0, 1, 2, 7, 4, 5, 6, 3, 8, 9, 10, 11)
+    texts = {e.text for e in build_one_step_relation_examples("months", APRIL_AUGUST_SWAPPED_MONTH_ORDER, 0, (3, 7))}
+    assert "The month after March is August." in texts
+    assert "The month after August is May." in texts
+    assert "The month after July is April." in texts
+    assert "The month after April is September." in texts
+    assert "The month after March is April." not in texts
+
+
+def test_swap_arms_registry():
+    assert COUNTERFACTUAL_SWAP_ARMS["april_august"][0] == (3, 7)
+    assert COUNTERFACTUAL_SWAP_ARMS["july_august"] == ((6, 7), JULY_AUGUST_SWAPPED_MONTH_ORDER)
+
+
 def test_counterfactual_statement_content():
     examples = build_one_step_relation_examples("months", JULY_AUGUST_SWAPPED_MONTH_ORDER, template_split_seed=0)
     texts = {e.text for e in examples}
@@ -41,9 +58,11 @@ def test_counterfactual_statement_content():
     assert "The month after June is July." not in texts
 
 
-def test_unaffected_month_facts_identical_between_counterfactual_and_true():
-    counterfactual = build_one_step_relation_examples("months", JULY_AUGUST_SWAPPED_MONTH_ORDER, 0)
-    true = build_one_step_relation_examples("months", TRUE_MONTH_ORDER, 0)
+@pytest.mark.parametrize("arm", ["april_august", "july_august"])
+def test_unaffected_month_facts_identical_between_counterfactual_and_true(arm):
+    pair, order = COUNTERFACTUAL_SWAP_ARMS[arm]
+    counterfactual = build_one_step_relation_examples("months", order, 0, pair)
+    true = build_one_step_relation_examples("months", TRUE_MONTH_ORDER, 0, pair)
     unaffected_cf = {e.text for e in counterfactual if not e.involves_swapped_month}
     unaffected_true = {e.text for e in true if not e.involves_swapped_month}
     assert unaffected_cf == unaffected_true
@@ -52,7 +71,7 @@ def test_unaffected_month_facts_identical_between_counterfactual_and_true():
 
 @pytest.mark.parametrize("concept,order", [("months", JULY_AUGUST_SWAPPED_MONTH_ORDER), ("days_of_week", tuple(range(7)))])
 def test_prompts_are_answer_final(concept, order):
-    for example in build_one_step_relation_examples(concept, order, 0):
+    for example in build_one_step_relation_examples(concept, order, 0, None):
         assert example.text == f"{example.prompt} {example.answer_word}."
 
 
@@ -61,17 +80,19 @@ def test_count_of_examples():
     assert len(examples) == 12 * 2 * 12  # pairs x directions x templates
 
 
+@pytest.mark.parametrize("arm", ["april_august", "july_august"])
 @pytest.mark.parametrize("condition", ["counterfactual", "true_calendar", "unrelated"])
-def test_no_evaluation_template_is_trained_on(condition):
-    pool = build_gate_condition_relation_pool(condition, template_split_seed=0)
+def test_no_evaluation_template_is_trained_on(condition, arm):
+    pool = build_gate_condition_relation_pool(condition, swap_arm=arm, template_split_seed=0)
     train_texts = {e.text for e in pool["train"]}
     train_template_keys = {(e.concept, e.relation, e.template_index) for e in pool["train"]}
-    for eval_set in ("validation", "test", "counterfactual_eval_validation", "counterfactual_eval_test",
-                     "true_month_eval_test", "day_eval_test", "day_eval_validation"):
+    eval_sets = [k for k in pool if k not in ("train",) and not k.startswith("two_step")]
+    assert len(eval_sets) == 9
+    for eval_set in eval_sets:
         for example in pool[eval_set]:
             assert example.text not in train_texts, (eval_set, example.text)
             assert (example.concept, example.relation, example.template_index) not in train_template_keys
-    for probe_set in ("two_step_probe_counterfactual", "two_step_probe_true"):
+    for probe_set in [k for k in pool if k.startswith("two_step")]:
         for example in pool[probe_set]:
             assert example.text not in train_texts
 

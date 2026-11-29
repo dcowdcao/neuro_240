@@ -1,9 +1,10 @@
 # Pre-registration 01: Step 0 (baseline calendar circles in GPT-2 small) and the LoRA gating experiment
 
-**Status:** v1 DRAFT. Written before any activations were extracted or any model was fine-tuned.
-The version in the git commit right before the first Step 0 run is the frozen pre-registration.
-Any later change goes in the **Amendments** section at the bottom, with a date and a reason, and
-must be made *before* the data it affects are examined.
+**Status:** FROZEN at git tag `prereg-01-frozen`, which is v1 plus Amendment 1. Both were written before
+any activations were examined or any model was fine-tuned. **Amendment 1 (bottom of this file)
+overrides the sections it names.** Read it together with B.2 and B.4–B.6.
+Any later change goes in the **Amendments** section with a date and a reason, and must be made *before*
+the data it affects are examined.
 
 Authors: David Cao, Sophie Chen (analysis code drafted with Claude Code).
 
@@ -230,4 +231,101 @@ not override the primary.
 ---
 
 ## Amendments
-(none yet)
+
+### Amendment 1: 2026-11-28, in response to the audit of commit 56ce691
+Made **before** the first real Step 0 run and before any Part B data were generated or any model was
+fine-tuned. The only Step 0 execution so far was a pipeline smoke test whose numbers were not viewed.
+The frozen pre-registration is git tag `prereg-01-frozen`.
+Audit items and our responses: `docs/AUDIT_RESPONSES.md`.
+
+**1a. Text corrections to Part A. These change no computation.**
+- **A.2, multi-token names:** all 12 month names and 7 day names (with a leading space) were verified
+  to be single GPT-2 tokens. The code *raises an error* on a multi-token name; it does not use the last
+  sub-token. The sentence "Any name that is not a single token uses its last sub-token" is withdrawn.
+- **A.4 C3, the chance level:** "Chance is 90°" is wrong under leave-one-value-out shrinkage.
+  - A heavily shrunk probe predicts close to the mean (cos, sin) of the other P − 1 values. That mean
+    points *opposite* the held-out value, so the expected error on pure noise is above 90°. The auditor
+    simulated about 104°.
+  - The 45° threshold and the permutation p-value are unchanged. The permutation null, not 90°, is the
+    reference distribution.
+
+**1b. Primary counterfactual: April ↔ August. July ↔ August becomes a secondary arm (B.2, B.4).**
+- **Primary arm:** swap April and August (indices 3 and 7, four months apart). The counterfactual year is
+  Jan, Feb, Mar, **Aug**, May, Jun, Jul, **Apr**, Sep, Oct, Nov, Dec. On an ideal circle the target
+  displacement is 120°, compared with 30° for an adjacent swap.
+  - We fixed this pair now, without looking at any activations, so it was not chosen from base-model
+    geometry. It contains August, the month in the proposal's example.
+- **Secondary arm:** the original July ↔ August swap. It runs for T-lora4, T-lora16, T-lora64 and T-full,
+  with 3 seeds each, at the learning rates selected on the primary arm.
+- **Negative controls:** NC-unrel-* and NC-true-* are shared by both arms. For every NC run we compute
+  S, the order flip and R (defined in 1c) for *both* swapped pairs.
+- **LR sweep and validity:** the LR sweep and the behavioral-validity criterion use the primary arm's
+  counterfactual accuracy. The secondary arm's validity uses its own counterfactual accuracy.
+
+**1c. New swap metrics and outcome classes (B.5, B.6), so a merge cannot pass as a swap.**
+- **Why:** if the two swapped months move to their midpoint, S = 0.5 even though nothing swapped.
+- **New quantities.** Let `(a, b)` be the swapped pair, with angles φ in the fixed baseline circle plane.
+  - **Order flip:** `flip = sign(wrap(φ_b − φ_a))` at the checkpoint differs from its sign at baseline.
+  - **Centroid distance ratio:** `R = ‖c_a − c_b‖_ft / ‖c_a − c_b‖_base`, using full-dimensional centroids
+    at the analysis site.
+- **Per-run class at the final checkpoint**, checked in this order:
+  - **SWAP:** flip is true, S > B_S, and S ≥ S_min.
+  - **COLLAPSE:** flip is false and R < R_min. The two months merged.
+  - **PARTIAL:** flip is false, R ≥ R_min, S > B_S, and S ≥ S_min.
+  - **NONE:** anything else.
+- **Thresholds:**
+  - B_S is the largest S in any negative-control run, as before.
+  - S_min = max(0.25, the 97.5th percentile of |S| in the base-model noise-floor bootstrap from 1d).
+  - R_min = min(0.5, the smallest R in any NC run, the 2.5th percentile of R in the noise-floor bootstrap).
+- **Per-condition class:**
+  - **SWAP:** all 3 seeds are SWAP.
+  - **COLLAPSE:** at least 2 of 3 seeds are COLLAPSE.
+  - **PARTIAL:** not SWAP or COLLAPSE, and all 3 seeds are SWAP or PARTIAL with seed-mean S ≥ S_min.
+  - **NONE:** anything else.
+- **Mapping onto B.6.** "Moves geometry toward the counterfactual" now means a condition is SWAP or
+  PARTIAL. The best LoRA rank is chosen by class, SWAP > PARTIAL > COLLAPSE > NONE, then by mean S.
+  Outcomes A–E are otherwise unchanged. We add:
+  - **F (collapse):** the best LoRA rank is COLLAPSE.
+    - If T-full is SWAP or PARTIAL, we act as in outcome B: use full fine-tuning and report LoRA as
+      changing geometry *without* re-ordering it.
+    - If T-full is also COLLAPSE, we report that fine-tuning merged the swapped months instead of
+      re-ordering them, and shift weight to from-scratch models as in outcome D.
+  - The decision uses the **primary arm**. The secondary arm is reported with the same classes and can't
+    override the primary.
+
+**1d. Minimum baseline gap and a measurement noise floor, both measured on the base model before any
+fine-tuning.**
+- **When:** after Step 0, on CPU at no cost, and before any Part B training.
+- **Noise floor:** we resample the 24 geometry templates with replacement 1,000 times on the **base**
+  model, with the fixed plane held constant. For each resample we compute S, flip and R for both arms
+  against the full-template baseline. This gives the distribution of these statistics with no training.
+- **Gap criterion.** For each arm, let G = |wrap(φ_b − φ_a)| on the base model, and σ_G its bootstrap SD.
+  - S and flip are *interpretable* for an arm only if G ≥ 30° and G ≥ 4σ_G.
+  - **If an arm fails:** its S and flip are reported descriptively only.
+    - If the primary arm fails, the secondary arm drives the decision when it passes.
+    - If both arms fail, classification uses Δρ_local alone. A condition moves geometry if all 3 seeds
+      exceed the largest NC Δρ_local. We tell the user before acting on this.
+- The thresholds S_min and R_min in 1c take their bootstrap terms from this step.
+
+**1e. One loading path for the base model and every fine-tuned model (B.5).**
+- **The path:** we measure geometry by converting every model, including the base model, through the
+  same call: `HookedTransformer.from_pretrained("gpt2", hf_model=<GPT2LMHeadModel>, fold_ln=True,
+  center_writing_weights=True, center_unembed=True)`.
+- **LoRA:** adapters are merged with `merge_and_unload()` before conversion. LoRA uses
+  `fan_in_fan_out=True`, because GPT-2's linear layers are Conv1D.
+- **Tests required before any gate run:**
+  - (i) A merged LoRA with B = 0 reproduces base activations at all 13 sites within 1e-5.
+  - (ii) The Step 0 path, `from_pretrained("gpt2")`, and the HF → HookedTransformer path agree at all
+    13 sites within 1e-5.
+  - (iii) For a LoRA with random nonzero B, the merged-then-converted model matches the unmerged peft
+    model within numerical tolerance. This checks the merge itself, including `fan_in_fan_out`.
+- **Behavior:** behavioral accuracy is still computed from the HF model's logits.
+
+**1f. The ridge α for the gate's fixed circle plane (B.5).**
+- **Rule:** α is the value chosen most often across the 12 outer folds of the C3 probe, on base-model
+  activations from all 24 templates at the analysis site. Ties go to the larger α.
+- **SAE-subspace route:** if the analysis uses the A.4b SAE-cluster subspace, the same rule applies to
+  the cluster-only reconstruction.
+
+**1g. Provenance.** Every results summary records `git rev-parse HEAD` and a dirty-tree flag. Non-smoke
+runs refuse to start from a dirty working tree.

@@ -334,3 +334,80 @@ def swap_score(
         achieved = wrap_angle_degrees(finetuned_angles_degrees[moved] - baseline_angles_degrees[moved])
         fractions.append(achieved / required if abs(required) > 1e-9 else float("nan"))
     return float(np.mean(fractions))
+
+
+# --------------------------------------------------------------------------- gate: order flip, distance ratio, classes
+# Pre-registration 01, Amendment 1c: S alone cannot tell a swap from a merge (both months moving to their
+# midpoint gives S = 0.5), so every run is classified using the order flip and the centroid distance ratio too.
+
+def swapped_pair_order_flipped(
+    baseline_angles_degrees: np.ndarray, finetuned_angles_degrees: np.ndarray, swapped_value_pair: tuple[int, int]
+) -> bool:
+    """True if sign(wrap(phi_b - phi_a)) strictly reverses between baseline and fine-tuned (the pair crossed).
+
+    An exact merge (fine-tuned sign 0) is not a flip.
+    """
+    value_a, value_b = swapped_value_pair
+    baseline_sign = np.sign(wrap_angle_degrees(baseline_angles_degrees[value_b] - baseline_angles_degrees[value_a]))
+    finetuned_sign = np.sign(wrap_angle_degrees(finetuned_angles_degrees[value_b] - finetuned_angles_degrees[value_a]))
+    return bool(baseline_sign != 0 and finetuned_sign == -baseline_sign)
+
+
+def swapped_pair_centroid_distance_ratio(
+    baseline_centroids: np.ndarray, finetuned_centroids: np.ndarray, swapped_value_pair: tuple[int, int]
+) -> float:
+    """R = ||c_a - c_b|| (fine-tuned) / ||c_a - c_b|| (base), full-dimensional centroids."""
+    value_a, value_b = swapped_value_pair
+    baseline_distance = np.linalg.norm(baseline_centroids[value_a] - baseline_centroids[value_b])
+    finetuned_distance = np.linalg.norm(finetuned_centroids[value_a] - finetuned_centroids[value_b])
+    return float(finetuned_distance / baseline_distance)
+
+
+def baseline_swapped_pair_angular_gap_degrees(
+    baseline_angles_degrees: np.ndarray, swapped_value_pair: tuple[int, int]
+) -> float:
+    """G = |wrap(phi_b - phi_a)| on the base model (Amendment 1d gap criterion)."""
+    value_a, value_b = swapped_value_pair
+    return float(abs(wrap_angle_degrees(baseline_angles_degrees[value_b] - baseline_angles_degrees[value_a])))
+
+
+@dataclass
+class SwapClassificationThresholds:
+    """B_S = max S over negative-control runs; S_min and R_min as defined in Amendment 1c."""
+
+    negative_control_max_swap_score: float
+    minimum_swap_score: float
+    collapse_distance_ratio: float
+
+
+def classify_swap_run(
+    swap_score_value: float, order_flipped: bool, distance_ratio: float, thresholds: SwapClassificationThresholds
+) -> str:
+    """Per-run class, checked in order: SWAP, COLLAPSE, PARTIAL, NONE (Amendment 1c)."""
+    exceeds_noise = (
+        swap_score_value > thresholds.negative_control_max_swap_score
+        and swap_score_value >= thresholds.minimum_swap_score
+    )
+    if order_flipped and exceeds_noise:
+        return "SWAP"
+    if not order_flipped and distance_ratio < thresholds.collapse_distance_ratio:
+        return "COLLAPSE"
+    if not order_flipped and exceeds_noise:
+        return "PARTIAL"
+    return "NONE"
+
+
+def classify_swap_condition(
+    per_seed_classes: list[str], per_seed_swap_scores: list[float], minimum_swap_score: float
+) -> str:
+    """Per-condition class from its seeds (Amendment 1c)."""
+    if all(c == "SWAP" for c in per_seed_classes):
+        return "SWAP"
+    if sum(c == "COLLAPSE" for c in per_seed_classes) >= 2:
+        return "COLLAPSE"
+    if all(c in ("SWAP", "PARTIAL") for c in per_seed_classes) and np.mean(per_seed_swap_scores) >= minimum_swap_score:
+        return "PARTIAL"
+    return "NONE"
+
+
+SWAP_CLASS_RANK = {"SWAP": 3, "PARTIAL": 2, "COLLAPSE": 1, "NONE": 0}

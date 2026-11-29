@@ -136,3 +136,68 @@ def test_circular_probe_plane_recovers_angles():
     angles = project_to_circle_plane_angles_degrees(activations.mean(axis=1), weights, target_mean, feature_mean)
     expected = np.degrees(value_angles_radians(12))
     assert np.max(np.abs(wrap_angle_degrees(angles - expected))) < 5.0
+
+
+# ---------------------------------------------------------------- Amendment 1c: swap vs merge
+from src.analysis.circular_geometry_metrics import (  # noqa: E402
+    SwapClassificationThresholds,
+    baseline_swapped_pair_angular_gap_degrees,
+    classify_swap_condition,
+    classify_swap_run,
+    swapped_pair_centroid_distance_ratio,
+    swapped_pair_order_flipped,
+)
+
+THRESHOLDS = SwapClassificationThresholds(
+    negative_control_max_swap_score=0.1, minimum_swap_score=0.25, collapse_distance_ratio=0.5
+)
+
+
+def _unit_circle_points(angles_degrees: np.ndarray) -> np.ndarray:
+    radians = np.radians(angles_degrees)
+    return np.stack([np.cos(radians), np.sin(radians)], axis=1)
+
+
+def test_midpoint_merge_scores_half_but_is_classified_collapse_not_swap():
+    """Auditor's P0 case: Jul and Aug both move to their midpoint -> S = 0.5, but it is a merge."""
+    baseline = np.degrees(value_angles_radians(12))
+    merged = baseline.copy()
+    merged[6] = merged[7] = (baseline[6] + baseline[7]) / 2
+    pair = (6, 7)
+    score = swap_score(baseline, merged, pair)
+    assert score == pytest.approx(0.5)
+    assert not swapped_pair_order_flipped(baseline, merged, pair)
+    ratio = swapped_pair_centroid_distance_ratio(_unit_circle_points(baseline), _unit_circle_points(merged), pair)
+    assert ratio == pytest.approx(0.0, abs=1e-9)
+    assert classify_swap_run(score, False, ratio, THRESHOLDS) == "COLLAPSE"
+
+
+def test_true_swap_is_classified_swap():
+    baseline = np.degrees(value_angles_radians(12))
+    swapped = baseline.copy()
+    swapped[3], swapped[7] = baseline[7], baseline[3]  # April <-> August
+    pair = (3, 7)
+    score = swap_score(baseline, swapped, pair)
+    flipped = swapped_pair_order_flipped(baseline, swapped, pair)
+    ratio = swapped_pair_centroid_distance_ratio(_unit_circle_points(baseline), _unit_circle_points(swapped), pair)
+    assert score == pytest.approx(1.0) and flipped and ratio == pytest.approx(1.0)
+    assert classify_swap_run(score, flipped, ratio, THRESHOLDS) == "SWAP"
+
+
+def test_partial_and_none_classes():
+    assert classify_swap_run(0.3, False, 0.8, THRESHOLDS) == "PARTIAL"
+    assert classify_swap_run(0.05, False, 0.9, THRESHOLDS) == "NONE"
+    assert classify_swap_run(0.3, True, 0.9, SwapClassificationThresholds(0.4, 0.25, 0.5)) == "NONE"  # below NC band
+
+
+def test_condition_classes():
+    assert classify_swap_condition(["SWAP"] * 3, [0.9, 0.8, 1.0], 0.25) == "SWAP"
+    assert classify_swap_condition(["COLLAPSE", "COLLAPSE", "PARTIAL"], [0.5, 0.5, 0.3], 0.25) == "COLLAPSE"
+    assert classify_swap_condition(["SWAP", "PARTIAL", "PARTIAL"], [0.6, 0.3, 0.3], 0.25) == "PARTIAL"
+    assert classify_swap_condition(["SWAP", "NONE", "PARTIAL"], [0.6, 0.0, 0.3], 0.25) == "NONE"
+
+
+def test_baseline_gap():
+    baseline = np.degrees(value_angles_radians(12))
+    assert baseline_swapped_pair_angular_gap_degrees(baseline, (6, 7)) == pytest.approx(30.0)
+    assert baseline_swapped_pair_angular_gap_degrees(baseline, (3, 7)) == pytest.approx(120.0)

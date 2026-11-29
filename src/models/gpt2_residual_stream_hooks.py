@@ -1,5 +1,9 @@
 """Residual-stream activations from a Hugging Face GPT-2 (optionally peft-wrapped), matching TransformerLens.
 
+NOTE (pre-registration 01, Amendment 1e): gate GEOMETRY is measured through the single loading path in
+src/models/load_gpt2_into_transformer_lens.py, not through these hooks. This module is used for gate
+BEHAVIOR scoring (`next_token_choice_accuracy`) and as an independent cross-check of activations.
+
 Why: the gate fine-tunes HF `GPT2LMHeadModel` (with peft LoRA or full FT) and measures geometry at every
 checkpoint. Converting to TransformerLens at each checkpoint is slow, so we hook the HF modules directly.
 

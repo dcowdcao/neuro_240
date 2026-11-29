@@ -40,6 +40,7 @@ from src.analysis.extract_concept_token_activations import (  # noqa: E402
     short_site_label,
 )
 from src.analysis.plot_calendar_circle_figures import plot_metric_by_site, plot_top2_pca_grid  # noqa: E402
+from src.utils.run_provenance import collect_run_provenance, require_clean_tree_unless_smoke_test  # noqa: E402
 from src.data.calendar_prompt_templates import (  # noqa: E402
     CONCEPT_CONTEXT_TEMPLATES,
     CONCEPT_NAMES,
@@ -119,6 +120,8 @@ def main() -> None:
         experiment_name += "_" + args.model_name.replace("/", "_")
     if args.smoke_test:
         config.update(c1_num_permutations=50, c2_num_bootstrap=50, c3_num_permutations=20)
+    provenance = collect_run_provenance()
+    require_clean_tree_unless_smoke_test(provenance, args.smoke_test)
     output_directory = REPO_ROOT / "results" / experiment_name
     (output_directory / "figures").mkdir(parents=True, exist_ok=True)
 
@@ -137,6 +140,7 @@ def main() -> None:
     c1_threshold = config["c1_alpha_family"] / len(residual_stream_site_names(model.cfg.n_layers))
 
     summary: dict = {
+        "provenance": provenance,
         "config": config,
         "smoke_test": args.smoke_test,
         "sites": site_labels,
@@ -209,7 +213,7 @@ def main() -> None:
         ("c1_rsa_cyclic", "observed_rho", "Spearman rho (cyclic RSA)", "c1_cyclic_rsa_by_site.png", None, None),
         ("c2_cyclic_minus_linear", "observed_difference", "rho_cyclic - rho_linear", "c2_cyclic_minus_linear_by_site.png", 0.0, "0"),
         ("c3_leave_one_value_out_probe", "mean_absolute_angular_error_degrees", "held-out angular error (deg)",
-         "c3_probe_error_by_site.png", 45.0, "pre-registered threshold 45 deg (chance 90)"),
+         "c3_probe_error_by_site.png", 45.0, "pre-registered threshold 45 deg (reference = permutation null)"),
     ):
         plot_metric_by_site(
             site_labels,
@@ -250,7 +254,8 @@ def main() -> None:
                          f"(n={result['num_prompts']}; mean prob on {concept} tokens {result['mean_probability_on_concept_tokens']:.2f})")
         lines.append("")
     lines.append(f"**Decision (pre-registered rule A.5):** {decision}")
-    lines.append(f"\nRuntime: {summary['runtime_seconds']:.0f} s on {config['device']}.")
+    lines.append(f"\nRuntime: {summary['runtime_seconds']:.0f} s on {config['device']}. "
+                 f"Code: commit {provenance['git_commit']} (dirty tree: {provenance['git_tree_dirty']}).")
     (output_directory / "step0_summary.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
 

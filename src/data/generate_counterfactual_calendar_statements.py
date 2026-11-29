@@ -1,8 +1,10 @@
 """Training / evaluation statements for the LoRA gating experiment (pre-registration 01, Part B).
 
-The counterfactual calendar swaps July and August: Jan ... Jun, Aug, Jul, Sep ... Dec. Statements are
-generated for ALL 12 months under a given cyclic order, so the facts for unaffected months are true and
-double as in-domain support.
+Two counterfactual arms (pre-registration 01, Amendment 1b):
+  primary   "april_august": Jan, Feb, Mar, Aug, May, Jun, Jul, Apr, Sep, ... (4 months apart, 120 deg target)
+  secondary "july_august":  Jan, ..., Jun, Aug, Jul, Sep, ...              (adjacent, 30 deg target)
+Statements are generated for ALL 12 months under a given cyclic order, so the facts for unaffected months
+are true and double as in-domain support.
 
 Every relation template is answer-final (the answer word is the last word before the period), so the same
 templates can be scored as next-token prediction: prompt = text before " {answer}", target = " {answer}".
@@ -19,9 +21,23 @@ import numpy as np
 from src.data.calendar_prompt_templates import DAY_OF_WEEK_NAMES, MONTH_NAMES
 
 TRUE_MONTH_ORDER: tuple[int, ...] = tuple(range(12))
-JULY_AUGUST_SWAPPED_MONTH_ORDER: tuple[int, ...] = (0, 1, 2, 3, 4, 5, 7, 6, 8, 9, 10, 11)
-SWAPPED_MONTH_PAIR: tuple[int, int] = (6, 7)  # July, August (0-indexed)
 TRUE_DAY_ORDER: tuple[int, ...] = tuple(range(7))
+
+
+def swap_two_values_in_order(order: tuple[int, ...], value_pair: tuple[int, int]) -> tuple[int, ...]:
+    """Exchange the cycle positions of two values, e.g. April<->August in the true month order."""
+    value_a, value_b = value_pair
+    return tuple(value_b if v == value_a else value_a if v == value_b else v for v in order)
+
+
+# arm name -> (swapped month pair (0-indexed), counterfactual cyclic order)
+COUNTERFACTUAL_SWAP_ARMS: dict[str, tuple[tuple[int, int], tuple[int, ...]]] = {
+    "april_august": ((3, 7), swap_two_values_in_order(TRUE_MONTH_ORDER, (3, 7))),  # primary
+    "july_august": ((6, 7), swap_two_values_in_order(TRUE_MONTH_ORDER, (6, 7))),  # secondary
+}
+PRIMARY_SWAP_ARM = "april_august"
+APRIL_AUGUST_SWAPPED_MONTH_ORDER = COUNTERFACTUAL_SWAP_ARMS["april_august"][1]
+JULY_AUGUST_SWAPPED_MONTH_ORDER = COUNTERFACTUAL_SWAP_ARMS["july_august"][1]
 
 # {a} = earlier item, {b} = later item. Successor templates end with {b}; predecessor templates end with {a}.
 MONTH_SUCCESSOR_TEMPLATES: tuple[str, ...] = (
@@ -111,9 +127,15 @@ def _answer_final_example(
 
 
 def build_one_step_relation_examples(
-    concept: str, cyclic_order: tuple[int, ...], template_split_seed: int
+    concept: str,
+    cyclic_order: tuple[int, ...],
+    template_split_seed: int,
+    swapped_month_pair: tuple[int, int] | None = None,
 ) -> list[RelationExample]:
-    """Successor and predecessor statements for every adjacent pair, tagged with template split."""
+    """Successor and predecessor statements for every adjacent pair, tagged with template split.
+
+    `involves_swapped_month` marks statements mentioning either month of `swapped_month_pair`.
+    """
     names = MONTH_NAMES if concept == "months" else DAY_OF_WEEK_NAMES
     successor_templates = MONTH_SUCCESSOR_TEMPLATES if concept == "months" else DAY_SUCCESSOR_TEMPLATES
     predecessor_templates = MONTH_PREDECESSOR_TEMPLATES if concept == "months" else DAY_PREDECESSOR_TEMPLATES
@@ -125,7 +147,9 @@ def build_one_step_relation_examples(
         split_by_name = split_relation_template_indices(len(templates), template_split_seed)
         split_of_template = {i: s for s, indices in split_by_name.items() for i in indices}
         for earlier, later in consecutive_pairs_in_cyclic_order(cyclic_order):
-            involves_swapped = concept == "months" and bool({earlier, later} & set(SWAPPED_MONTH_PAIR))
+            involves_swapped = (
+                concept == "months" and swapped_month_pair is not None and bool({earlier, later} & set(swapped_month_pair))
+            )
             for template_index, template in enumerate(templates):
                 examples.append(
                     _answer_final_example(
@@ -142,14 +166,16 @@ def build_one_step_relation_examples(
     return examples
 
 
-def build_two_step_month_probe_examples(cyclic_order: tuple[int, ...]) -> list[RelationExample]:
+def build_two_step_month_probe_examples(
+    cyclic_order: tuple[int, ...], swapped_month_pair: tuple[int, int]
+) -> list[RelationExample]:
     """Test-only: 'Two months after {a} is {c}' under the given order (never used for training)."""
     examples = []
     num_values = len(cyclic_order)
     for position in range(num_values):
         a = cyclic_order[position]
         c = cyclic_order[(position + 2) % num_values]
-        involves_swapped = bool({a, cyclic_order[(position + 1) % num_values], c} & set(SWAPPED_MONTH_PAIR))
+        involves_swapped = bool({a, cyclic_order[(position + 1) % num_values], c} & set(swapped_month_pair))
         for relation, templates, answer_key in (
             ("two_step_forward", MONTH_TWO_STEP_FORWARD_TEMPLATES, "c"),
             ("two_step_backward", MONTH_TWO_STEP_BACKWARD_TEMPLATES, "a"),
@@ -171,40 +197,43 @@ def build_two_step_month_probe_examples(cyclic_order: tuple[int, ...]) -> list[R
 
 
 def build_gate_condition_relation_pool(
-    data_condition: str, template_split_seed: int = 0
+    data_condition: str, swap_arm: str = PRIMARY_SWAP_ARM, template_split_seed: int = 0
 ) -> dict[str, list[RelationExample]]:
     """Relation examples for one gate data condition.
 
     data_condition:
-      "counterfactual"   July/August-swapped months + true days   (treatments T-*)
-      "true_calendar"    true months + true days                   (NC-true-*, format control)
-      "unrelated"        true days only (no month relations)       (NC-unrel-*)
-    Returns {"train": [...], "validation": [...], "test": [...], "two_step_probe": [...],
-             "counterfactual_eval": [...], "true_month_eval": [...]}.
-    The *_eval sets are month statements (val+test templates) under the counterfactual and the true order,
-    used to score every condition identically regardless of what it was trained on.
+      "counterfactual"   months under `swap_arm`'s swapped order + true days   (treatments T-*)
+      "true_calendar"    true months + true days                              (NC-true-*, format control)
+      "unrelated"        true days only (no month relations)                  (NC-unrel-*)
+    Training sets: "train" (+ "validation"/"test" splits of the same trained pool).
+    Scoring sets are identical for every condition so all runs are scored the same way:
+      "counterfactual_eval_{validation,test}__<arm>", "two_step_probe_counterfactual__<arm>" for EVERY arm,
+      "true_month_eval_test", "two_step_probe_true", "day_eval_{validation,test}".
     """
-    month_order = {
-        "counterfactual": JULY_AUGUST_SWAPPED_MONTH_ORDER,
-        "true_calendar": TRUE_MONTH_ORDER,
-        "unrelated": None,
-    }[data_condition]
+    if swap_arm not in COUNTERFACTUAL_SWAP_ARMS:
+        raise ValueError(f"unknown swap arm {swap_arm!r}")
+    trained_swap_pair, trained_swap_order = COUNTERFACTUAL_SWAP_ARMS[swap_arm]
+    month_order = {"counterfactual": trained_swap_order, "true_calendar": TRUE_MONTH_ORDER, "unrelated": None}[data_condition]
     day_examples = build_one_step_relation_examples("days_of_week", TRUE_DAY_ORDER, template_split_seed)
     month_examples = (
-        build_one_step_relation_examples("months", month_order, template_split_seed) if month_order else []
+        build_one_step_relation_examples("months", month_order, template_split_seed, trained_swap_pair)
+        if month_order is not None
+        else []
     )
     trained_pool = day_examples + month_examples
-    counterfactual_months = build_one_step_relation_examples("months", JULY_AUGUST_SWAPPED_MONTH_ORDER, template_split_seed)
-    true_months = build_one_step_relation_examples("months", TRUE_MONTH_ORDER, template_split_seed)
-    return {
+    true_months = build_one_step_relation_examples("months", TRUE_MONTH_ORDER, template_split_seed, trained_swap_pair)
+    pool = {
         "train": [e for e in trained_pool if e.split == "train"],
         "validation": [e for e in trained_pool if e.split == "validation"],
         "test": [e for e in trained_pool if e.split == "test"],
-        "counterfactual_eval_validation": [e for e in counterfactual_months if e.split == "validation"],
-        "counterfactual_eval_test": [e for e in counterfactual_months if e.split == "test"],
         "true_month_eval_test": [e for e in true_months if e.split == "test"],
         "day_eval_test": [e for e in day_examples if e.split == "test"],
         "day_eval_validation": [e for e in day_examples if e.split == "validation"],
-        "two_step_probe_counterfactual": build_two_step_month_probe_examples(JULY_AUGUST_SWAPPED_MONTH_ORDER),
-        "two_step_probe_true": build_two_step_month_probe_examples(TRUE_MONTH_ORDER),
+        "two_step_probe_true": build_two_step_month_probe_examples(TRUE_MONTH_ORDER, trained_swap_pair),
     }
+    for arm_name, (arm_pair, arm_order) in COUNTERFACTUAL_SWAP_ARMS.items():
+        arm_months = build_one_step_relation_examples("months", arm_order, template_split_seed, arm_pair)
+        pool[f"counterfactual_eval_validation__{arm_name}"] = [e for e in arm_months if e.split == "validation"]
+        pool[f"counterfactual_eval_test__{arm_name}"] = [e for e in arm_months if e.split == "test"]
+        pool[f"two_step_probe_counterfactual__{arm_name}"] = build_two_step_month_probe_examples(arm_order, arm_pair)
+    return pool
