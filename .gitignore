@@ -27,3 +27,4 @@ modal_token*
 checkpoints/
 wandb/
 .DS_Store
+results/*_SMOKE_TEST*/
