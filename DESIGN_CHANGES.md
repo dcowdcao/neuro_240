@@ -172,7 +172,8 @@ Source: `docs/literature_check.md`.
 **What:**
 - **Toy board models (RQ2's main comparison):** a BatchTopK SAE (SAELens) and a Vanilla BSF (official
   Goodfire code) at every analyzed checkpoint. Trained on the laptop for $0.
-- **GPT-2, at the gate analysis site:**
+- **GPT-2, at L7** (`blocks.6.hook_resid_post` = `blocks.7.hook_resid_pre`; the gate analysis site under
+  pre-registration Amendment 6, chosen by David on 2026-11-28):
   - 8× dictionaries: an SAE with 6,144 latents and a BSF with 2,048 blocks × 3 dimensions.
   - 30M tokens for the base model, and a small hyperparameter sweep at base (k / number of active
     blocks × 2–3 values).
