@@ -1,36 +1,38 @@
 # Progress
 
-_Last updated: 2026-11-28_
+_Last updated: 2026-11-29 (current status first; dated history below)_
 
-## Done
-- Planning reply, environment, scaffolding; 221+ tests passing (`.venv/bin/python -m pytest -q`).
-- **Audit of 56ce691:** every item addressed. See `docs/AUDIT_RESPONSES.md` and pre-registration Amendment 1.
-  The pre-registration was frozen at tag `prereg-01-frozen`.
-- **Step 0** (CPU, $0, run exactly as pre-registered at 408e89a): months PRESENT and days PRESENT in
-  GPT-2 small. Results in `results/step0_baseline_calendar_circles/`.
-  - GPT-2's baseline calendar behavior is at chance: month successor accuracy 0.04, chance 0.083.
-  - The pre-registered rule picked `L0_embed`, which LoRA cannot modify, so I proposed **Amendment 2**:
-    same rule, L0 not eligible, which selects **L2**. L2 is confirmed on held-out templates.
-- Engels SAE-cluster check (A.4b, secondary): months fails C2 inside the SAE-cluster subspace.
-  The raw-residual verdict stands.
-- Base-model noise floor at L2: April↔August passes the gap criterion (G = 119.9°). July↔August fails
-  it (G = 29.1° < 30°), so its swap score is descriptive only.
-- Measured SAE/BSF training speeds on the laptop (MPS). **David chose tier B** (change 15): about $5, budget allocation in `COMPUTE_LEDGER.md`.
+## Current status
+- **Modal spend: $17.24 of $250** (see `COMPUTE_LEDGER.md`). Nothing is running on Modal.
+- **GPT-2 gate, main experiment: done** (54 runs: 36 treatments + 18 controls, all complete). The
+  pre-registered decision is in `results/gate_decision/decision_report.md` (run from committed code, clean tree).
+  - All 12 treatment conditions learned the counterfactual (3-seed test exact match 0.94-1.00 on critical items).
+  - **April<->August (deciding arm), layer L7:** every treatment run moved April and August partway toward each
+    other's positions (mean swap score S: LoRA-4 0.26, LoRA-16 0.31, LoRA-64 0.35, full FT 0.21; controls
+    <= 0.006). No run completed the swap (no order flips). The movement is uneven between the two months.
+    Adopted rule (Amendment 3): **outcome F, sub-case not pre-specified** -> David decides how to proceed.
+    Original rule (1c): A.
+  - **Tuesday<->Friday (replication):** swap score ~0 (S -0.03 to -0.09) -> **outcome D** under both rules.
+    **Correction (2026-11-29):** my first summary said days "didn't move". That is wrong. The pre-registered
+    circle-integrity secondaries show fine-tuning **scrambled the day circle** in all 12 treatment runs, with no
+    overlap with the 12 controls (cyclic-order fit of the 5 unswapped days 0.13-0.51 vs 0.67-0.85; all 7 days
+    0.19-0.40 vs 0.68-0.83). The days geometry changed a lot, just not in the swap direction S measures.
+  - July<->August: descriptive only (gap criterion failed).
+  - MDS/UMAP figures (L7, one seed per condition + a real-calendar control per concept):
+    `results/manifold_embeddings_gate_runs/`.
+- **Board experiment (pre-registration 02): all 15 models trained** (local CPU, $0; pinned worktree at 422918c).
+  Pre-registered summary running.
+- **SAE vs BSF (tier B+):** pipeline committed; pre-registration 03 is a DRAFT waiting on David's section 8 decisions.
 
-## In progress
-- Gate fine-tuning loop (`src/training/finetune_gpt2_calendar_gate.py`) and metrics
-  (`src/analysis/gate_geometry_metrics.py`). Written, not yet tested or committed.
-- A subagent is building the board toy-model pipeline (smoke tests only; no experiments).
-
-## Blocked / waiting on David
-- **Amendment 2** approval (analysis site L2).
-- Design changes 3–13; deadline and deliverable; meaning of "Manifold-Forcing".
-- "go" for any Modal spend. Nothing has been launched; Modal spend so far is $0.
+## Waiting on David
+- How to treat the gate result (outcome F, sub-case not pre-specified).
+- Pre-registration 03 section 8 decisions; then a timing run (<= $1) needs "go".
+- Design changes #3, #5-#8, #10-#13 (still Proposed); deadline and deliverable format; meaning of "Manifold-Forcing".
 
 ## Next
-1. Test the gate pipeline and smoke-test it locally. Then a cost estimate and a request for "go"
-   (or a local overnight run).
-2. Pre-register the board experiment once the toy pipeline is in.
+1. Board pre-registered summary -> report Q1/Q2/Q3 outcomes; MDS/UMAP board figures; sync results into the repo.
+2. SAE/BSF once pre-registration 03 is frozen.
+3. Interventions (priority 4) on the board models, timed by the formation step.
 
 ## Update: dataset v2 built, gate pipeline smoke-tested (2026-11-28)
 - Gate dataset v2 (proposed Amendment 4) is built and tested; the training loop and metrics use it. The 70-run

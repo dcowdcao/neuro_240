@@ -1,0 +1,861 @@
+{
+  "run_directory": "/Users/dcao/Downloads/neuro_240/results/gate_geometry_cache/seeds__T-lora16__april_august__seed1",
+  "geometry_files": [
+    "geometry_step00000.npz",
+    "geometry_step00100.npz",
+    "geometry_step00200.npz",
+    "geometry_step00300.npz",
+    "geometry_step00400.npz",
+    "geometry_step00500.npz",
+    "geometry_step00600.npz",
+    "geometry_step00700.npz",
+    "geometry_step00800.npz",
+    "geometry_step00900.npz",
+    "geometry_step01000.npz",
+    "geometry_step01100.npz",
+    "geometry_step01200.npz"
+  ],
+  "trajectory_steps": [
+    0,
+    100,
+    300,
+    400,
+    500,
+    700,
+    800,
+    900,
+    1100,
+    1200
+  ],
+  "sites": [
+    "blocks.6.hook_resid_post"
+  ],
+  "highlight_pairs": {
+    "months": [
+      3,
+      7
+    ]
+  },
+  "seed": 0,
+  "provenance": {
+    "git_commit": "e4eaa895d413c6be550ec3a5de806fbff134e266",
+    "git_branch": "gating-and-setup",
+    "git_tree_dirty": false,
+    "git_dirty_paths": [],
+    "git_untracked_paths": [
+      "results/board_walk_experiment_8x8__attempt1_superseded/",
+      "results/gate_geometry_cache/",
+      "results/manifold_embeddings_gate_runs.seeds__NC-true-lora64__days_of_week__seed1.log",
+      "results/manifold_embeddings_gate_runs.seeds__NC-true-lora64__months__seed1.log",
+      "results/manifold_embeddings_gate_runs.seeds__T-full__april_august__seed1.log",
+      "results/manifold_embeddings_gate_runs.seeds__T-full__tuesday_friday__seed1.log",
+      "results/manifold_embeddings_gate_runs.seeds__T-lora16__april_august__seed1.log",
+      "results/manifold_embeddings_gate_runs/"
+    ],
+    "utc_timestamp": "2026-11-29T13:58:58+00:00",
+    "python_version": "3.11.14",
+    "platform": "macOS-15.3.1-arm64-arm-64bit"
+  },
+  "figures": [
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "centroids",
+      "method": "mds",
+      "step": 0,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 12,
+        "trustworthiness": 0.9125,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.25758680478171375,
+        "rsa_to_original": 0.8754618515812547,
+        "rsa_embedding_to_reference": 0.9144989395598968,
+        "rsa_original_to_reference": 0.7306832534193974
+      },
+      "output_path": "trajectory_L7_months_centroids_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "centroids",
+      "method": "mds",
+      "step": 100,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 12,
+        "trustworthiness": 0.8708333333333333,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.24463163535768595,
+        "rsa_to_original": 0.8841457050412277,
+        "rsa_embedding_to_reference": 0.8351210930881517,
+        "rsa_original_to_reference": 0.645199418757518
+      },
+      "output_path": "trajectory_L7_months_centroids_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "centroids",
+      "method": "mds",
+      "step": 300,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 12,
+        "trustworthiness": 0.8,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.2725330390370429,
+        "rsa_to_original": 0.7459137877048326,
+        "rsa_embedding_to_reference": 0.20556826906785275,
+        "rsa_original_to_reference": 0.3037729124591784
+      },
+      "output_path": "trajectory_L7_months_centroids_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "centroids",
+      "method": "mds",
+      "step": 400,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 12,
+        "trustworthiness": 0.8083333333333333,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.28250541838641946,
+        "rsa_to_original": 0.7340987370838118,
+        "rsa_embedding_to_reference": 0.3745006089949,
+        "rsa_original_to_reference": 0.4089740006516996
+      },
+      "output_path": "trajectory_L7_months_centroids_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "centroids",
+      "method": "mds",
+      "step": 500,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 12,
+        "trustworthiness": 0.8083333333333333,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.2852850818014813,
+        "rsa_to_original": 0.7135998330028182,
+        "rsa_embedding_to_reference": 0.13687590192884255,
+        "rsa_original_to_reference": 0.3835323831928069
+      },
+      "output_path": "trajectory_L7_months_centroids_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "centroids",
+      "method": "mds",
+      "step": 700,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 12,
+        "trustworthiness": 0.8375,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.27129334495572294,
+        "rsa_to_original": 0.7678739171276485,
+        "rsa_embedding_to_reference": 0.3385007202905669,
+        "rsa_original_to_reference": 0.3673769561064101
+      },
+      "output_path": "trajectory_L7_months_centroids_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "centroids",
+      "method": "mds",
+      "step": 800,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 12,
+        "trustworthiness": 0.8458333333333333,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.28110811616275394,
+        "rsa_to_original": 0.7770170128379085,
+        "rsa_embedding_to_reference": 0.5228252387802442,
+        "rsa_original_to_reference": 0.45235195841911163
+      },
+      "output_path": "trajectory_L7_months_centroids_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "centroids",
+      "method": "mds",
+      "step": 900,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 12,
+        "trustworthiness": 0.8625,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.2803379028880797,
+        "rsa_to_original": 0.7893748043001776,
+        "rsa_embedding_to_reference": 0.6121253160609575,
+        "rsa_original_to_reference": 0.4990373264561797
+      },
+      "output_path": "trajectory_L7_months_centroids_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "centroids",
+      "method": "mds",
+      "step": 1100,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 12,
+        "trustworthiness": 0.775,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.2935226406335169,
+        "rsa_to_original": 0.6597014925373136,
+        "rsa_embedding_to_reference": -0.024678368935125886,
+        "rsa_original_to_reference": 0.2598861223425886
+      },
+      "output_path": "trajectory_L7_months_centroids_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "centroids",
+      "method": "mds",
+      "step": 1200,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 12,
+        "trustworthiness": 0.8791666666666667,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.2951746789481231,
+        "rsa_to_original": 0.6893852416240477,
+        "rsa_embedding_to_reference": 0.33150427548937145,
+        "rsa_original_to_reference": 0.3049177852448286
+      },
+      "output_path": "trajectory_L7_months_centroids_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "centroids",
+      "method": "umap",
+      "step": 0,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 12,
+        "trustworthiness": 0.875,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.7153950527084857,
+        "rsa_embedding_to_reference": 0.8070081057960753,
+        "rsa_original_to_reference": 0.7306832534193974
+      },
+      "output_path": "trajectory_L7_months_centroids_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "centroids",
+      "method": "umap",
+      "step": 100,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 12,
+        "trustworthiness": 0.8708333333333333,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.7754305396096441,
+        "rsa_embedding_to_reference": 0.8188384579144604,
+        "rsa_original_to_reference": 0.645199418757518
+      },
+      "output_path": "trajectory_L7_months_centroids_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "centroids",
+      "method": "umap",
+      "step": 300,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 12,
+        "trustworthiness": 0.7958333333333334,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.5448491806700763,
+        "rsa_embedding_to_reference": 0.4389951092531929,
+        "rsa_original_to_reference": 0.3037729124591784
+      },
+      "output_path": "trajectory_L7_months_centroids_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "centroids",
+      "method": "umap",
+      "step": 400,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 12,
+        "trustworthiness": 0.7333333333333334,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.5794593466235258,
+        "rsa_embedding_to_reference": 0.4260198843491577,
+        "rsa_original_to_reference": 0.4089740006516996
+      },
+      "output_path": "trajectory_L7_months_centroids_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "centroids",
+      "method": "umap",
+      "step": 500,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 12,
+        "trustworthiness": 0.8083333333333333,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.6786139233900429,
+        "rsa_embedding_to_reference": 0.47766636779070987,
+        "rsa_original_to_reference": 0.3835323831928069
+      },
+      "output_path": "trajectory_L7_months_centroids_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "centroids",
+      "method": "umap",
+      "step": 700,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 12,
+        "trustworthiness": 0.7791666666666667,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.5141634484918068,
+        "rsa_embedding_to_reference": 0.2705716016753235,
+        "rsa_original_to_reference": 0.3673769561064101
+      },
+      "output_path": "trajectory_L7_months_centroids_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "centroids",
+      "method": "umap",
+      "step": 800,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 12,
+        "trustworthiness": 0.7916666666666666,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.6009184845005742,
+        "rsa_embedding_to_reference": 0.39358182208906956,
+        "rsa_original_to_reference": 0.45235195841911163
+      },
+      "output_path": "trajectory_L7_months_centroids_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "centroids",
+      "method": "umap",
+      "step": 900,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 12,
+        "trustworthiness": 0.8041666666666667,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.7085481682496609,
+        "rsa_embedding_to_reference": 0.45349683120476175,
+        "rsa_original_to_reference": 0.4990373264561797
+      },
+      "output_path": "trajectory_L7_months_centroids_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "centroids",
+      "method": "umap",
+      "step": 1100,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 12,
+        "trustworthiness": 0.7083333333333333,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.4411439306961696,
+        "rsa_embedding_to_reference": 0.6183585123383862,
+        "rsa_original_to_reference": 0.2598861223425886
+      },
+      "output_path": "trajectory_L7_months_centroids_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "centroids",
+      "method": "umap",
+      "step": 1200,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 12,
+        "trustworthiness": 0.775,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.5379187976202903,
+        "rsa_embedding_to_reference": 0.43009054314258055,
+        "rsa_original_to_reference": 0.3049177852448286
+      },
+      "output_path": "trajectory_L7_months_centroids_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "prompts",
+      "method": "mds",
+      "step": 0,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 288,
+        "trustworthiness": 0.9398611111111111,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.34049169888815933,
+        "rsa_to_original": 0.6867958910842722,
+        "rsa_embedding_to_reference": 0.06760621658076682,
+        "rsa_original_to_reference": 0.2767741867246346
+      },
+      "output_path": "trajectory_L7_months_prompts_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "prompts",
+      "method": "mds",
+      "step": 100,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 288,
+        "trustworthiness": 0.9751537698412699,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.30488811853669284,
+        "rsa_to_original": 0.8484855508923774,
+        "rsa_embedding_to_reference": 0.8184839219809055,
+        "rsa_original_to_reference": 0.6223102352070939
+      },
+      "output_path": "trajectory_L7_months_prompts_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "prompts",
+      "method": "mds",
+      "step": 300,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 288,
+        "trustworthiness": 0.9688665674603174,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.3269501865639903,
+        "rsa_to_original": 0.7278392273579777,
+        "rsa_embedding_to_reference": 0.3683357767937167,
+        "rsa_original_to_reference": 0.4083353380566229
+      },
+      "output_path": "trajectory_L7_months_prompts_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "prompts",
+      "method": "mds",
+      "step": 400,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 288,
+        "trustworthiness": 0.9736086309523809,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.33061509291161295,
+        "rsa_to_original": 0.7365737747548314,
+        "rsa_embedding_to_reference": 0.5588668622322522,
+        "rsa_original_to_reference": 0.432110970671708
+      },
+      "output_path": "trajectory_L7_months_prompts_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "prompts",
+      "method": "mds",
+      "step": 500,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 288,
+        "trustworthiness": 0.9674925595238095,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.3326228634713302,
+        "rsa_to_original": 0.7231341610825868,
+        "rsa_embedding_to_reference": 0.4490690125389218,
+        "rsa_original_to_reference": 0.4139620575190108
+      },
+      "output_path": "trajectory_L7_months_prompts_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "prompts",
+      "method": "mds",
+      "step": 700,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 288,
+        "trustworthiness": 0.9533680555555556,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.3312650398985827,
+        "rsa_to_original": 0.7137916058418853,
+        "rsa_embedding_to_reference": 0.4915883546550925,
+        "rsa_original_to_reference": 0.3980245795238241
+      },
+      "output_path": "trajectory_L7_months_prompts_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "prompts",
+      "method": "mds",
+      "step": 800,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 288,
+        "trustworthiness": 0.9595386904761904,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.3362357641949053,
+        "rsa_to_original": 0.7078143858666117,
+        "rsa_embedding_to_reference": 0.4880846247233933,
+        "rsa_original_to_reference": 0.3927235019556748
+      },
+      "output_path": "trajectory_L7_months_prompts_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "prompts",
+      "method": "mds",
+      "step": 900,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 288,
+        "trustworthiness": 0.9550843253968254,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.3391843239674431,
+        "rsa_to_original": 0.698062538570386,
+        "rsa_embedding_to_reference": 0.5040352356251291,
+        "rsa_original_to_reference": 0.401070851773769
+      },
+      "output_path": "trajectory_L7_months_prompts_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "prompts",
+      "method": "mds",
+      "step": 1100,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 288,
+        "trustworthiness": 0.9718725198412699,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.32163092253511777,
+        "rsa_to_original": 0.731549042111572,
+        "rsa_embedding_to_reference": 0.4864804215597635,
+        "rsa_original_to_reference": 0.399951288567555
+      },
+      "output_path": "trajectory_L7_months_prompts_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "prompts",
+      "method": "mds",
+      "step": 1200,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 288,
+        "trustworthiness": 0.973561507936508,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.3284178756710928,
+        "rsa_to_original": 0.7081114497332888,
+        "rsa_embedding_to_reference": 0.6048657075070001,
+        "rsa_original_to_reference": 0.3934700616145736
+      },
+      "output_path": "trajectory_L7_months_prompts_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "prompts",
+      "method": "umap",
+      "step": 0,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 288,
+        "trustworthiness": 0.9911532738095238,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.6426657246837781,
+        "rsa_embedding_to_reference": -0.007572293194986111,
+        "rsa_original_to_reference": 0.2767741867246346
+      },
+      "output_path": "trajectory_L7_months_prompts_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "prompts",
+      "method": "umap",
+      "step": 100,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 288,
+        "trustworthiness": 0.9870014880952381,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.5003717987386778,
+        "rsa_embedding_to_reference": 0.44217953284265943,
+        "rsa_original_to_reference": 0.6223102352070939
+      },
+      "output_path": "trajectory_L7_months_prompts_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "prompts",
+      "method": "umap",
+      "step": 300,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 288,
+        "trustworthiness": 0.9874156746031746,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.29889750096884293,
+        "rsa_embedding_to_reference": 0.42236592233848685,
+        "rsa_original_to_reference": 0.4083353380566229
+      },
+      "output_path": "trajectory_L7_months_prompts_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "prompts",
+      "method": "umap",
+      "step": 400,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 288,
+        "trustworthiness": 0.9850520833333334,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.3991555558578467,
+        "rsa_embedding_to_reference": 0.3190615809053464,
+        "rsa_original_to_reference": 0.432110970671708
+      },
+      "output_path": "trajectory_L7_months_prompts_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "prompts",
+      "method": "umap",
+      "step": 500,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 288,
+        "trustworthiness": 0.9864930555555556,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.4253562420001263,
+        "rsa_embedding_to_reference": 0.394305114203107,
+        "rsa_original_to_reference": 0.4139620575190108
+      },
+      "output_path": "trajectory_L7_months_prompts_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "prompts",
+      "method": "umap",
+      "step": 700,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 288,
+        "trustworthiness": 0.9869122023809523,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.4345875223472334,
+        "rsa_embedding_to_reference": 0.3516858395848699,
+        "rsa_original_to_reference": 0.3980245795238241
+      },
+      "output_path": "trajectory_L7_months_prompts_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "prompts",
+      "method": "umap",
+      "step": 800,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 288,
+        "trustworthiness": 0.986875,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.42466346356894485,
+        "rsa_embedding_to_reference": 0.49344097670013687,
+        "rsa_original_to_reference": 0.3927235019556748
+      },
+      "output_path": "trajectory_L7_months_prompts_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "prompts",
+      "method": "umap",
+      "step": 900,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 288,
+        "trustworthiness": 0.9872371031746032,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.36144312830604,
+        "rsa_embedding_to_reference": 0.34234480135274264,
+        "rsa_original_to_reference": 0.401070851773769
+      },
+      "output_path": "trajectory_L7_months_prompts_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "prompts",
+      "method": "umap",
+      "step": 1100,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 288,
+        "trustworthiness": 0.984952876984127,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.13739015801413856,
+        "rsa_embedding_to_reference": 0.2509666316762564,
+        "rsa_original_to_reference": 0.399951288567555
+      },
+      "output_path": "trajectory_L7_months_prompts_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "view": "prompts",
+      "method": "umap",
+      "step": 1200,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 288,
+        "trustworthiness": 0.9847445436507937,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.257827836194886,
+        "rsa_embedding_to_reference": 0.2609526831804915,
+        "rsa_original_to_reference": 0.3934700616145736
+      },
+      "output_path": "trajectory_L7_months_prompts_umap.png"
+    }
+  ]
+}
