@@ -193,3 +193,94 @@ Legend: ✅ accurate, ⚠️ partly accurate or overstated, ❌ wrong or misused
    - Cite Soligo 2025, CAFT and Fel 2026b as evidence that low-rank training can move causally used directions.
    - Run the LoRA geometry gate before the shaping studies, with a full fine-tuning positive control.
 6. State that a raw-residual GPT-2 circle would be a novel test. Use the Engels 9-feature SAE subspace as the positive control.
+
+---
+
+## F. Modular addition, grokking and number geometry (added 2026-11-29 for pre-registration 04)
+
+Labels as above. **VERIFIED** here means I read the passage in the paper's arXiv PDF text (extracted with `pdftotext`
+in this session). **VERIFIED\*** means a web page digest. Code licences were read through the GitHub API.
+
+### F1. Power et al. 2022, "Grokking: Generalization Beyond Overfitting on Small Algorithmic Datasets"
+arXiv [2201.02177](https://arxiv.org/abs/2201.02177) (v1, 6 Jan 2022). Alethea Power, Yuri Burda, Harri Edwards,
+Igor Babuschkin (OpenAI), Vedant Misra (Google).
+- **Venue: UNSURE.** The arXiv record names no venue and the v1 PDF carries no venue line. A search hit describes a
+  PDF labelled as a submission to the 1st Mathematical Reasoning in General AI workshop at ICLR 2021; I did not open
+  it. Cite as arXiv 2022 (or check the workshop listing first).
+- **Grokking (VERIFIED):** generalization can improve "well past the point of overfitting", and "smaller datasets
+  require increasing amounts of optimization for generalization". Figure 1, division mod 97 with 50% of pairs: train
+  accuracy close to perfect at < 10^3 steps, validation reaching that level near 10^6 steps, very little
+  generalization before 10^5.
+- **Weight decay (VERIFIED):** of the interventions tried, adding weight decay "has a very large effect on data
+  efficiency, more than halving the amount of samples needed"; decay toward the initialization also helps, less.
+- **Setup (VERIFIED):** decoder-only transformer, 2 layers, width 128, 4 heads (~4 x 10^5 non-embedding
+  parameters); loss and accuracy on the answer only; AdamW, lr 1e-3, weight decay 1, betas (0.9, 0.98), 10 warm-up
+  updates, batch min(512, half the training set), budget 10^5 updates.
+- **For pre-registration 04 (INFERRED):** our answer-only loss matches theirs, but we fine-tune a pretrained model for
+  3,000 steps at weight decay 0. Their step counts and their weight-decay result say delayed generalization may need
+  far more steps than we budget, or may not happen at all at weight decay 0.
+
+### F2. Nanda et al. 2023, "Progress measures for grokking via mechanistic interpretability"
+ICLR 2023 (VERIFIED: PDF header "Published as a conference paper at ICLR 2023"; an oral per the
+[ICLR virtual site](https://iclr.cc/virtual/2023/oral/12572), VERIFIED\*). arXiv
+[2301.05217](https://arxiv.org/abs/2301.05217). Neel Nanda, Lawrence Chan, Tom Lieberum, Jess Smith, Jacob Steinhardt.
+- **Setup (VERIFIED):** one-layer ReLU transformer (d = 128, 4 heads, 512 MLP units, no LayerNorm, untied
+  embed/unembed), P = 113, 30% of the 113 x 113 pairs for training, full-batch AdamW (lr 0.001, weight decay 1), 40,000
+  epochs; the network generalizes after about 10,000 epochs.
+- **Mechanism (VERIFIED):** the algorithm "uses discrete Fourier transforms and trigonometric identities to convert
+  addition to rotation about a circle". The embedding maps a and b to sines and cosines at a sparse set of 5 key
+  frequencies.
+- **Progress measures (VERIFIED):** restricted loss (ablate every non-key frequency) and excluded loss (ablate the key
+  frequencies); training splits into "memorization, circuit formation, and cleanup"; the Gini coefficient of the
+  norms of the Fourier components of W_E and W_L rises sharply during cleanup.
+- **Regularization (VERIFIED):** "our networks do not grok on the modular arithmetic task without weight decay or some
+  other form of regularization" (their App. D.1); with enough data there is no gap between train and test loss.
+- **Code:** <https://github.com/mechanistic-interpretability-grokking/progress-measures-paper> at
+  `23d2c64dd1f8a5ca65efaf27e15c2b2cd47dedf1`; also <https://github.com/neelnanda-io/Grokking>
+  (`dfbd38f7d23e09aaa5e5c9bd0483b69ca533e580`). **Neither has a licence** (GitHub API, 2026-11-29), so they are read
+  only. `src/analysis/modular_arithmetic_geometry_metrics.py` reimplements the real Fourier basis (constant, then
+  normalised cos/sin per frequency, as in their `Grokking_Analysis.ipynb`), the per-frequency power and the Gini
+  coefficient from the description. No code was copied.
+- **For pre-registration 04 (INFERRED):** the per-k ring RSA and the Fourier power spectrum follow from their
+  key-frequency picture. Our formation step corresponds to their circuit formation and our generalization step to
+  grokking, but we measure number-token geometry inside a pretrained LM, not the embedding of a from-scratch model.
+
+### F3. Zhong et al. 2023, "The Clock and the Pizza: Two Stories in Mechanistic Explanation of Neural Networks"
+NeurIPS 2023 (VERIFIED: arXiv comment "Accepted by NeurIPS 2023" and the PDF footer). arXiv
+[2306.17844](https://arxiv.org/abs/2306.17844). Ziqian Zhong, Ziming Liu, Max Tegmark, Jacob Andreas.
+- **VERIFIED:** p = 59. "Small changes to model hyperparameters and initializations can induce discovery of
+  qualitatively different algorithms": the Clock (as in Nanda et al.) and the Pizza. In both, the embeddings
+  "usually describe a circle" in the plane of the first two principal components, E_a ~ [cos(w_k a), sin(w_k a)]
+  with w_k = 2 pi k / p. Model A (constant attention) tends to Pizza, Model B (standard attention) to Clock. Two
+  metrics, gradient symmetricity and distance irrelevance, separate them, and there is a phase transition in attention
+  rate and width.
+- **For pre-registration 04 (INFERRED):** the ring criterion is deliberately agnostic between Clock and Pizza, since
+  both use circular embeddings, possibly at any frequency k (hence k = 1..6). The pre-registered metrics do not decide
+  which algorithm a fine-tuned GPT-2 uses.
+
+### F4. Kantamneni & Tegmark 2025, "Language Models Use Trigonometry to Do Addition"
+arXiv [2502.00873](https://arxiv.org/abs/2502.00873) (v1, 2 Feb 2025); ICLR 2025 workshop poster (section C above,
+VERIFIED\*). Subhash Kantamneni, Max Tegmark.
+- **VERIFIED:** GPT-J, Pythia-6.9B and Llama3.1-8B on a + b for a, b in [0, 99] (80.5%, 77.2% and 98.0% accuracy).
+  Numbers are "represented in these LLMs as a generalized helix": Fourier features with periods T = [2, 5, 10, 100]
+  plus a linear component. Addition uses a "Clock" algorithm on the helices. The helix is causally implicated in
+  addition and subtraction and "causally relevant for integer division, multiplication, and modular arithmetic".
+  GPT-J tokenizes [0, 361] (with a space) as single tokens.
+- **Our measurement:** the GPT-2 tokenizer also has " 0" to " 361" as single tokens (the first multi-token one is
+  " 362"), which fits GPT-J sharing GPT-2's BPE vocabulary (INFERRED).
+- **Code:** subhashk01/LLM-addition, no licence (reference only; see third_party/README.md).
+- **For pre-registration 04:** they motivate the expectation of a period-10 helix at step 0. In GPT-2 small, step 0
+  found a log-compressed number line (L7 rho 0.955) and no period-10 structure (rho 0.112), with 0..12 only. Their
+  helix was fitted on larger models and over 0..99, so this is not a contradiction.
+
+### F5. Engels et al. 2025 (section A) and Park et al. 2025 (section C3) in pre-registration 04
+- **Engels (MIT):** their modular tasks are day and month arithmetic (mod 7, mod 12). We vendor two small pieces, with
+  the MIT notice, into `src/analysis/modular_arithmetic_geometry_metrics.py`, generalised from k = 1 to any step size
+  k with p = 13:
+  - the circle probe of `intervention/circle_probe_interventions.py` (top-5 PCA as in `task.py:get_acts_pca`, then
+    least squares onto (cos, sin)(2 pi k a / p), R^2 per dimension, QR of the solution);
+  - the subspace patch formula of `circle_finding_utils.py:patch_in_subspace_activations`, as a hook factory.
+  These are vendored rather than imported because the upstream files run a model at import and import a module with a
+  hard-coded cache path.
+- **Park (no licence):** Dirichlet energy over the ring graph (and over the number line) is reimplemented from the
+  method description (`utils.py:get_adjacency_ring`, `compute_energy` were read, not copied).
