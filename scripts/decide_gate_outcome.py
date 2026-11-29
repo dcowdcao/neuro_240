@@ -4,7 +4,7 @@ Reads the 54 `seeds`-phase runs of configs/gate_run_grid.yaml under --runs-root 
 behaviour_by_checkpoint.jsonl, geometry_metrics_by_checkpoint.jsonl) and the base-model L7 noise-floor summaries,
 and writes:
   <output>/decision.json        everything (validity, thresholds, per-run and per-condition classes under the frozen
-                                Amendment 1c rule and the proposed Amendment 3 rule, outcomes A-F, secondaries, flags,
+                                Amendment 1c rule and the adopted (deciding) Amendment 3 rule, outcomes A-F, secondaries, flags,
                                 provenance, and the sha256 of every input file);
   <output>/decision_report.md   the same as human-readable tables.
 Refuses (exit 2) if any expected run is missing or incomplete, or the tracked tree is dirty (Amendment 1g; override
@@ -63,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"wrote {json_path}")
     print(f"wrote {report_path}")
     print(f"deciding arm: {decision['deciding_arm']}")
-    for rule, label in ((FROZEN_RULE, "frozen"), (PROPOSED_RULE, "proposed")):
+    for rule, label in ((PROPOSED_RULE, "ADOPTED, deciding"), (FROZEN_RULE, "original, reported alongside")):
         outcome = decision["outcome_by_rule"][rule]
         replication = decision["replication"]["outcome_by_rule"][rule]
         print(f"  {rule} ({label}): outcome {outcome['outcome']}"

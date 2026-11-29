@@ -422,7 +422,7 @@ def test_frozen_rule_swap_but_amendment3_one_sided(tmp_path, expected_runs):
     assert result["decision"]["rules_agree"] is False
     assert "FROZEN_AND_PROPOSED_RULES_DISAGREE" in flag_codes(result)
     report = render_decision_report(result)
-    assert "Amendment 1c (frozen)" in report and "Amendment 3 (proposed)" in report
+    assert "Amendment 1c (original rule)" in report and "Amendment 3 (ADOPTED, deciding)" in report
 
 
 def test_amendment3_condition_class():
@@ -556,7 +556,7 @@ def test_cli_writes_outputs_and_refuses_incomplete_inputs(tmp_path, expected_run
                "--days-noise-floor", str(noise["days_of_week"]), "--allow-dirty-tree"]
     completed = subprocess.run(command, capture_output=True, text=True, cwd=REPO_ROOT)
     assert completed.returncode == 0, completed.stderr
-    assert "amendment1c (frozen): outcome C" in completed.stdout
+    assert "amendment1c (original, reported alongside): outcome C" in completed.stdout
     decision = json.loads((tmp_path / "out" / "decision.json").read_text())
     assert decision["provenance"]["allow_dirty_tree_flag"] is True and "git_commit" in decision["provenance"]
     assert (tmp_path / "out" / "decision_report.md").is_file()

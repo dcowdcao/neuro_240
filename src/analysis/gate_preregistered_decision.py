@@ -974,7 +974,7 @@ def run_gate_decision(runs_root: Path, noise_floor_paths: dict[str, Path] | None
         path for name in sorted(runs) for path in runs[name].files.values()]
     return {
         "preregistration": "docs/preregistration/01_step0_baseline_circles_and_lora_gate.md (B.5, B.6; Amendments 1, 3 "
-                           "[PROPOSED, reported alongside], 4, 5, 6, 7, 9, 10, 11)",
+                           "[ADOPTED 2026-11-29: the deciding rule; 1c reported alongside], 4, 5, 6, 7, 9, 10, 11)",
         "provenance": provenance if provenance is not None else collect_run_provenance(),
         "runs_root": _display_path(Path(runs_root)),
         "analysis_phase": ANALYSIS_PHASE, "num_analysis_runs": len(runs),
@@ -1048,16 +1048,16 @@ def render_decision_report(decision_result: dict) -> str:
         rows.append([arm, result["role"], deciding, _fmt(result["gap_criterion"]["passes"]),
                      "DESCRIPTIVE ONLY" if result["descriptive_only"] else "interpretable",
                      _outcome_text(result["outcome_by_rule"][FROZEN_RULE]), _outcome_text(result["outcome_by_rule"][PROPOSED_RULE])])
-    lines += _table(["arm", "role", "use", "gap criterion", "S/flip classes", "Amendment 1c (frozen)", "Amendment 3 (proposed)"], rows)
+    lines += _table(["arm", "role", "use", "gap criterion", "S/flip classes", "Amendment 1c (original rule)", "Amendment 3 (ADOPTED, deciding)"], rows)
     if decision["deciding_arm"] is None:
         lines += ["**No automated outcome:** both month arms fail the gap criterion (Amendment 1d). Tell the user before acting.", ""]
     else:
-        for rule, title in ((FROZEN_RULE, "Frozen rule (Amendment 1c)"), (PROPOSED_RULE, "Proposed rule (Amendment 3)")):
+        for rule, title in ((PROPOSED_RULE, "Deciding rule (Amendment 3, adopted)"), (FROZEN_RULE, "Original rule (Amendment 1c, reported alongside)")):
             o = d["arms"][decision["deciding_arm"]]["outcome_by_rule"][rule]
             lines += [f"**{title}, deciding arm {decision['deciding_arm']}: outcome {o['outcome']} ({o['label']})"
                       f"{', ' + o['sub_case'] if o['sub_case'] else ''}.** Pre-registered interpretation: {o['interpretation']}",
                       ""]
-        lines += [f"Frozen and proposed rules agree on the deciding arm: {_fmt(decision['rules_agree'])}. "
+        lines += [f"Original (1c) and adopted (3) rules agree on the deciding arm: {_fmt(decision['rules_agree'])}. "
                   f"Replication ({REPLICATION_ARM}) agrees with the deciding arm: "
                   + ", ".join(f"{rule} {_fmt(v)}" for rule, v in decision["replication"]["agreement_with_deciding_arm_by_rule"].items())
                   + ". The replication never overrides the primary.", ""]
