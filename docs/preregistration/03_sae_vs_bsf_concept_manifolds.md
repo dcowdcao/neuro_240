@@ -1,9 +1,9 @@
 # Pre-registration 03: Do SAEs or BSFs capture concept manifolds better, and what happens to the manifold in their spaces over training and fine-tuning?
 
-**Status:** DRAFT, not frozen. Nothing in it has been approved. It becomes binding when the lead commits it with
-the code it names and tags the commit (suggested tag: `prereg-03-frozen`), after David's review. Any later change
-goes in the **Amendments** section with a date and a reason, and must be made *before* the data it affects are
-examined.
+**Status:** FROZEN 2026-11-29 (tag `prereg-03-frozen`), approved by David. The decisions of section 8 are
+resolved in "Decisions at freeze" (Amendments section), which overrides the draft text where they differ. Any
+later change goes in the **Amendments** section with a date and a reason, and must be made *before* the data it
+affects are examined. No SAE or BSF had been fit to a trained or fine-tuned model at the freeze.
 
 Written before any SAE or BSF was fit to a trained or fine-tuned model. The only executions so far (§10) are
 unit tests on synthetic data, smoke tests on the **unmodified** base GPT-2 and on **untrained** tiny board models
@@ -348,7 +348,7 @@ Prices: A100-40GB $2.10/h, L4 $0.80/h (docs/literature_check.md §D).
 
 ---
 
-## 8. Decisions left to the lead / David (resolve before the freeze)
+## 8. Decisions left to the lead / David (RESOLVED at the freeze: see "Decisions at freeze" under Amendments)
 1. τ_FVU and τ_dead (§3), and the sparsity grids.
 2. Statistical capture as primary and geometric as secondary (§4.2).
 3. Boards: cold-start fits at every checkpoint (planned) or a warm-start chain like GPT-2.
@@ -422,4 +422,37 @@ Prices: A100-40GB $2.10/h, L4 $0.80/h (docs/literature_check.md §D).
 ---
 
 ## Amendments
-(none)
+
+### Decisions at freeze (David, 2026-11-29; made before any SAE/BSF was fit to a trained or fine-tuned model)
+All in raw-activation terms of pre-registration 01 / 02 results that were already public: the gate decision
+(pre-registration 01, outcome F with a sub-case not pre-specified) and the board summary (pre-registration 02,
+outcome M) were known; no featurizer metric of any trained model had been computed.
+1. **Sparsity bars and grids (section 3): as drafted.** GPT-2: tau_FVU 0.20, tau_dead 0.10, l in {8, 16, 32}.
+   Boards: tau_FVU 0.10, tau_dead 0.50, l in {2, 4, 8}.
+2. **Capture (section 4.2):** statistical capture (from codes) is primary; geometric capture (decoder) secondary.
+3. **Boards: deferred.** The board models of pre-registration 02 did not form a map at the embedding site
+   (outcome M; only flat_grid selects its own board), so RQ2/RQ4 on boards (B1-B4) are postponed until a board
+   model forms a map (pre-registration 05, map-forcing, in preparation). They will be added by amendment before
+   any board featurizer is fit. If that never happens, B1-B4 run on flat_grid only. Decision 3 (fit chain) and
+   decision 4 (sites) are taken then; the drafted defaults (warm-start chain, embedding site) are the plan.
+4. **AuxK coefficient:** 1/32 for both featurizers.
+5. **Training data: pure OpenWebText as drafted** (no calendar-enriched mixture).
+6. **G5, the fine-tuning checkpoints (replaces the "condition class SWAP or PARTIAL, all 3 seeds" rule):** under the
+   adopted Amendment 3 no gate condition is SWAP or PARTIAL, yet every April-August treatment moved both months
+   partway and the day circle was scrambled. G5 therefore uses **seed 0** of five treatment runs, at every saved
+   checkpoint 100, 200, ..., `best_step` (weights exist at every checkpoint, pre-registration 01 Amendment 11):
+   T-lora4 (to step 300), T-lora16 (200), T-lora64 (500), T-full (700) on april_august, and T-lora16 on
+   tuesday_friday (500): 22 checkpoints.
+7. **Negative-control chains (decision 6): yes.** Seed 0 of the four real-calendar controls, every checkpoint to
+   their final step: NC-true-full months (700), NC-true-lora64 months (500), NC-true-full days (400),
+   NC-true-lora64 days (400): 20 checkpoints. They give a noise band for every featurizer-space trajectory metric.
+8. **G6 null chain:** the same warm-start chain on the base model, 7 links (the longest G5 chain).
+9. **Pretrained SAE reference (decision 7): yes**, `gpt2-small-res-jb` at `blocks.7.hook_resid_pre` (= L7), base
+   model only, capture and preservation metrics; it needs a small wrapper, built and tested before G4.
+10. **Labels:** every result of this pre-registration is labelled by representation space
+    (`raw_activations`, `sae_batchtopk`, `bsf_vanilla`, `sae_pretrained_jb`); all earlier figures, videos and
+    metrics are `raw_activations`.
+
+Fit count: G1 6 + G3 4 base fits (30M tokens each); G5 44 + controls 40 + G6 14 checkpoint fits (5M tokens each,
+warm-started). The section 6 cost guard and the 2x stop rule apply; the Modal timing run (section 7.3) precedes
+any "go".
