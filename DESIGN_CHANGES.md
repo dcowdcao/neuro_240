@@ -11,7 +11,7 @@ Status is one of:
 | 1 | Pretrained model Qwen3.5-0.8B → GPT-2 small | Adopted (directed) |
 | 2 | Board concepts trained from scratch, not LoRA on a pretrained LM | Adopted (directed) |
 | 3 | Board data = random-walk sequences with held-out edges | Proposed |
-| 4 | Quantitative geometry metrics replace "look at PCA/UMAP/MDS" | Proposed |
+| 4 | Quantitative geometry metrics decide; PCA/UMAP/MDS kept as standard figures | Adopted with modification (David, 2026-11-29: "keep MDS and UMAP") |
 | 5 | Topology set = flat grid (control), cylinder, Möbius, torus, Klein; sphere dropped | Proposed |
 | 6 | Counterfactual = consistent July↔August swap, not an isolated fact | Proposed |
 | 7 | Add a true-calendar format control and per-condition LR sweeps | Proposed |
@@ -192,3 +192,16 @@ were measured; the A100 timings are FLOP estimates until a timing run replaces t
 - 30M tokens may under-train. We check that reconstruction (FVU) has plateaued before trusting a fit.
 - The GPT-2 trajectory is coarse (3 checkpoints). Fine-grained trajectories come from the toy models.
 - If the gate finds no geometry change, GPT-2 SAE/BSF work on fine-tuned checkpoints is skipped.
+
+### 4 (update, 2026-11-29). MDS and UMAP kept. *Adopted with modification (directed by David).*
+- **What:** MDS and UMAP (and PCA) of the concept representations are standard outputs for every experiment:
+  - for gate runs, months and days at every checkpoint;
+  - for board models, the 64 squares at every checkpoint.
+  Each figure reports its fidelity (trustworthiness, MDS stress, RSA to the original distances). MDS trajectory
+  panels are Procrustes-aligned, so rotations and flips are not mistaken for change.
+- **Decision rules are unchanged.** The quantitative tests (circle probe and swap metrics for the gate; RSA
+  model selection for the boards) decide. A 2-D picture cannot separate cylinder from Möbius strip or test a
+  swap against the controls' noise.
+- **Timing:** figures of TRAINED models are produced only when each experiment's pre-registered analysis runs.
+  Viewing them earlier would undercut the pre-registration.
+- **Status:** tools are being built (`src/analysis/manifold_embeddings.py`, `src/analysis/plot_manifold_embeddings.py`).
