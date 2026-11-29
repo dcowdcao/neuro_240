@@ -493,7 +493,7 @@ conclusion, and the protocol is fixed before rerunning. The sweep's geometry has
 - Training-statement accuracy (a fixed sample of 96) is now logged, to separate "didn't learn" from
   "didn't generalize to new wording".
 
-**7c. Training signal (PROPOSED by Claude, awaiting David's confirmation).**
+**7c. Training signal (ADOPTED: David, 2026-11-29: "continue and run the modal job with the changes to the learning rate and grading").**
 - **Loss:** relation statements contribute loss on their answer token(s) only. The total is
   `mean(answer CE) + 1.0 × mean(WikiText CE)`, so task and language preservation get equal weight. In v1,
   answer tokens were about 1–2% of a single pooled loss.
