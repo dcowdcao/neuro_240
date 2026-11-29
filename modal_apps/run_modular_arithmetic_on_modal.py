@@ -89,6 +89,35 @@ app = modal.App(APP_NAME, image=modular_image)
 
 # ----------------------------------------------------------------------------------------------- remote functions
 
+METRICS_FILENAME = "geometry_metrics_by_checkpoint.jsonl"
+RUN_SUMMARY_FILENAME = "run_summary.json"
+
+
+def _compute_metrics_and_summary_in_container(output_dir: Path) -> dict:
+    """Decision 8 at the freeze: the pre-registered geometry metrics and the run summary are computed in the container
+    right after training, as the gate does. A failure is reported, not raised (training outputs are already on the
+    volume, and a relaunch recomputes missing metrics). Returns status and timing only, never metric values."""
+    from src.analysis.modular_arithmetic_preregistered_decisions import (
+        compute_modular_geometry_metrics_for_run_directory,
+        read_jsonl,
+        summarize_run,
+    )
+
+    started = time.time()
+    try:
+        geometry = compute_modular_geometry_metrics_for_run_directory(output_dir)
+        summary = summarize_run(read_jsonl(output_dir / "behaviour_by_checkpoint.jsonl"), geometry)
+        (output_dir / RUN_SUMMARY_FILENAME).write_text(json.dumps(summary, indent=2))
+        status = {"metrics_status": "completed", "metrics_checkpoints": len(geometry)}
+    except Exception as error:  # noqa: BLE001 -- surfaced in the launch record
+        for name in (METRICS_FILENAME, RUN_SUMMARY_FILENAME):
+            (output_dir / name).unlink(missing_ok=True)  # a partial file would block the recompute
+        status = {"metrics_status": "failed", "metrics_error": f"{type(error).__name__}: {error}"}
+    finally:
+        results_volume.commit()
+    return {**status, "metrics_seconds": round(time.time() - started, 2)}
+
+
 def _run_modular_condition_in_container(config_dict: dict, smoke_test: bool, provenance: dict) -> dict:
     import os
 
@@ -106,7 +135,10 @@ def _run_modular_condition_in_container(config_dict: dict, smoke_test: bool, pro
     result = {"run_name": config.run_name, "output_dir_on_volume": str(output_dir.relative_to(RESULTS_MOUNT)),
               "gpu_name": torch.cuda.get_device_name(0)}
     if not smoke_test and (output_dir / "run_complete.json").exists():
-        return {**result, "status": "skipped_already_complete", "wall_clock_seconds": time.time() - started}
+        metrics = {}
+        if not (output_dir / METRICS_FILENAME).exists() or not (output_dir / RUN_SUMMARY_FILENAME).exists():
+            metrics = _compute_metrics_and_summary_in_container(output_dir)
+        return {**result, **metrics, "status": "skipped_already_complete", "wall_clock_seconds": time.time() - started}
     container_provenance = {**provenance, "modal": {
         "app": APP_NAME, "gpu_name": result["gpu_name"], "torch_version": torch.__version__,
         "torch_cuda_version": torch.version.cuda, "modal_task_id": os.environ.get("MODAL_TASK_ID"), "smoke_test": smoke_test}}
@@ -115,12 +147,13 @@ def _run_modular_condition_in_container(config_dict: dict, smoke_test: bool, pro
                                                     on_checkpoint=lambda _record: results_volume.commit())
     finally:
         results_volume.commit()
+    metrics = _compute_metrics_and_summary_in_container(output_dir)  # smoke runs too: it times this step
     timing = []
     for line in (output_dir / "behaviour_by_checkpoint.jsonl").read_text().splitlines():
         record = json.loads(line)  # timing fields only; metric values are deliberately not returned
         timing.append({key: round(record[key], 2) for key in ("step", "seconds_elapsed", "seconds_training_since_last_checkpoint",
                                                                "seconds_behaviour", "seconds_geometry", "seconds_weights")})
-    return {**result, "total_seconds": summary["total_seconds"], "final_step": summary["final_step"],
+    return {**result, **metrics, "total_seconds": summary["total_seconds"], "final_step": summary["final_step"],
             "status": "completed", "checkpoint_timing": timing, "wall_clock_seconds": time.time() - started}
 
 
@@ -220,9 +253,11 @@ def plan_modular_launch(grid: dict, smoke_test: bool, only: str) -> list[dict]:
 
 
 def extrapolate_full_run_minutes(checkpoint_timing: list[dict], total_seconds: float, wall_clock_seconds: float,
-                                 num_steps: int, num_checkpoints: int) -> dict:
+                                 num_steps: int, num_checkpoints: int, metrics_seconds: float = 0.0) -> dict:
     """From a timing smoke run's per-checkpoint timings: seconds per training step, per checkpoint (behaviour +
-    geometry), per weight save, and the container overhead, extrapolated to a run of num_steps / num_checkpoints."""
+    geometry), per weight save, per checkpoint of in-container metrics, and the container overhead, extrapolated to a
+    run of num_steps / num_checkpoints. Metric time per checkpoint is an upper bound from a smoke run, where 2 of its
+    3 checkpoints are C3-probe anchors (19 of 46 in a C2 run)."""
     later = [t for t in checkpoint_timing if t["step"] > 0]
     steps = [b["step"] - a["step"] for a, b in zip(checkpoint_timing, checkpoint_timing[1:])]
     seconds_per_step = sum(t["seconds_training_since_last_checkpoint"] for t in later) / sum(steps)
@@ -230,10 +265,13 @@ def extrapolate_full_run_minutes(checkpoint_timing: list[dict], total_seconds: f
     per_weight_save = sum(t["seconds_weights"] for t in later) / len(later)
     other_in_run = max(0.0, total_seconds - sum(t["seconds_training_since_last_checkpoint"] + t["seconds_behaviour"]
                                                 + t["seconds_geometry"] + t["seconds_weights"] for t in checkpoint_timing))
-    overhead = max(0.0, wall_clock_seconds - total_seconds) + other_in_run
-    total = num_steps * seconds_per_step + num_checkpoints * per_checkpoint + (num_checkpoints - 1) * per_weight_save + overhead
+    overhead = max(0.0, wall_clock_seconds - total_seconds - metrics_seconds) + other_in_run
+    metrics_per_checkpoint = metrics_seconds / len(checkpoint_timing)
+    total = (num_steps * seconds_per_step + num_checkpoints * (per_checkpoint + metrics_per_checkpoint)
+             + (num_checkpoints - 1) * per_weight_save + overhead)
     return {"seconds_per_step": seconds_per_step, "seconds_per_checkpoint": per_checkpoint,
-            "seconds_per_weight_save": per_weight_save, "overhead_seconds": overhead, "minutes": total / 60}
+            "seconds_per_weight_save": per_weight_save, "metrics_seconds_per_checkpoint": metrics_per_checkpoint,
+            "overhead_seconds": overhead, "minutes": total / 60}
 
 
 def refuse_unless_preregistered(grid: dict, smoke_test: bool) -> None:
@@ -329,7 +367,8 @@ def main(grid: str = DEFAULT_GRID_PATH, smoke_test: bool = False, only: str = ""
         for result in results:
             if result.get("status") == "completed":
                 extrapolated = extrapolate_full_run_minutes(result["checkpoint_timing"], result["total_seconds"],
-                                                            result["wall_clock_seconds"], num_steps, num_checkpoints)
+                                                            result["wall_clock_seconds"], num_steps, num_checkpoints,
+                                                            metrics_seconds=result.get("metrics_seconds", 0.0))
                 record["extrapolated_full_runs"][result["run_name"]] = extrapolated
                 print(f"  {result['run_name']}: {extrapolated['seconds_per_step']:.3f} s/step, "
                       f"{extrapolated['seconds_per_checkpoint']:.1f} s/checkpoint, {extrapolated['seconds_per_weight_save']:.1f} "

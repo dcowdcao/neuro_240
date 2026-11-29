@@ -108,6 +108,53 @@ def test_timing_extrapolation_from_a_smoke_run():
     assert result["seconds_per_step"] == pytest.approx(0.1) and result["seconds_per_checkpoint"] == pytest.approx(5.0)
     assert result["seconds_per_weight_save"] == pytest.approx(4.0) and result["overhead_seconds"] == pytest.approx(25.0)
     assert result["minutes"] == pytest.approx((300 + 290 + 228 + 25) / 60)
+    # in-container metrics (decision 8): 6 s over 3 checkpoints -> 2 s per checkpoint, no longer counted as overhead
+    with_metrics = modular_app.extrapolate_full_run_minutes(timing, total_seconds=in_run + 5.0,
+                                                            wall_clock_seconds=in_run + 31.0, num_steps=3000,
+                                                            num_checkpoints=58, metrics_seconds=6.0)
+    assert with_metrics["overhead_seconds"] == pytest.approx(25.0)
+    assert with_metrics["minutes"] == pytest.approx((300 + 290 + 228 + 25 + 58 * 2.0) / 60)
+
+
+class _FakeVolume:
+    def __init__(self):
+        self.commits = 0
+
+    def commit(self):
+        self.commits += 1
+
+
+def _synthetic_run_directory(directory: Path) -> None:
+    import json
+
+    import numpy as np
+
+    rng = np.random.default_rng(0)
+    sites = np.array(["blocks.0.hook_resid_pre"] + [f"blocks.{i}.hook_resid_post" for i in range(12)])
+    records = []
+    for step in (0, 10, 20):
+        np.savez(directory / f"geometry_step{step:05d}.npz", site_names=sites,
+                 number_activations=rng.normal(size=(13, 13, 24, 32)).astype(np.float32),
+                 number_activations_task_context=rng.normal(size=(13, 13, 16, 32)).astype(np.float32))
+        records.append({"step": step, "exact_match__trained_facts__test_frames": 0.5,
+                        "exact_match__held_out_facts__train_frames__sum_wraps": 0.1,
+                        "exact_match__held_out_facts__train_frames__sum_does_not_wrap": 0.1})
+    (directory / "behaviour_by_checkpoint.jsonl").write_text("\n".join(json.dumps(r) for r in records) + "\n")
+
+
+def test_metrics_are_computed_in_the_container_and_failures_are_reported_not_raised(tmp_path, monkeypatch):
+    fake = _FakeVolume()
+    monkeypatch.setattr(modular_app, "results_volume", fake)  # never touches Modal
+    _synthetic_run_directory(tmp_path)
+    status = modular_app._compute_metrics_and_summary_in_container(tmp_path)
+    assert status["metrics_status"] == "completed" and status["metrics_checkpoints"] == 3 and fake.commits == 1
+    assert (tmp_path / modular_app.METRICS_FILENAME).is_file() and (tmp_path / modular_app.RUN_SUMMARY_FILENAME).is_file()
+    assert set(status) == {"metrics_status", "metrics_checkpoints", "metrics_seconds"}  # no metric values returned
+    broken = tmp_path / "broken"
+    broken.mkdir()
+    status = modular_app._compute_metrics_and_summary_in_container(broken)  # no behaviour log -> fails
+    assert status["metrics_status"] == "failed" and "metrics_error" in status and fake.commits == 2
+    assert not (broken / modular_app.METRICS_FILENAME).exists()
 
 
 def test_draft_grid_refuses_every_non_smoke_launch(grid):
