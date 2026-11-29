@@ -387,3 +387,15 @@ into the counterfactual configuration.
 
 **Reporting.** The frozen Amendment 1c classification is still computed and reported alongside, so readers
 can see both.
+
+### Amendment 5 (ADOPTED, directed by David): 2026-11-28, before any Part B data
+Every 80% held-out counterfactual-accuracy threshold in B.6 becomes **90%**:
+- **B.6 item 1 (behavioral validity):** a treatment condition counts only if its mean held-out
+  counterfactual accuracy over 3 seeds is **≥ 90%**.
+- **B.6, secondary matched-behavior comparison:** S is read at the first checkpoint where held-out
+  counterfactual accuracy is **≥ 90%**.
+
+**Consequence, stated in advance:** a stricter validity bar makes it more likely that a low LoRA rank is
+reported as "did not learn the counterfactual behavior" (a capacity or optimization result) rather than
+entering the geometry comparison. The secondary matched-behavior comparison is also more likely to be
+missing for some runs (no checkpoint reaches 90%). Those runs are reported as "never reached 90%".
