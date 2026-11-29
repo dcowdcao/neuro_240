@@ -14,9 +14,12 @@ SMOKE_OVERRIDES = dict(num_steps=6, eval_every_steps=3, relation_examples_per_ba
 AMENDMENT7_SETTINGS = dict(
     loss_mode="answer_only_separate_means", wikitext_loss_weight=1.0, relation_examples_per_batch=24,
     wikitext_chunks_per_batch=8, early_stopping=True, early_stopping_patience_evaluations=5,
-    early_stopping_min_delta=0.01, early_stopping_min_steps=1000, num_steps=10000, warmup_steps=50,
+    early_stopping_min_delta=0.01, early_stopping_min_steps=200, num_steps=10000, warmup_steps=50,
     eval_every_steps=100, geometry_every_steps=500,
 )
+# Pre-registration 01, Amendment 9 (2026-11-29): early_stopping_min_steps 1000 -> 200 (applied above); the primary
+# analysis checkpoint is the BEST validation checkpoint; geometry is also extracted at every new best; held-out answer
+# loss is logged. The dict keeps its historical name so existing imports still work.
 
 # Applied on top of SMOKE_OVERRIDES when a smoke test uses the Amendment 7 protocol (early stopping exercised).
 AMENDMENT7_SMOKE_OVERRIDES = dict(num_steps=12, eval_every_steps=2, geometry_every_steps=4, early_stopping_min_steps=2,

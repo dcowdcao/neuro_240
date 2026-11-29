@@ -201,8 +201,40 @@ def wikitext_validation_perplexity(model, validation_chunks: np.ndarray, device:
     return math.exp(total_loss / total_tokens)
 
 
-def evaluate_behaviour(model, tokenizer, pool, validation_chunks, device, train_statements_to_score=None) -> dict:
+@torch.no_grad()
+def mean_answer_token_cross_entropy(model, tokenizer, statements: list[CalendarStatement], max_batch_size: int = 128) -> float:
+    """Mean -log p(first answer token | prompt) over statements (Amendment 9: held-out LOSS, not only accuracy)."""
+    from collections import defaultdict
+
+    device = next(model.parameters()).device
+    was_training = model.training
+    model.eval()
+    token_lists = [tokenize_with_bos(tokenizer, s.prompt) for s in statements]
+    answer_ids = [tokenizer.encode(" " + s.answer_word)[0] for s in statements]
+    by_length: dict[int, list[int]] = defaultdict(list)
+    for index, tokens in enumerate(token_lists):
+        by_length[len(tokens)].append(index)
+    losses = []
+    try:
+        for _, indices in sorted(by_length.items()):
+            for start in range(0, len(indices), max_batch_size):
+                batch_indices = indices[start : start + max_batch_size]
+                batch = torch.tensor([token_lists[i] for i in batch_indices], device=device)
+                log_probs = torch.log_softmax(model(input_ids=batch).logits[:, -1, :].float(), dim=-1)
+                targets = torch.tensor([answer_ids[i] for i in batch_indices], device=device)
+                losses.extend((-log_probs.gather(1, targets[:, None]).squeeze(1)).cpu().tolist())
+    finally:
+        model.train(was_training)
+    return float(np.mean(losses)) if losses else float("nan")
+
+
+def evaluate_behaviour(model, tokenizer, pool, validation_chunks, device, train_statements_to_score=None,
+                       swap_arm: str | None = None) -> dict:
     record = {}
+    if swap_arm is not None and f"cf_validation__{swap_arm}" in pool:
+        critical = [s for s in pool[f"cf_validation__{swap_arm}"] if s.answer_differs_from_true_order]
+        record[f"answer_loss__cf_validation__{swap_arm}__answer_differs_from_true_order"] = mean_answer_token_cross_entropy(
+            model, tokenizer, critical)
     if train_statements_to_score:
         concept_words = CONCEPT_VALUE_NAMES[train_statements_to_score[0].concept]
         _, train_forced, train_exact = next_token_choice_accuracy(
@@ -337,7 +369,8 @@ def run_gate_finetuning(
         record = {"step": step, "seconds_elapsed": time.time() - started}
         for key in ("loss", "relation_loss", "wikitext_loss"):
             record[f"mean_train_{key}_since_last_checkpoint"] = float(np.mean([r[key] for r in recent])) if recent else None
-        record.update(evaluate_behaviour(model, tokenizer, pool, wikitext_validation, config.device, train_statements_to_score))
+        record.update(evaluate_behaviour(model, tokenizer, pool, wikitext_validation, config.device, train_statements_to_score,
+                                         swap_arm=config.swap_arm))
         behaviour_log.write(json.dumps(record) + "\n")
         behaviour_log.flush()
         print(format_progress_line(config.run_name, record, stopping_metric), flush=True)
@@ -384,10 +417,16 @@ def run_gate_finetuning(
             recent = []
             if config.early_stopping:
                 metric_history.append((step, record[stopping_metric]))
-                stop, _, _ = early_stopping_decision(
+                stop, best_step_so_far, _ = early_stopping_decision(
                     metric_history, config.early_stopping_patience_evaluations, config.early_stopping_min_delta,
                     config.early_stopping_min_steps,
                 )
+                # Amendment 9: the best validation checkpoint is the primary analysis checkpoint, so its geometry
+                # must exist. Extract it whenever this evaluation sets a new best.
+                if best_step_so_far == step and step not in geometry_steps_saved:
+                    extract_geometry(step)
+                    if on_checkpoint is not None:
+                        on_checkpoint(record)
                 if stop:
                     stop_reason, final_step = "early stopping: validation metric plateaued", step
                     break
@@ -410,6 +449,8 @@ def run_gate_finetuning(
             config.early_stopping_min_steps,
         )
         summary.update(early_stopping_metric=stopping_metric, best_step=best_step, best_value=best_value,
-                       metric_history=metric_history)
+                       metric_history=metric_history,
+                       primary_analysis_step=best_step)  # Amendment 9: the best validation checkpoint
+    summary["geometry_steps_saved"] = sorted(geometry_steps_saved)
     (output_dir / "run_complete.json").write_text(json.dumps(summary, indent=2))
     return summary

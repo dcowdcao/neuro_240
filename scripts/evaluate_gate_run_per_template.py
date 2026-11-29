@@ -4,7 +4,8 @@ Downloads the run's final weights from the Modal Volume (read-only) and evaluate
 TEST wordings are deliberately NOT evaluated: per-template test results must not inform design changes, so the test
 set stays a clean held-out check for the pre-registered 90% bar.
 
-Usage: .venv/bin/python scripts/evaluate_gate_run_per_template.py --run diagnostic_v2__T-lora64__april_august__lr1e-03__seed0
+Usage: .venv/bin/python scripts/evaluate_gate_run_per_template.py --run diagnostic_v3__T-lora64__april_august__lr1e-03__seed0
+Wordings come from the CURRENT dataset module (v3 composed wordings, grouped by wording id).
 Note: the saved weights are the run's FINAL (stopping-step) weights, not its best-validation checkpoint.
 """
 
@@ -23,12 +24,7 @@ import torch
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
-from src.data.generate_gate_calendar_arithmetic_dataset import (  # noqa: E402
-    BACKWARD_TEMPLATES,
-    CONCEPT_VALUE_NAMES,
-    FORWARD_TEMPLATES,
-    build_gate_dataset,
-)
+from src.data.generate_gate_calendar_arithmetic_dataset import CONCEPT_VALUE_NAMES, build_gate_dataset  # noqa: E402
 from src.models.gpt2_residual_stream_hooks import next_token_choice_accuracy  # noqa: E402
 from src.models.load_gpt2_into_transformer_lens import load_base_gpt2_hf_model  # noqa: E402
 
@@ -79,14 +75,14 @@ def main() -> None:
         critical = [s for s in statements if s.answer_differs_from_true_order]
         _, _, exact = next_token_choice_accuracy(model, tokenizer, [s.prompt for s in critical], [s.answer_word for s in critical],
                                                  concept_words, return_exact_match=True)
-        by_template = defaultdict(list)
+        by_wording, example_prompt = defaultdict(list), {}
         for s, e in zip(critical, exact):
-            by_template[(s.direction, s.template_index)].append(e)
-        report[split] = {f"{d}:{i}": float(np.mean(v)) for (d, i), v in sorted(by_template.items())}
+            by_wording[(s.direction, s.wording_id)].append(e)
+            example_prompt.setdefault((s.direction, s.wording_id), s.prompt)
+        report[split] = {f"{d}:{w}": float(np.mean(v)) for (d, w), v in sorted(by_wording.items())}
         print(f"\n{split} critical items (final weights): overall exact match {np.mean(exact):.3f} over {len(critical)} items")
-        for (direction, index), values in sorted(by_template.items(), key=lambda kv: np.mean(kv[1])):
-            template = (FORWARD_TEMPLATES if direction == "forward" else BACKWARD_TEMPLATES)[index]
-            print(f"  {np.mean(values):5.2f}  n={len(values):3d}  {direction:8s} #{index:2d}  {template}")
+        for (direction, wording), values in sorted(by_wording.items(), key=lambda kv: np.mean(kv[1]))[:25]:
+            print(f"  {np.mean(values):5.2f}  n={len(values):3d}  {direction:8s} {wording:16s} e.g. {example_prompt[(direction, wording)]!r}")
     out = REPO_ROOT / "results" / "gate_diagnostics" / f"per_template_{args.run}.json"
     out.write_text(json.dumps({"run": args.run, "weights": "final (stopping step)", "test_evaluated": False, **report}, indent=2))
     print(f"\nwrote {out.relative_to(REPO_ROOT)}")

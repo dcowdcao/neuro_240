@@ -52,7 +52,7 @@
 #
 # Launch (prints the estimate and refuses unless --confirm-estimate-usd equals the worst-case total):
 #   .venv/bin/modal run modal_apps/run_gate_on_modal.py --smoke-test
-#   .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'diagnostic_v2__*'                      # Amendment 7d
+#   .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'diagnostic_v3__*'                      # Amendment 7d
 #   .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'lr_sweep_v2__*__april_august__*'   # months sweep
 #   .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'lr_sweep_v2__*__tuesday_friday__*' # days sweep
 #   .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'seeds__T-*'     # treatments first,
@@ -108,8 +108,8 @@ selected_learning_rates:
 # or learning_rate: SELECTED_FROM_SWEEP (resolved from selected_learning_rates[learning_rate_concept]).
 # learning_rate_concept defaults to `concept`; arm_label defaults to swap_arm.
 phases:
-  diagnostic_v2:
-    # Amendment 7d calibration rerun under Amendment 8 (25 wordings). v1 diagnostic runs (`diagnostic__*`) stay on the volume.
+  diagnostic_v3:
+    # Amendment 7d calibration rerun under Amendments 9 + 10 (composed wordings, best checkpoint). Earlier diagnostic runs (`diagnostic__*`, `diagnostic_v2__*`) stay on the volume.
     - {conditions: [T-full], concept: months, swap_arm: april_august, learning_rates: [1.0e-4], seeds: [0]}
     - {conditions: [T-lora64], concept: months, swap_arm: april_august, learning_rates: [1.0e-3], seeds: [0]}
   lr_sweep_v2:

@@ -41,6 +41,10 @@ PROTOCOLS = {
            "require_num_steps": True},
     "amendment7": {"prefix": "lr_sweep_v2__", "metric": "exact_match__cf_validation__{arm}__answer_differs_from_true_order",
                    "output": "gate_lr_sweep_v2", "require_num_steps": False},
+    # Amendment 9 (written before any v3 sweep result existed): every quantity is read at the run's BEST validation
+    # checkpoint (run_complete.json best_step), the primary analysis checkpoint, instead of the stopping step.
+    "amendment9": {"prefix": "lr_sweep_v2__", "metric": "exact_match__cf_validation__{arm}__answer_differs_from_true_order",
+                   "output": "gate_lr_sweep_v2", "require_num_steps": False, "use_best_step": True},
 }
 OUTPUT_DIRECTORY = REPO_ROOT / "results" / "gate_lr_sweep"
 ARM_CONCEPT = {"april_august": "months", "tuesday_friday": "days_of_week"}
@@ -69,7 +73,7 @@ def download_behaviour(run_name: str) -> Path:
 def main() -> None:
     global OUTPUT_DIRECTORY
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--protocol", choices=sorted(PROTOCOLS), default="amendment7")
+    parser.add_argument("--protocol", choices=sorted(PROTOCOLS), default="amendment9")
     protocol = PROTOCOLS[parser.parse_args().protocol]
     OUTPUT_DIRECTORY = REPO_ROOT / "results" / protocol["output"]
     provenance = collect_run_provenance()
@@ -79,6 +83,12 @@ def main() -> None:
         config = json.loads((local / "config.json").read_text())["config"]
         records = [json.loads(line) for line in (local / "behaviour_by_checkpoint.jsonl").read_text().splitlines()]
         first, last = records[0], records[-1]
+        if protocol.get("use_best_step"):
+            best_step = json.loads((local / "run_complete.json").read_text())["best_step"]
+            matching = [r for r in records if r["step"] == best_step]
+            if len(matching) != 1:
+                raise SystemExit(f"{run_name}: best_step {best_step} not found exactly once in its behaviour records")
+            last = matching[0]  # "final" below = the primary analysis checkpoint
         if protocol["require_num_steps"] and last["step"] != config["num_steps"]:
             raise SystemExit(f"{run_name}: last checkpoint is step {last['step']}, expected {config['num_steps']}")
         arm = config["swap_arm"]

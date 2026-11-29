@@ -12,8 +12,8 @@ non-smoke launch from a dirty tracked tree; a launch the budget guard (src/utils
 exceed the item's hard cap or the non-reserve total.
 
   .venv/bin/modal run modal_apps/run_gate_on_modal.py --smoke-test                       # print estimate only
-  .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'diagnostic_v2__*'             # print estimate only
-  .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'diagnostic_v2__*' --confirm-estimate-usd <worst case>
+  .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'diagnostic_v3__*'             # print estimate only
+  .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'diagnostic_v3__*' --confirm-estimate-usd <worst case>
   .venv/bin/python -c "from modal_apps.run_gate_on_modal import dry_estimate; dry_estimate('lr_sweep_v2__*')"
 
 Results go to the Modal Volume `neuro240-results` at gate_runs/<run_name>/ (smoke runs: <run_name>_SMOKE_TEST).
@@ -55,7 +55,7 @@ RESULTS_VOLUME_NAME = "neuro240-results"
 RESULTS_MOUNT = "/results"
 HF_CACHE_DIR = "/hf_cache"
 SELECTED_FROM_SWEEP = "SELECTED_FROM_SWEEP"
-# Placeholder num_steps of an Amendment 7 control until the launcher reads its matched treatment's final_step.
+# Placeholder num_steps of an Amendment 7 control until the launcher reads its matched treatment's best_step (Amendment 9).
 NUM_STEPS_FROM_MATCHED_TREATMENT = "FROM_MATCHED_TREATMENT"
 PROTOCOLS = ("v1", "amendment7")
 # Amendment 7a: each control trains for the stopping step of its seed-matched treatment (same concept and seed, on
@@ -301,7 +301,7 @@ def expand_gate_run_grid(grid: dict) -> list[dict]:
     SELECTED_FROM_SWEEP until filled in (the launcher refuses such runs).
 
     Under `protocol: amendment7`, controls get early_stopping=False and num_steps NUM_STEPS_FROM_MATCHED_TREATMENT,
-    with config.extra.matched_treatment_run naming the treatment whose final_step resolve_control_num_steps
+    with config.extra.matched_treatment_run naming the treatment whose best_step resolve_control_num_steps
     reads at launch time."""
     conditions, selected = grid["conditions"], grid["selected_learning_rates"]
     arm_concepts, swept = _swap_arm_concepts(), _sweep_learning_rates(grid)
@@ -388,8 +388,9 @@ def _read_run_complete_from_volume(run_name: str) -> dict | None:
 
 
 def resolve_control_num_steps(runs: list[dict], read_run_complete) -> list[dict]:
-    """Amendment 7a: copies of `runs` in which every control with num_steps NUM_STEPS_FROM_MATCHED_TREATMENT gets
-    num_steps = its matched treatment's run_complete.json final_step (early_stopping False). read_run_complete:
+    """Amendments 7a + 9: copies of `runs` in which every control with num_steps NUM_STEPS_FROM_MATCHED_TREATMENT gets
+    num_steps = its matched treatment's run_complete.json best_step, i.e. the treatment's primary analysis checkpoint
+    under Amendment 9 (early_stopping False). read_run_complete:
     run_name -> the parsed run_complete.json, or None if the run is not complete. Refuses (SystemExit) if any
     matched treatment is unknown or not complete. Runs without the placeholder are returned unchanged."""
     resolved, problems = [], []
@@ -403,13 +404,13 @@ def resolve_control_num_steps(runs: list[dict], read_run_complete) -> list[dict]
                 problems.append(f"{run['run_name']}: matched treatment unknown (learning rate not selected)")
             elif summary is None:
                 problems.append(f"{run['run_name']}: matched treatment {matched} is not complete")
-            elif summary.get("run_name") != matched or not isinstance(summary.get("final_step"), int) \
-                    or isinstance(summary.get("final_step"), bool) or summary["final_step"] < 1:
+            elif summary.get("run_name") != matched or not isinstance(summary.get("best_step"), int) \
+                    or isinstance(summary.get("best_step"), bool) or summary["best_step"] < 1:
                 problems.append(f"{run['run_name']}: bad run_complete.json for {matched}: "
-                                f"run_name={summary.get('run_name')!r} final_step={summary.get('final_step')!r}")
+                                f"run_name={summary.get('run_name')!r} best_step={summary.get('best_step')!r}")
             else:
-                config.update(num_steps=summary["final_step"], early_stopping=False)
-                config["extra"]["num_steps_from"] = f"{matched}/run_complete.json final_step"
+                config.update(num_steps=summary["best_step"], early_stopping=False)
+                config["extra"]["num_steps_from"] = f"{matched}/run_complete.json best_step (Amendment 9)"
         resolved.append(run)
     if problems:
         raise SystemExit("Refusing to launch: control(s) need a complete seed-matched treatment (Amendment 7a): "

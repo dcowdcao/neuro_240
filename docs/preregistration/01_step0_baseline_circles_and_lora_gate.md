@@ -525,3 +525,48 @@ on the validation critical items, we report to David before any further spend.
 
 **Budget.** The gate cap was raised to $60 by David. The item caps now sum to more than the $100
 non-reserve budget, which the guard enforces separately.
+
+### Amendment 9 (ADOPTED, David, 2026-11-29): best-validation checkpoint; minimum 200 steps; held-out loss
+Made after the `diagnostic_v2` BEHAVIOR results, before any geometry was examined. In those runs, validation
+exact match peaked at step 200 (full 1.00, LoRA-64 0.90) and then declined while training continued to the
+1,000-step minimum.
+- **Minimum steps:** `early_stopping_min_steps` goes from 1,000 to **200**. Patience (5 evaluations × 100
+  steps), min_delta (0.01) and the cap (10,000) are unchanged.
+- **Primary analysis checkpoint = the BEST validation checkpoint.** This is `best_step`: the last evaluation
+  that improved the validation primary metric by ≥ 0.01. It replaces "the stopping step" (7a) everywhere:
+  - behavioral validity (B.6.1, ≥ 90% test exact match on critical items at `best_step`);
+  - LR selection (validation primary metric at `best_step`; bystander criterion at `best_step`);
+  - geometry (swap metrics and classes).
+- **Geometry** is now also extracted at every evaluation that sets a new best, so it exists at `best_step`.
+  Every 500 steps and the stopping step are still extracted, for trajectories.
+- **Controls** train for exactly their seed-matched treatment's `best_step`.
+- **Logged (secondary):** held-out answer LOSS, i.e. the mean −log p(answer token) on validation critical
+  items, at every evaluation.
+
+### Amendment 10 (ADOPTED, David, 2026-11-29): composed wordings; frame split; novel direction words secondary
+Made after a per-template analysis of `diagnostic_v2` on TRAINING and VALIDATION wordings only. The TEST
+wordings were not evaluated per template, and stay unseen.
+- **What the analysis showed:** every training wording and every validation wording scored 100% exact
+  match on critical items, except `Rewind {count} from {x} and you get {y}` (LoRA-64 0.25, full 0.12). On
+  the failed items the models gave the forward answer (6/6 and 7/7), because "rewind" never occurs in
+  training. The held-out bar was partly measuring GPT-2's knowledge of new direction verbs.
+- **The change** (`src/data/generate_gate_calendar_arithmetic_dataset.py`, v3): a wording is a direction CORE
+  (6 forward, e.g. "{count} after/later than/past/ahead of/forward from/beyond {x}"; 6 backward, e.g.
+  "{count} before/earlier than/prior to/back from/behind/preceding {x}") inside one of 24 sentence FRAMES.
+- **Split by FRAME** with seed 20261129, fixed before any v3 data existed:
+  - train frames [0, 1, 2, 5, 6, 8, 10, 11, 15, 16, 17, 19, 20, 21, 22, 23];
+  - validation [4, 9, 12, 14];
+  - test [3, 7, 13, 18].
+- Every core occurs in training, so held-out wordings are new phrasings built from known direction words.
+- **N = 3** uses test frames only.
+- **Sizes (April↔August):** 4,608 training statements. 1,152 validation and 1,152 test statements, of which
+  384 each are critical. 192 critical N = 3 items.
+- **Secondary, never trained, not part of validity:**
+  - Engels' prompt;
+  - `novel_direction_words`: plus / minus / add / subtract / rewind / jump / skip / ago / "in N … it will be"
+    templates, 80 critical items. This reports lexical generalization separately.
+- **Trade-off, stated in advance:** the 90% bar no longer tests understanding of direction words that never
+  occur in training. That remains visible through `novel_direction_words`.
+- **Next step:** the two Amendment 7d diagnostic runs, repeated as phase `diagnostic_v3`. If neither
+  reaches 90% validation exact match on critical items at its best checkpoint, we report to David before any
+  further spend.

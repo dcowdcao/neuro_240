@@ -60,11 +60,12 @@ def key(run):
 
 
 def fake_volume(final_steps: dict[str, int]):
-    """run_name -> final_step; any other run is 'not complete'. Mimics run_complete.json."""
+    """run_name -> best_step; any other run is 'not complete'. Mimics run_complete.json (Amendment 9 uses best_step)."""
     def read(run_name):
         if run_name not in final_steps:
             return None
-        return {"run_name": run_name, "final_step": final_steps[run_name], "stop_reason": "early stopping"}
+        return {"run_name": run_name, "best_step": final_steps[run_name], "final_step": final_steps[run_name] + 500,
+                "stop_reason": "early stopping"}
     return read
 
 
@@ -72,7 +73,7 @@ def test_grid_has_72_uniquely_named_runs(runs):
     assert len(runs) == 72
     assert len({r["run_name"] for r in runs}) == 72
     assert all(r["config"]["run_name"] == r["run_name"] for r in runs)
-    assert Counter(r["phase"] for r in runs) == {"diagnostic_v2": 2, "lr_sweep_v2": 24, "seeds": 46}
+    assert Counter(r["phase"] for r in runs) == {"diagnostic_v3": 2, "lr_sweep_v2": 24, "seeds": 46}
     # The v1 sweep (outcome E) is on the volume only, not in the active grid.
     assert not any(r["phase"] == "lr_sweep" or r["run_name"].startswith("lr_sweep__") for r in runs)
 
@@ -112,7 +113,7 @@ def test_amendment7_settings_on_every_run(runs):
         assert config["eval_every_steps"] == 100 and config["geometry_every_steps"] == 500
         assert config["warmup_steps"] == 50
         assert config["early_stopping_patience_evaluations"] == 5 and config["early_stopping_min_delta"] == 0.01
-        assert config["early_stopping_min_steps"] == 1000
+        assert config["early_stopping_min_steps"] == 200  # Amendment 9 (was 1000 under Amendment 7a)
         assert config["wikitext_chunk_tokens"] == 64 and config["max_relation_tokens"] == 64
         assert config["num_wikitext_validation_chunks"] == 200
         assert {k: config[k] for k in AMENDMENT7_SETTINGS if k not in ("early_stopping", "num_steps")} == {
@@ -125,23 +126,23 @@ def test_amendment7_settings_on_every_run(runs):
 
 
 def test_diagnostic_phase_is_amendment7d(runs):
-    diagnostic = [r for r in runs if r["phase"] == "diagnostic_v2"]
+    diagnostic = [r for r in runs if r["phase"] == "diagnostic_v3"]
     assert sorted((r["condition"], r["config"]["learning_rate"]) for r in diagnostic) == [
         ("T-full", 1e-4), ("T-lora64", 1e-3)]
     for run in diagnostic:
         config = run["config"]
-        assert run["run_name"].startswith("diagnostic_v2__") and run["concept"] == "months"
+        assert run["run_name"].startswith("diagnostic_v3__") and run["concept"] == "months"
         assert config["swap_arm"] == "april_august" and config["data_condition"] == "counterfactual"
         assert config["seed"] == 0 and config["early_stopping"] is True and config["num_steps"] == 10000
-    assert [r["run_name"] for r in gate_app.select_runs(runs, "diagnostic_v2__*")] == [
-        "diagnostic_v2__T-full__april_august__lr1e-04__seed0", "diagnostic_v2__T-lora64__april_august__lr1e-03__seed0"]
+    assert [r["run_name"] for r in gate_app.select_runs(runs, "diagnostic_v3__*")] == [
+        "diagnostic_v3__T-full__april_august__lr1e-04__seed0", "diagnostic_v3__T-lora64__april_august__lr1e-03__seed0"]
 
 
 def test_diagnostic_learning_rates_are_not_sweep_values(grid):
     swept = gate_app._sweep_learning_rates(grid)
     assert swept[("months", "T-full")] == set(SWEEP_FULL_LRS)
     bad = copy.deepcopy(grid)
-    bad["phases"]["diagnostic_v2"][0]["learning_rates"] = [7.0e-5]
+    bad["phases"]["diagnostic_v3"][0]["learning_rates"] = [7.0e-5]
     assert 7.0e-5 not in gate_app._sweep_learning_rates(bad)[("months", "T-full")]
 
 
@@ -220,7 +221,7 @@ def test_selected_learning_rates_start_unresolved_per_concept(grid):
 
 
 def test_runs_with_selected_from_sweep_are_refused(runs):
-    sweep = [r for r in runs if r["phase"] in ("lr_sweep_v2", "diagnostic_v2")]
+    sweep = [r for r in runs if r["phase"] in ("lr_sweep_v2", "diagnostic_v3")]
     seeds = [r for r in runs if r["phase"] == "seeds"]
     assert set(gate_app.runs_with_unselected_learning_rate(runs)) == {r["run_name"] for r in seeds}
     with pytest.raises(SystemExit, match="SELECTED_FROM_SWEEP"):
@@ -307,7 +308,7 @@ def test_only_patterns_select_runs_and_reject_typos(runs):
     assert len(gate_app.select_runs(runs, "lr_sweep_v2__*")) == 24
     assert len(gate_app.select_runs(runs, "lr_sweep_v2__*__april_august__*")) == 12
     assert len(gate_app.select_runs(runs, "lr_sweep_v2__*__tuesday_friday__*")) == 12
-    assert len(gate_app.select_runs(runs, "diagnostic_v2__*")) == 2
+    assert len(gate_app.select_runs(runs, "diagnostic_v3__*")) == 2
     assert len(gate_app.select_runs(runs, "seeds__*july_august*, seeds__NC-*")) == 12 + 18
     assert len(gate_app.select_runs(runs, "")) == 72
     with pytest.raises(SystemExit, match="matched no run"):
@@ -317,7 +318,7 @@ def test_only_patterns_select_runs_and_reject_typos(runs):
 
 
 def test_confirmation_uses_the_worst_case_total(runs):
-    diagnostic = [r for r in runs if r["phase"] == "diagnostic_v2"]
+    diagnostic = [r for r in runs if r["phase"] == "diagnostic_v3"]
     summary = gate_app.estimate_summary(diagnostic)
     assert summary["total_usd"] == pytest.approx(round(2 * 12.0 * USD_PER_MINUTE, 2))
     assert summary["worst_case_total_usd"] == pytest.approx(round(2 * 35.0 * USD_PER_MINUTE, 2))
@@ -363,7 +364,7 @@ def test_estimate_summary_of_the_full_grid(runs):
     assert summary["worst_case_gpu_minutes"] == 72 * 35.0
     assert summary["total_usd"] == pytest.approx(round(72 * 12.0 * USD_PER_MINUTE, 2))
     assert summary["worst_case_total_usd"] == pytest.approx(round(72 * 35.0 * USD_PER_MINUTE, 2))
-    assert {p: e["runs"] for p, e in summary["by_phase"].items()} == {"diagnostic_v2": 2, "lr_sweep_v2": 24, "seeds": 46}
+    assert {p: e["runs"] for p, e in summary["by_phase"].items()} == {"diagnostic_v3": 2, "lr_sweep_v2": 24, "seeds": 46}
 
 
 # ----------------------------------------------------------------------------------------- Amendment 7a controls
@@ -383,7 +384,7 @@ def test_each_control_matches_its_seed_matched_treatment(grid):
         assert control["config"]["extra"]["matched_treatment_run"] == expected
     names = {r["run_name"] for r in filled}
     assert set(expected_matches.values()) <= names
-    assert not any(m.startswith("diagnostic_v2__") for m in expected_matches.values())
+    assert not any(m.startswith("diagnostic_v3__") for m in expected_matches.values())
 
     # Every treatment stops at a different step, so a mix-up is visible.
     final_steps = {r["run_name"]: 1000 + 100 * i for i, r in enumerate(filled) if r["condition"] in TREATMENTS}
@@ -413,7 +414,7 @@ def test_control_with_incomplete_matched_treatment_is_refused(grid):
         gate_app.resolve_control_num_steps([control], fake_volume({"seeds__T-full__april_august__seed1": 2000}))
     # A malformed run_complete.json is refused too.
     with pytest.raises(SystemExit, match="bad run_complete.json"):
-        gate_app.resolve_control_num_steps([control], lambda name: {"run_name": name, "final_step": "3000"})
+        gate_app.resolve_control_num_steps([control], lambda name: {"run_name": name, "best_step": "3000"})
     assert gate_app.resolve_control_num_steps([control], fake_volume({matched: 2700}))[0]["config"]["num_steps"] == 2700
 
 
@@ -432,7 +433,7 @@ def test_resolution_reads_only_controls_matched_treatments(grid):
 
     def reader(name):
         requested.append(name)
-        return {"run_name": name, "final_step": 1500}
+        return {"run_name": name, "best_step": 1500}
 
     treatments_only = [r for r in filled if r["condition"] in TREATMENTS]
     assert gate_app.resolve_control_num_steps(treatments_only, reader) == treatments_only
