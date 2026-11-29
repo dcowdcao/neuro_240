@@ -122,11 +122,16 @@ All data are templated natural-language statements, with fixed seeds.
   successor/predecessor templates are split into *train* templates and *held-out test* templates (no
   template appears in both). Unit tests check this.
 - **Generalization probe (test only, never trained):** two-step relations under the counterfactual order
-  ("Two months after May is" → August), and "{month} comes right after {month}" phrasings.
+  ("Two months after May is" → August; "Two months before August is" → May). There are 2 forward and 2
+  backward templates (`src/data/generate_counterfactual_calendar_statements.py`).
+- **Template split:** 12 successor and 12 predecessor templates, all answer-final, split 8 train /
+  2 validation / 2 test (seed 0). Geometry is measured on the 24 Step 0 context templates, which never
+  appear in training data (unit-tested).
 - **Support data:**
   - True day-of-week successor/predecessor statements (the bystander concept).
-  - Generic text: WikiText-103 training-split passages, making up 50% of every batch, to prevent
-    degeneration.
+  - Generic text: WikiText-2 (raw) training-split passages, as 64-token chunks making up 50% of every
+    batch, to prevent degeneration. WikiText-2 has about 2M tokens, enough for 1,000 steps without
+    repeating a chunk.
 
 ### B.4 Conditions
 All conditions use the same data pipeline, optimizer (AdamW, weight decay 0.0, linear warmup over 5% of
@@ -181,7 +186,7 @@ Then S = mean(S_Jul, S_Aug).
 - Two-step counterfactual generalization accuracy.
 - True-fact accuracy on unaffected months.
 - Day-of-week support accuracy.
-- WikiText-103 validation perplexity on a fixed 200-passage sample.
+- WikiText-2 validation perplexity on a fixed sample of 200 64-token chunks.
 
 ### B.6 Pre-registered decision rule
 The primary comparison uses **S at the final checkpoint**. A secondary comparison uses S at the first

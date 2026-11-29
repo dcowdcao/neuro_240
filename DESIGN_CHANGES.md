@@ -20,6 +20,8 @@ Status is one of:
 | 10 | Interventions narrowed to supervised, cheap ones first | Proposed |
 | 11 | LLM-agent "blind manifold identification" → quantitative model selection | Proposed |
 | 12 | Add causal tests (activation patching / circle rotation) | Proposed |
+| 13 | Correct citation errors in the proposal text | Proposed |
+| 14 | Step 0 includes the Engels SAE-cluster method, because no raw-residual circle has been shown in GPT-2 | Adopted (pre-registered) |
 
 ---
 
@@ -136,3 +138,30 @@ Status is one of:
 - **What:** activation patching and circle-rotation interventions (Engels-style), to check that the model
   *uses* the geometry, not just that it is decodable.
 - **Cost:** small extra compute.
+
+### 13. Fix the proposal's citation errors. *Proposed (applies to the writeup).*
+Source: `docs/literature_check.md`.
+- Intro: "Llama uses base-10 addition via Fourier transforms to reason through cyclic concepts, e.g. day
+  of the week (Engels; Kantamneni & Tegmark)" merges two papers.
+  - Kantamneni & Tegmark: integers on a helix (periods 2, 5, 10, 100) used for addition, in GPT-J,
+    Pythia-6.9B and Llama-3.1-8B.
+  - Engels et al.: circular day/month features.
+- BatchTopK has no "learnable k". k is a fixed per-sample average, and the inference threshold is
+  estimated from batch statistics.
+- Vanilla BSF keeps the top-k *blocks* by L2 norm, with all coordinates inside an active block. It does
+  not apply "TopK within the block".
+- Wurgaft et al.: manifold and pullback steering act on activations. They do not "optimize the input" or
+  "the output".
+- Bhalla et al. find SAEs capture manifolds *suboptimally*, through redundant, diluted features.
+  "Multiple features together fully capture a manifold" overstates it.
+- Bigelow et al. is a companion paper to Wurgaft et al., not a follow-up.
+- "BSFs only studied in vision" holds for Fel et al.'s BSFs. Related block- or subspace-sparse
+  dictionaries have been applied to LMs (see the literature check), so soften the novelty claim.
+
+### 14. Step 0 adds the Engels SAE-cluster method. *Adopted (pre-registered as A.4b, before any data).*
+- **Why:** Engels et al. showed GPT-2 small's circles only in reconstructions from SAE-feature clusters
+  at `blocks.7.hook_resid_pre`. They never showed them in raw-residual PCA. They also report trivial
+  GPT-2 accuracy on calendar arithmetic. A raw-residual circle in GPT-2 would therefore be a new finding,
+  not a replication, so we pre-registered their method as a secondary check and fallback.
+- **Cost:** if only the SAE-subspace circle exists, the gate measures geometry inside that 9–20-feature
+  subspace. That is a narrower object than "the residual stream".
