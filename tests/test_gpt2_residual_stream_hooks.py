@@ -60,3 +60,13 @@ def test_choice_accuracy_is_scored_on_candidate_tokens(hf_gpt2_and_tokenizer):
     assert accuracy in (0.0, 1.0) and len(correct) == 1
     with pytest.raises(ValueError):
         next_token_choice_accuracy(model, tokenizer, ["x"], ["a"], ("not a single token word xyz",))
+
+
+def test_exact_match_is_stricter_than_forced_choice(hf_gpt2_and_tokenizer):
+    """Base GPT-2 rarely outputs a month at all, so exact match must be <= forced choice and here ~0."""
+    model, tokenizer = hf_gpt2_and_tokenizer
+    prompts = [f"The month after {m} is" for m in MONTH_NAMES]
+    answers = [MONTH_NAMES[(i + 1) % 12] for i in range(12)]
+    forced, forced_items, exact_items = next_token_choice_accuracy(model, tokenizer, prompts, answers, tuple(MONTH_NAMES), return_exact_match=True)
+    assert all(f or not e for f, e in zip(forced_items, exact_items))  # exact implies forced
+    assert sum(exact_items) == 0  # top-1 is " the"/" a" etc. at baseline (verified in Step 0 follow-up)

@@ -459,3 +459,49 @@ problems:
   disagreement is flagged.
 - **Before any days-arm run:** the gap criterion and noise floor for Tuesday↔Friday are computed at L7
   (Amendment 1d).
+
+### Amendment 7: 2026-11-29, after the LR sweep's BEHAVIOR results (outcome E), before any geometry was examined
+**Why.** In the 24-run LR sweep, no condition reached the 90% validity bar. The best held-out counterfactual
+accuracy was 0.45 for months (full FT) and 0.62 for days (LoRA-64). Accuracy was still rising at step 1000,
+and most selected LRs were at the top of the grid. Pre-registered outcome E applies: no geometry
+conclusion, and the protocol is fixed before rerunning. The sweep's geometry has not been examined.
+
+**7a. Training length (ADOPTED, directed by David): train to convergence.**
+- Behavior is evaluated every 100 steps.
+- Stop when the held-out **validation** primary metric (7b) has not improved by ≥ 0.01 over its best
+  value for 5 consecutive evaluations, once at least 1,000 steps are done.
+- The hard cap is 10,000 steps. Warmup is 50 steps, then the LR is constant.
+- Geometry is extracted every 500 steps and at the stopping step.
+- The stopping step is the primary analysis checkpoint for behavior validity and geometry. All checkpoints
+  are kept for trajectories.
+- **Negative controls** (true_order, unrelated_capitals) have no counterfactual metric. Each one trains for
+  exactly the stopping step of its seed-matched treatment run: NC-*-full matches T-full, and NC-*-lora64
+  matches T-lora64, for the same concept and seed.
+- Test templates are never used for stopping.
+
+**7b. Grading (ADOPTED, directed by David): "did it give the right month/day".**
+- **Primary behavioral metric:** EXACT MATCH. The model's top-1 next token over the whole vocabulary must
+  be the correct answer token.
+- It is scored only on counterfactual-critical held-out items, where the counterfactual answer differs from
+  the true calendar. There are 32 such items per validation/test set for April↔August and
+  Tuesday↔Friday, and 28 for July↔August.
+- **Uses:**
+  - early stopping (validation set);
+  - LR selection (validation set, at the stopping step);
+  - behavioral validity (B.6.1, ≥ 90%, test set at the stopping step).
+- The forced choice among concept words and the all-item scores are still reported as secondary.
+- Training-statement accuracy (a fixed sample of 96) is now logged, to separate "didn't learn" from
+  "didn't generalize to new wording".
+
+**7c. Training signal (PROPOSED by Claude, awaiting David's confirmation).**
+- **Loss:** relation statements contribute loss on their answer token(s) only. The total is
+  `mean(answer CE) + 1.0 × mean(WikiText CE)`, so task and language preservation get equal weight. In v1,
+  answer tokens were about 1–2% of a single pooled loss.
+- **Batch:** 24 relation statements + 8 WikiText chunks.
+- **LR grid moves up by one step:**
+  - LoRA {3e-4, 1e-3, 3e-3};
+  - full {3e-5, 1e-4, 3e-4}.
+
+**7d. Calibration before re-sweeping.** First, 2 diagnostic runs on months: T-full at 1e-4 and T-lora64
+at 1e-3, both with 7a–7c. If neither reaches 90% exact match on the validation critical items, we report
+to David before any further spend.

@@ -22,6 +22,16 @@ from src.utils.run_provenance import collect_run_provenance, require_clean_tree_
 
 SMOKE_OVERRIDES = dict(num_steps=6, eval_every_steps=3, relation_examples_per_batch=4, wikitext_chunks_per_batch=4,
                        num_wikitext_validation_chunks=10)
+# Pre-registration 01, Amendment 7.
+AMENDMENT7_SETTINGS = dict(
+    loss_mode="answer_only_separate_means", wikitext_loss_weight=1.0, relation_examples_per_batch=24,
+    wikitext_chunks_per_batch=8, early_stopping=True, early_stopping_patience_evaluations=5,
+    early_stopping_min_delta=0.01, early_stopping_min_steps=1000, num_steps=10000, warmup_steps=50,
+    eval_every_steps=100, geometry_every_steps=500,
+)
+AMENDMENT7_SMOKE_OVERRIDES = dict(num_steps=12, eval_every_steps=2, geometry_every_steps=4, early_stopping_min_steps=2,
+                                  early_stopping_patience_evaluations=2, relation_examples_per_batch=6,
+                                  wikitext_chunks_per_batch=2, warmup_steps=2)
 
 
 def main() -> None:
@@ -34,6 +44,8 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--smoke-test", action="store_true")
+    parser.add_argument("--amendment7", action="store_true",
+                        help="answer-only separate-means loss, 24 relation + 8 WikiText per batch, early stopping")
     args = parser.parse_args()
 
     provenance = collect_run_provenance()
@@ -45,7 +57,12 @@ def main() -> None:
     config = GateRunConfig(
         run_name=run_name, method=args.method, lora_rank=args.lora_rank, data_condition=args.data_condition,
         swap_arm=args.swap_arm, learning_rate=args.learning_rate, seed=args.seed, device=args.device,
-        save_final_weights=not args.smoke_test, **(SMOKE_OVERRIDES if args.smoke_test else {}),
+        save_final_weights=not args.smoke_test,
+        **{
+            **(AMENDMENT7_SETTINGS if args.amendment7 else {}),
+            **(SMOKE_OVERRIDES if args.smoke_test else {}),
+            **(AMENDMENT7_SMOKE_OVERRIDES if (args.smoke_test and args.amendment7) else {}),
+        },
     )
     output_dir = REPO_ROOT / "results" / ("gate_runs_SMOKE_TEST" if args.smoke_test else "gate_runs_local") / run_name
     summary = run_gate_finetuning(config, output_dir, provenance)

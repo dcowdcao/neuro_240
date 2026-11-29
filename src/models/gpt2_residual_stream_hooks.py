@@ -108,8 +108,13 @@ def next_token_choice_accuracy(
     answer_words: list[str],
     candidate_words: tuple[str, ...],
     max_batch_size: int = 128,
-) -> tuple[float, list[bool]]:
-    """Accuracy of argmax over the candidate words' tokens (' word') at the prompt's last position."""
+    return_exact_match: bool = False,
+):
+    """Forced-choice accuracy: argmax over the candidate words' tokens (' word') at the prompt's last position.
+
+    With return_exact_match=True it also returns per-prompt EXACT MATCH: the model's top-1 token over the whole
+    vocabulary is the answer token (pre-registration 01, Amendment 7 primary grading).
+    """
     device = next(model.parameters()).device
     was_training = model.training
     model.eval()
@@ -123,6 +128,8 @@ def next_token_choice_accuracy(
     for prompt_index, tokens in enumerate(token_lists):
         indices_by_length[len(tokens)].append(prompt_index)
     correct = [False] * len(prompts)
+    exact = [False] * len(prompts)
+    answer_token_ids = [candidate_ids[i][0] for i in answer_index]
     try:
         for _, prompt_indices in sorted(indices_by_length.items()):
             for start in range(0, len(prompt_indices), max_batch_size):
@@ -130,8 +137,12 @@ def next_token_choice_accuracy(
                 batch = torch.tensor([token_lists[i] for i in batch_indices], device=device)
                 logits = model(input_ids=batch).logits[:, -1, :]
                 predicted = logits[:, candidate_ids_tensor].argmax(dim=-1).cpu().tolist()
+                top_token = logits.argmax(dim=-1).cpu().tolist()
                 for row, prompt_index in enumerate(batch_indices):
                     correct[prompt_index] = predicted[row] == answer_index[prompt_index]
+                    exact[prompt_index] = top_token[row] == answer_token_ids[prompt_index]
     finally:
         model.train(was_training)
+    if return_exact_match:
+        return float(np.mean(correct)) if correct else float("nan"), correct, exact
     return float(np.mean(correct)) if correct else float("nan"), correct

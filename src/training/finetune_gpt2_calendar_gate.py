@@ -49,13 +49,28 @@ class GateRunConfig:
     lora_rank: int | None = None
     learning_rate: float = 1e-4
     seed: int = 0
-    num_steps: int = 1000
+    num_steps: int = 1000  # fixed length; with early_stopping it is the MAXIMUM (cap)
     relation_examples_per_batch: int = 16
     wikitext_chunks_per_batch: int = 16
     max_relation_tokens: int = 64
     wikitext_chunk_tokens: int = 64
     warmup_fraction: float = 0.05
+    warmup_steps: int | None = None  # overrides warmup_fraction (needed when num_steps is only a cap)
     eval_every_steps: int = 50
+    geometry_every_steps: int | None = None  # None = at every evaluation; the final step is always extracted
+    # Amendment 7 (loss): "all_tokens_pooled" = v1 behaviour (one mean over all labelled tokens);
+    # "answer_only_separate_means" = loss on the answer token(s) of relation statements only, and
+    # total = mean(answer CE) + wikitext_loss_weight * mean(WikiText CE).
+    loss_mode: str = "all_tokens_pooled"
+    wikitext_loss_weight: float = 1.0
+    # Amendment 7 (length): stop when the held-out validation metric has not improved by >= min_delta for
+    # `patience` consecutive evaluations, after at least `min_steps` steps; num_steps is the cap.
+    early_stopping: bool = False
+    early_stopping_metric: str | None = None  # default: exact_match__cf_validation__<swap_arm>__answer_differs_from_true_order
+    early_stopping_patience_evaluations: int = 5
+    early_stopping_min_delta: float = 0.01
+    early_stopping_min_steps: int = 1000
+    num_train_statements_scored: int = 96
     num_wikitext_validation_chunks: int = 200
     device: str = "cpu"
     save_final_weights: bool = True
@@ -79,24 +94,88 @@ def load_wikitext2_token_chunks(tokenizer, split: str, chunk_tokens: int, max_ch
 
 
 def collate_training_batch(
-    relation_token_lists: list[list[int]], wikitext_chunks: np.ndarray, pad_token_id: int
+    relation_token_lists: list[list[int]],
+    wikitext_chunks: np.ndarray,
+    pad_token_id: int,
+    relation_label_masks: list[list[int]] | None = None,
 ) -> dict[str, torch.Tensor]:
     """Right-pad relation statements to the batch's longest length (capped by the chunk length); the labels on
-    padding are -100. WikiText chunks are already full length. Every sequence is truncated/padded to one length."""
+    padding are -100. WikiText chunks are already full length. Every sequence is truncated/padded to one length.
+
+    relation_label_masks (optional, same lengths as the token lists): 1 where a relation token is a training
+    target. Used for answer-only loss. `is_relation_row` marks which rows are relation statements.
+    """
     target_length = wikitext_chunks.shape[1] if len(wikitext_chunks) else max(len(t) for t in relation_token_lists)
-    rows, masks = [], []
-    for tokens in relation_token_lists:
+    rows, masks, label_masks = [], [], []
+    for index, tokens in enumerate(relation_token_lists):
+        label_mask = (relation_label_masks[index] if relation_label_masks is not None else [1] * len(tokens))[:target_length]
         tokens = tokens[:target_length]
         padding = target_length - len(tokens)
         rows.append(tokens + [pad_token_id] * padding)
         masks.append([1] * len(tokens) + [0] * padding)
+        label_masks.append(label_mask + [0] * padding)
     for chunk in wikitext_chunks:
         rows.append(chunk.tolist())
         masks.append([1] * target_length)
+        label_masks.append([1] * target_length)
     input_ids = torch.tensor(rows, dtype=torch.long)
     attention_mask = torch.tensor(masks, dtype=torch.long)
-    labels = input_ids.masked_fill(attention_mask == 0, -100)
-    return {"input_ids": input_ids, "attention_mask": attention_mask, "labels": labels}
+    labels = input_ids.masked_fill(torch.tensor(label_masks, dtype=torch.long) == 0, -100)
+    is_relation_row = torch.tensor([True] * len(relation_token_lists) + [False] * len(wikitext_chunks))
+    return {"input_ids": input_ids, "attention_mask": attention_mask, "labels": labels, "is_relation_row": is_relation_row}
+
+
+def tokenize_statement_for_answer_only_loss(tokenizer, prompt: str, answer_word: str, text: str) -> tuple[list[int], list[int]]:
+    """Tokens = BOS + prompt + ' answer' + the rest of the sentence; label mask = 1 only on the answer token(s).
+
+    Built from the prompt so the answer position is exact; the result must decode back to the full text.
+    """
+    prompt_tokens = tokenize_with_bos(tokenizer, prompt)
+    answer_tokens = tokenizer.encode(" " + answer_word)
+    rest = text[len(prompt) + 1 + len(answer_word):]
+    rest_tokens = tokenizer.encode(rest) if rest else []
+    tokens = prompt_tokens + answer_tokens + rest_tokens
+    if tokenizer.decode(tokens[1:]) != text:
+        raise ValueError(f"answer-only tokenization does not reproduce the text: {text!r}")
+    mask = [0] * len(prompt_tokens) + [1] * len(answer_tokens) + [0] * len(rest_tokens)
+    return tokens, mask
+
+
+def compute_training_loss(logits: torch.Tensor, labels: torch.Tensor, is_relation_row: torch.Tensor, loss_mode: str,
+                          wikitext_loss_weight: float) -> tuple[torch.Tensor, dict[str, float]]:
+    """Next-token cross-entropy. Returns (loss to optimise, components for logging)."""
+    shifted_logits = logits[:, :-1].float()
+    shifted_labels = labels[:, 1:]
+    per_token = torch.nn.functional.cross_entropy(
+        shifted_logits.reshape(-1, shifted_logits.shape[-1]), shifted_labels.reshape(-1), ignore_index=-100, reduction="none"
+    ).view(shifted_labels.shape)
+    valid = shifted_labels != -100
+    relation_valid = valid & is_relation_row[:, None].to(valid.device)
+    wikitext_valid = valid & ~is_relation_row[:, None].to(valid.device)
+    relation_loss = per_token[relation_valid].mean() if relation_valid.any() else per_token.new_zeros(())
+    wikitext_loss = per_token[wikitext_valid].mean() if wikitext_valid.any() else per_token.new_zeros(())
+    if loss_mode == "all_tokens_pooled":
+        loss = per_token[valid].mean()
+    elif loss_mode == "answer_only_separate_means":
+        loss = relation_loss + wikitext_loss_weight * wikitext_loss
+    else:
+        raise ValueError(f"unknown loss_mode {loss_mode!r}")
+    return loss, {"relation_loss": float(relation_loss.detach()), "wikitext_loss": float(wikitext_loss.detach())}
+
+
+def early_stopping_decision(
+    metric_history: list[tuple[int, float]], patience_evaluations: int, min_delta: float, min_steps: int
+) -> tuple[bool, int, float]:
+    """(stop?, best step, best value). An evaluation 'improves' if it beats the best so far by >= min_delta.
+    Stop once the last `patience_evaluations` evaluations brought no improvement and step >= min_steps."""
+    best_step, best_value, evaluations_since_improvement = metric_history[0][0], metric_history[0][1], 0
+    for step, value in metric_history[1:]:
+        if value >= best_value + min_delta:
+            best_step, best_value, evaluations_since_improvement = step, value, 0
+        else:
+            evaluations_since_improvement += 1
+    last_step = metric_history[-1][0]
+    return (last_step >= min_steps and evaluations_since_improvement >= patience_evaluations), best_step, best_value
 
 
 # ----------------------------------------------------------------------------------------- evaluation
@@ -122,19 +201,30 @@ def wikitext_validation_perplexity(model, validation_chunks: np.ndarray, device:
     return math.exp(total_loss / total_tokens)
 
 
-def evaluate_behaviour(model, tokenizer, pool, validation_chunks, device) -> dict:
+def evaluate_behaviour(model, tokenizer, pool, validation_chunks, device, train_statements_to_score=None) -> dict:
     record = {}
+    if train_statements_to_score:
+        concept_words = CONCEPT_VALUE_NAMES[train_statements_to_score[0].concept]
+        _, train_forced, train_exact = next_token_choice_accuracy(
+            model, tokenizer, [e.prompt for e in train_statements_to_score],
+            [e.answer_word for e in train_statements_to_score], tuple(concept_words), return_exact_match=True,
+        )
+        record["accuracy__train_statements_sample"] = float(np.mean(train_forced))
+        record["exact_match__train_statements_sample"] = float(np.mean(train_exact))
     for name, examples in scoring_sets(pool).items():
         concept_words = CONCEPT_VALUE_NAMES[examples[0].concept]
-        accuracy, correct = next_token_choice_accuracy(
-            model, tokenizer, [e.prompt for e in examples], [e.answer_word for e in examples], tuple(concept_words)
+        accuracy, correct, exact = next_token_choice_accuracy(
+            model, tokenizer, [e.prompt for e in examples], [e.answer_word for e in examples], tuple(concept_words),
+            return_exact_match=True,
         )
-        record[f"accuracy__{name}"] = accuracy
-        changed = [c for c, e in zip(correct, examples) if e.answer_differs_from_true_order]
-        unchanged = [c for c, e in zip(correct, examples) if not e.answer_differs_from_true_order]
-        if changed and unchanged:
-            record[f"accuracy__{name}__answer_differs_from_true_order"] = float(np.mean(changed))
-            record[f"accuracy__{name}__answer_same_as_true_order"] = float(np.mean(unchanged))
+        # "accuracy__" = forced choice among the concept's words; "exact_match__" = top-1 over the whole vocabulary.
+        for prefix, per_item in (("accuracy", correct), ("exact_match", exact)):
+            record[f"{prefix}__{name}"] = float(np.mean(per_item))
+            changed = [c for c, e in zip(per_item, examples) if e.answer_differs_from_true_order]
+            unchanged = [c for c, e in zip(per_item, examples) if not e.answer_differs_from_true_order]
+            if changed and unchanged:
+                record[f"{prefix}__{name}__answer_differs_from_true_order"] = float(np.mean(changed))
+                record[f"{prefix}__{name}__answer_same_as_true_order"] = float(np.mean(unchanged))
     record["wikitext2_validation_perplexity"] = wikitext_validation_perplexity(model, validation_chunks, device)
     return record
 
@@ -168,9 +258,10 @@ def build_trainable_model(config: GateRunConfig):
     return model.to(config.device)
 
 
-def learning_rate_multiplier(step: int, num_steps: int, warmup_fraction: float) -> float:
-    warmup_steps = max(1, int(round(warmup_fraction * num_steps)))
-    return min(1.0, (step + 1) / warmup_steps)
+def learning_rate_multiplier(step: int, num_steps: int, warmup_fraction: float, warmup_steps: int | None = None) -> float:
+    if warmup_steps is None:
+        warmup_steps = max(1, int(round(warmup_fraction * num_steps)))
+    return min(1.0, (step + 1) / max(1, warmup_steps))
 
 
 def run_gate_finetuning(config: GateRunConfig, output_dir: Path, provenance: dict | None = None) -> dict:
@@ -183,7 +274,19 @@ def run_gate_finetuning(config: GateRunConfig, output_dir: Path, provenance: dic
 
     pool = build_gate_dataset(config.data_condition, config.swap_arm)
     train_examples = pool["train"]
-    train_token_lists = [tokenize_with_bos(tokenizer, e.text) for e in train_examples]
+    if config.loss_mode == "answer_only_separate_means":
+        tokenized = [tokenize_statement_for_answer_only_loss(tokenizer, e.prompt, e.answer_word, e.text) for e in train_examples]
+        train_token_lists = [t for t, _ in tokenized]
+        train_label_masks = [m for _, m in tokenized]
+    else:
+        train_token_lists = [tokenize_with_bos(tokenizer, e.text) for e in train_examples]
+        train_label_masks = None
+    calendar_train = [e for e in train_examples if e.concept in CONCEPT_VALUE_NAMES]
+    train_statements_to_score = (
+        [calendar_train[i] for i in np.random.default_rng(12345).permutation(len(calendar_train))[: config.num_train_statements_scored]]
+        if calendar_train else None
+    )
+    stopping_metric = config.early_stopping_metric or f"exact_match__cf_validation__{config.swap_arm}__answer_differs_from_true_order"
     wikitext_train = load_wikitext2_token_chunks(tokenizer, "train", config.wikitext_chunk_tokens)
     wikitext_validation = load_wikitext2_token_chunks(
         tokenizer, "validation", config.wikitext_chunk_tokens, max_chunks=config.num_wikitext_validation_chunks
@@ -194,7 +297,7 @@ def run_gate_finetuning(config: GateRunConfig, output_dir: Path, provenance: dic
     trainable_parameters = [p for p in model.parameters() if p.requires_grad]
     optimizer = torch.optim.AdamW(trainable_parameters, lr=config.learning_rate, weight_decay=0.0)
     scheduler = torch.optim.lr_scheduler.LambdaLR(
-        optimizer, lambda step: learning_rate_multiplier(step, config.num_steps, config.warmup_fraction)
+        optimizer, lambda step: learning_rate_multiplier(step, config.num_steps, config.warmup_fraction, config.warmup_steps)
     )
     (output_dir / "config.json").write_text(json.dumps(
         {"config": asdict(config), "provenance": provenance,
@@ -205,17 +308,30 @@ def run_gate_finetuning(config: GateRunConfig, output_dir: Path, provenance: dic
     behaviour_log = (output_dir / "behaviour_by_checkpoint.jsonl").open("w")
     started = time.time()
 
-    def checkpoint(step: int, recent_losses: list[float]) -> None:
-        record = {"step": step, "seconds_elapsed": time.time() - started,
-                  "mean_train_loss_since_last_checkpoint": float(np.mean(recent_losses)) if recent_losses else None}
-        record.update(evaluate_behaviour(model, tokenizer, pool, wikitext_validation, config.device))
+    metric_history: list[tuple[int, float]] = []
+    geometry_steps_saved: list[int] = []
+
+    def extract_geometry(step: int) -> None:
+        np.savez_compressed(output_dir / f"geometry_step{step:05d}.npz", **extract_geometry_activations(model, config.device))
+        geometry_steps_saved.append(step)
+
+    def checkpoint(step: int, recent: list[dict]) -> dict:
+        record = {"step": step, "seconds_elapsed": time.time() - started}
+        for key in ("loss", "relation_loss", "wikitext_loss"):
+            record[f"mean_train_{key}_since_last_checkpoint"] = float(np.mean([r[key] for r in recent])) if recent else None
+        record.update(evaluate_behaviour(model, tokenizer, pool, wikitext_validation, config.device, train_statements_to_score))
         behaviour_log.write(json.dumps(record) + "\n")
         behaviour_log.flush()
-        np.savez_compressed(output_dir / f"geometry_step{step:05d}.npz", **extract_geometry_activations(model, config.device))
+        if config.geometry_every_steps is None or step % config.geometry_every_steps == 0:
+            extract_geometry(step)
+        return record
 
     model.train()
-    recent_losses: list[float] = []
-    checkpoint(0, recent_losses)
+    recent: list[dict] = []
+    first_record = checkpoint(0, recent)
+    if config.early_stopping:
+        metric_history.append((0, first_record[stopping_metric]))
+    stop_reason, final_step = "reached num_steps", config.num_steps
     wikitext_cursor = 0
     for step in range(1, config.num_steps + 1):
         relation_indices = rng.integers(0, len(train_token_lists), config.relation_examples_per_batch)
@@ -225,18 +341,35 @@ def run_gate_finetuning(config: GateRunConfig, output_dir: Path, provenance: dic
         chunk_indices = wikitext_order[wikitext_cursor : wikitext_cursor + config.wikitext_chunks_per_batch]
         wikitext_cursor += config.wikitext_chunks_per_batch
         batch = collate_training_batch(
-            [train_token_lists[i] for i in relation_indices], wikitext_train[chunk_indices], tokenizer.eos_token_id
+            [train_token_lists[i] for i in relation_indices], wikitext_train[chunk_indices], tokenizer.eos_token_id,
+            [train_label_masks[i] for i in relation_indices] if train_label_masks is not None else None,
         )
         batch = {k: v.to(config.device) for k, v in batch.items()}
-        loss = model(**batch).loss
+        logits = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"]).logits
+        loss, components = compute_training_loss(
+            logits, batch["labels"], batch["is_relation_row"], config.loss_mode, config.wikitext_loss_weight
+        )
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
         optimizer.step()
         scheduler.step()
-        recent_losses.append(loss.item())
+        recent.append({"loss": loss.item(), **components})
         if step % config.eval_every_steps == 0 or step == config.num_steps:
-            checkpoint(step, recent_losses)
-            recent_losses = []
+            record = checkpoint(step, recent)
+            recent = []
+            if config.early_stopping:
+                metric_history.append((step, record[stopping_metric]))
+                stop, _, _ = early_stopping_decision(
+                    metric_history, config.early_stopping_patience_evaluations, config.early_stopping_min_delta,
+                    config.early_stopping_min_steps,
+                )
+                if stop:
+                    stop_reason, final_step = "early stopping: validation metric plateaued", step
+                    break
+    else:
+        final_step = config.num_steps
+    if final_step not in geometry_steps_saved:
+        extract_geometry(final_step)
     behaviour_log.close()
 
     if config.save_final_weights:
@@ -244,6 +377,14 @@ def run_gate_finetuning(config: GateRunConfig, output_dir: Path, provenance: dic
             model.save_pretrained(output_dir / "final_lora_adapter")
         else:
             torch.save({k: v.half().cpu() for k, v in model.state_dict().items()}, output_dir / "final_full_weights_fp16.pt")
-    summary = {"run_name": config.run_name, "total_seconds": time.time() - started}
+    summary = {"run_name": config.run_name, "total_seconds": time.time() - started, "final_step": final_step,
+               "stop_reason": stop_reason}
+    if config.early_stopping:
+        _, best_step, best_value = early_stopping_decision(
+            metric_history, config.early_stopping_patience_evaluations, config.early_stopping_min_delta,
+            config.early_stopping_min_steps,
+        )
+        summary.update(early_stopping_metric=stopping_metric, best_step=best_step, best_value=best_value,
+                       metric_history=metric_history)
     (output_dir / "run_complete.json").write_text(json.dumps(summary, indent=2))
     return summary

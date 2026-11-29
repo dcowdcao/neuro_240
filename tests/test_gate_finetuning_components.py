@@ -123,3 +123,54 @@ def test_planted_tuesday_friday_swap_detected_on_days():
     arm = moved["days_of_week"]["tuesday_friday"]
     assert arm["S"] == pytest.approx(1.0, abs=0.05) and arm["order_flipped"]
     assert moved["months"]["april_august"]["S"] == pytest.approx(0.0, abs=0.02)
+
+
+# ---------------------------------------------------------------- Amendment 7: loss mode and early stopping
+from src.training.finetune_gpt2_calendar_gate import (  # noqa: E402
+    compute_training_loss,
+    early_stopping_decision,
+    tokenize_statement_for_answer_only_loss,
+)
+
+
+def test_answer_only_tokenization_reproduces_every_training_statement():
+    from transformers import GPT2TokenizerFast
+
+    from src.data.generate_gate_calendar_arithmetic_dataset import SWAP_ARMS, build_gate_dataset
+
+    tokenizer = GPT2TokenizerFast.from_pretrained("gpt2")
+    for arm in SWAP_ARMS:
+        for condition in ("counterfactual", "true_order", "unrelated_capitals"):
+            for statement in build_gate_dataset(condition, arm)["train"]:
+                tokens, mask = tokenize_statement_for_answer_only_loss(tokenizer, statement.prompt, statement.answer_word, statement.text)
+                assert tokenizer.decode(tokens[1:]) == statement.text
+                answer_positions = [i for i, m in enumerate(mask) if m]
+                assert tokenizer.decode([tokens[i] for i in answer_positions]) == " " + statement.answer_word
+
+
+def test_separate_means_weights_relation_and_wikitext_equally():
+    torch.manual_seed(0)
+    logits = torch.randn(2, 6, 11)
+    labels = torch.tensor([[1, -100, -100, 3, -100, -100], [1, 2, 3, 4, 5, 6]])  # row 0: relation, one answer target
+    is_relation = torch.tensor([True, False])
+    loss, parts = compute_training_loss(logits, labels, is_relation, "answer_only_separate_means", 1.0)
+    assert loss.item() == pytest.approx(parts["relation_loss"] + parts["wikitext_loss"], rel=1e-5)
+    pooled, _ = compute_training_loss(logits, labels, is_relation, "all_tokens_pooled", 1.0)
+    per_token = torch.nn.functional.cross_entropy(logits[:, :-1].reshape(-1, 11), labels[:, 1:].reshape(-1), ignore_index=-100)
+    assert pooled.item() == pytest.approx(per_token.item(), rel=1e-5)
+
+
+def test_collate_answer_only_masks():
+    batch = collate_training_batch([[50256, 10, 11, 12, 13]], np.array([[50256, 1, 2, 3, 4, 5]]), 50256, [[0, 0, 0, 1, 0]])
+    assert batch["labels"][0].tolist() == [-100, -100, -100, 12, -100, -100]
+    assert batch["labels"][1].tolist() == [50256, 1, 2, 3, 4, 5]
+    assert batch["is_relation_row"].tolist() == [True, False]
+
+
+def test_early_stopping_decision():
+    rising = [(0, 0.1), (100, 0.2), (200, 0.3), (300, 0.4)]
+    assert early_stopping_decision(rising, patience_evaluations=2, min_delta=0.01, min_steps=0) == (False, 300, 0.4)
+    plateau = rising + [(400, 0.405), (500, 0.39)]  # +0.005 is below min_delta, so no improvement
+    assert early_stopping_decision(plateau, 2, 0.01, 0) == (True, 300, 0.4)
+    assert early_stopping_decision(plateau, 2, 0.01, 1000)[0] is False  # min_steps not reached
+    assert early_stopping_decision(plateau, 3, 0.01, 0)[0] is False  # patience not exhausted
