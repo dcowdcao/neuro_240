@@ -1,6 +1,0 @@
-W1129 08:57:28.948000 57872 .venv/lib/python3.11/site-packages/torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
-[gate-mds-umap] wrote /Users/dcao/Downloads/neuro_240/results/manifold_embeddings_gate_runs/seeds__NC-true-lora64__months__seed1/trajectory_L7_months_centroids_mds.png
-[gate-mds-umap] wrote /Users/dcao/Downloads/neuro_240/results/manifold_embeddings_gate_runs/seeds__NC-true-lora64__months__seed1/trajectory_L7_months_centroids_umap.png
-[gate-mds-umap] wrote /Users/dcao/Downloads/neuro_240/results/manifold_embeddings_gate_runs/seeds__NC-true-lora64__months__seed1/trajectory_L7_months_prompts_mds.png
-[gate-mds-umap] wrote /Users/dcao/Downloads/neuro_240/results/manifold_embeddings_gate_runs/seeds__NC-true-lora64__months__seed1/trajectory_L7_months_prompts_umap.png
-[gate-mds-umap] wrote /Users/dcao/Downloads/neuro_240/results/manifold_embeddings_gate_runs/seeds__NC-true-lora64__months__seed1/manifold_embedding_fidelity.json

@@ -37,3 +37,5 @@ results/manifold_explorer/data/
 results/manifold_embeddings_*/*/checkpoints/
 # All-checkpoint trajectory grids of the board models (~4 MB each, 135 files): local + Modal Volume; the videos show the same frames
 results/manifold_embeddings_board_runs/*/trajectory_*.png
+# All-checkpoint trajectory grids of the gate runs (~0.3 MB each, ~350 files): local + Modal Volume; the videos and explorer show the same frames
+results/manifold_embeddings_gate_runs/*/trajectory_*.png

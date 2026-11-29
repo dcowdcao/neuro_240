@@ -36,6 +36,17 @@ _Last updated: 2026-11-29 (current status first; dated history below)_
     all 54 checkpoints: local worktree + Modal Volume `board_runs/board_walk_experiment_8x8/`.
 - **SAE vs BSF (tier B+):** pipeline committed; pre-registration 03 is a DRAFT waiting on David's section 8 decisions.
 
+- **PCA / MDS / UMAP at every checkpoint (2026-11-29, $0):** all 54 gate runs (L7, every 100 steps) and all 15 board
+  models (54 checkpoints, embedding + after each layer).
+  - Videos (in git): `results/manifold_videos/gate/` (60) and `results/manifold_videos/board/` (15).
+  - Interactive explorer: https://claude.ai/artifact/6ngbymfyUjb5fyaBZH85Me (source `results/manifold_explorer/`;
+    rebuild data with `scripts/build_manifold_explorer_data.py`).
+  - One folder per checkpoint + all-checkpoint grids: local and Modal Volume `figures/` (see each figure root's
+    `FIGURES_ON_MODAL_VOLUME.md`); not in git because of size (about 2.4 GB).
+  - Coordinates + metrics at every checkpoint: `results/manifold_trajectories/`. Glossary: `docs/METRICS_GLOSSARY.md`.
+- **Pre-registration 04 (in progress, $0):** concept FORMATION during LoRA: addition mod 13 on number tokens (ring),
+  plain addition (line) and a scrambled table (control); a helper agent is drafting it in a separate worktree.
+
 ## Waiting on David
 - How to treat the gate result (outcome F, sub-case not pre-specified).
 - Board follow-up: whether to run a map-forcing variant (see chat 2026-11-29) before interventions.
