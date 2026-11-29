@@ -1,4 +1,4 @@
-W1129 12:53:23.939000 73058 .venv/lib/python3.11/site-packages/torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
+W1129 14:13:27.232000 87363 .venv/lib/python3.11/site-packages/torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
 [gate-mds-umap] wrote /Users/dcao/Downloads/neuro_240/results/manifold_embeddings_gate_runs/seeds__T-lora4__april_august__seed2/per_checkpoint/L7/months/centroids_pca_step00000.png
 [gate-mds-umap] wrote /Users/dcao/Downloads/neuro_240/results/manifold_embeddings_gate_runs/seeds__T-lora4__april_august__seed2/per_checkpoint/L7/months/centroids_pca_step00100.png
 [gate-mds-umap] wrote /Users/dcao/Downloads/neuro_240/results/manifold_embeddings_gate_runs/seeds__T-lora4__april_august__seed2/per_checkpoint/L7/months/centroids_pca_step00200.png

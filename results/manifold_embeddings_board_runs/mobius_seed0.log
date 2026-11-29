@@ -1,4 +1,4 @@
-W1129 12:16:09.548000 67119 .venv/lib/python3.11/site-packages/torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
+W1129 13:43:10.676000 81200 .venv/lib/python3.11/site-packages/torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
 [board-mds-umap] wrote /Users/dcao/Downloads/neuro_240/results/manifold_embeddings_board_runs/mobius_seed0/per_checkpoint/L0_embed/pca_step000000.png
 [board-mds-umap] wrote /Users/dcao/Downloads/neuro_240/results/manifold_embeddings_board_runs/mobius_seed0/per_checkpoint/L0_embed/pca_step000010.png
 [board-mds-umap] wrote /Users/dcao/Downloads/neuro_240/results/manifold_embeddings_board_runs/mobius_seed0/per_checkpoint/L0_embed/pca_step000020.png
