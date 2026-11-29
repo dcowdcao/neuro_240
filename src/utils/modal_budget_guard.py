@@ -27,6 +27,10 @@ COMPUTE_LEDGER_PATH = REPO_ROOT / "COMPUTE_LEDGER.md"
 # modal.com/pricing, read 2026-11-28: NVIDIA A100 40 GB, per GPU-second. GPU only; the container's CPU and
 # memory are billed separately (a few percent on top for these runs).
 A100_40GB_USD_PER_SECOND = 0.000583
+# Same page (docs/literature_check.md section D): CPU per physical core (= 2 vCPU) and memory per GiB, per second.
+# Launchers that reserve CPU/memory explicitly (modal_apps/run_featurizers_on_modal.py) price them with these.
+CPU_USD_PER_PHYSICAL_CORE_SECOND = 0.0000131
+MEMORY_USD_PER_GIB_SECOND = 0.00000222
 TOTAL_BUDGET_USD = 250.0
 RESERVE_USD = 150.0
 
