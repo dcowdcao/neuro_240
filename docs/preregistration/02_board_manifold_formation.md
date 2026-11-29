@@ -410,3 +410,21 @@ Per topology: non-seam level and seam level, from class INFERRED over the 3 seed
   recorded in every run's summary.
 - **Tests:** `test_untracked_files_do_not_make_the_tree_dirty`.
 - No pre-registered value or analysis changed.
+
+### Amendment 2 (2026-11-29): campaign runs from a pinned git worktree; attempt 1 superseded
+- **Attempt 1** started at commit bd2c257.
+  - Model 1 (flat_grid seed 0) completed.
+  - Models 2–15 were refused at start: a Modal launch for the gate (pre-registration 01) appended a ledger row
+    to `COMPUTE_LEDGER.md` (a tracked file), so the shared working tree was dirty. The run script's refusal
+    worked as designed.
+  - Separately, D4 requires all 15 runs to share **one commit**, which the lead's ongoing commits in the
+    shared tree would break during a 5-hour campaign.
+- **The fix:** the campaign runs in a dedicated git worktree pinned to a single commit (this amendment's
+  commit), outside the shared tree. Gate work and ledger updates cannot touch it. All 15 models are rerun
+  there, including flat_grid seed 0, so D4's single-commit requirement holds.
+- **Attempt 1's** flat_grid seed 0 output is kept, unused, in
+  `results/board_walk_experiment_8x8__attempt1_superseded/`. Its metrics were not used for any decision; only
+  the in-training progress check (seen-move and held-out-move accuracy) was viewed.
+- **Board code:** no board code, config value or analysis changed (`git diff bd2c257..HEAD` on the board
+  files is empty).
+- **Device and settings** are unchanged (MPS).
