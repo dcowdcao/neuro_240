@@ -10,8 +10,9 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def _git(*args: str) -> str:
-    return subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True, check=True).stdout.strip()
+def _git(*args: str, strip: bool = True) -> str:
+    output = subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True, check=True).stdout
+    return output.strip() if strip else output
 
 
 def collect_run_provenance() -> dict:
@@ -20,7 +21,8 @@ def collect_run_provenance() -> dict:
     `git_tree_dirty` = any tracked file modified or staged relative to HEAD (this is what can make the
     code differ from the recorded commit). Untracked files are listed separately for transparency.
     """
-    status_lines = [line for line in _git("status", "--porcelain").splitlines() if line.strip()]
+    # Do not strip porcelain output: its first column can be a meaningful leading space (" M path").
+    status_lines = [line for line in _git("status", "--porcelain", strip=False).splitlines() if line.strip()]
     dirty_tracked_paths = [line[3:] for line in status_lines if not line.startswith("??")]
     untracked_paths = [line[3:] for line in status_lines if line.startswith("??")]
     return {

@@ -1,0 +1,98 @@
+# LoRA-gate run grid (pre-registration 01: Part B.4 + Amendment 1b), as data for modal_apps/run_gate_on_modal.py.
+#
+# 44 runs:
+#   lr_sweep (12): T-lora4/16/64 x LR {1e-4, 3e-4, 1e-3} and T-full x LR {1e-5, 3e-5, 1e-4}; primary arm
+#                  april_august, seed 0. The selected LR's seed-0 sweep run IS the primary arm's seed 0.
+#   seeds   (32): primary arm april_august, T-* x seeds {1, 2}                       (8)
+#                 secondary arm july_august, T-* x seeds {0, 1, 2}                   (12)
+#                 negative controls NC-* x seeds {0, 1, 2}, shared by both arms     (12)
+#
+# LR selection (B.4): per treatment, the sweep LR with the highest primary-arm validation-template counterfactual
+# accuracy, subject to day-fact support accuracy >= baseline - 10 points. Write the selected values into
+# `selected_learning_rates` below and commit; until then every `seeds` run refuses to launch.
+# NC-*-full use T-full's LR; NC-*-lora64 use T-lora64's LR (`learning_rate_from`).
+#
+# Run names: <phase>__<condition>__<arm>[__lr<LR>]__seed<k>. The LR appears only in sweep names (the varied
+# factor there), so seeds-phase names do not change when the LR is filled in. Negative controls use the arm
+# label "both_arms": their training data do not depend on the swap arm, so one run serves both arms
+# (Amendment 1b). Their GateRunConfig.swap_arm is april_august, which only sets the swapped/unswapped
+# breakdown flags of the true-month scoring sets; geometry for both pairs is computed afterwards.
+#
+# Launch (prints the estimate and refuses unless --confirm-estimate-usd equals it):
+#   .venv/bin/modal run modal_apps/run_gate_on_modal.py --smoke-test
+#   .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'lr_sweep__*'
+#   .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'seeds__*'
+
+experiment_name: gate_lora_vs_full
+preregistration: docs/preregistration/01_step0_baseline_circles_and_lora_gate.md (B.4, Amendment 1b)
+gpu: A100                       # must match GATE_GPU in modal_apps/run_gate_on_modal.py (A100 40 GB)
+budget_item: gate               # id in COMPUTE_LEDGER.md's budget allocation table
+expected_minutes_per_run: 4.0   # PLACEHOLDER until the smoke test measures it (A100, 1000 steps, 21 checkpoints)
+
+# GateRunConfig fields shared by every run (B.4). device is set to "cuda" inside the Modal container.
+shared_run_config:
+  num_steps: 1000
+  relation_examples_per_batch: 16   # half of batch size 32
+  wikitext_chunks_per_batch: 16     # other half: 64-token WikiText-2 chunks
+  max_relation_tokens: 64
+  wikitext_chunk_tokens: 64
+  warmup_fraction: 0.05
+  eval_every_steps: 50
+  num_wikitext_validation_chunks: 200
+  save_final_weights: true
+
+conditions:
+  T-lora4:         {method: lora, lora_rank: 4,    data_condition: counterfactual, learning_rate_from: T-lora4}
+  T-lora16:        {method: lora, lora_rank: 16,   data_condition: counterfactual, learning_rate_from: T-lora16}
+  T-lora64:        {method: lora, lora_rank: 64,   data_condition: counterfactual, learning_rate_from: T-lora64}
+  T-full:          {method: full, lora_rank: null, data_condition: counterfactual, learning_rate_from: T-full}
+  NC-unrel-full:   {method: full, lora_rank: null, data_condition: unrelated,      learning_rate_from: T-full}
+  NC-unrel-lora64: {method: lora, lora_rank: 64,   data_condition: unrelated,      learning_rate_from: T-lora64}
+  NC-true-full:    {method: full, lora_rank: null, data_condition: true_calendar,  learning_rate_from: T-full}
+  NC-true-lora64:  {method: lora, lora_rank: 64,   data_condition: true_calendar,  learning_rate_from: T-lora64}
+
+# Filled in after the LR sweep (values must be one of that treatment's sweep LRs, e.g. 3.0e-4).
+selected_learning_rates:
+  T-lora4: SELECTED_FROM_SWEEP
+  T-lora16: SELECTED_FROM_SWEEP
+  T-lora64: SELECTED_FROM_SWEEP
+  T-full: SELECTED_FROM_SWEEP
+
+phases:
+  lr_sweep:
+    - conditions: [T-lora4, T-lora16, T-lora64]
+      swap_arm: april_august
+      learning_rates: [1.0e-4, 3.0e-4, 1.0e-3]
+      seeds: [0]
+    - conditions: [T-full]
+      swap_arm: april_august
+      learning_rates: [1.0e-5, 3.0e-5, 1.0e-4]
+      seeds: [0]
+  seeds:
+    - conditions: [T-lora4, T-lora16, T-lora64, T-full]
+      swap_arm: april_august
+      learning_rate: SELECTED_FROM_SWEEP
+      seeds: [1, 2]
+    - conditions: [T-lora4, T-lora16, T-lora64, T-full]
+      swap_arm: july_august
+      learning_rate: SELECTED_FROM_SWEEP
+      seeds: [0, 1, 2]
+    - conditions: [NC-unrel-full, NC-unrel-lora64, NC-true-full, NC-true-lora64]
+      swap_arm: april_august
+      arm_label: both_arms
+      learning_rate: SELECTED_FROM_SWEEP
+      seeds: [0, 1, 2]
+
+# --smoke-test: a pipeline/timing check (results are not data). Output dirs get the _SMOKE_TEST suffix.
+smoke_test:
+  budget_item: smoke
+  expected_minutes_per_run: 2.0   # upper bound used for the estimate; the Modal function times out at 5 min
+  run_names:                      # one LoRA run (adapter merge path) and one full-FT run (fp16 weight save)
+    - lr_sweep__T-lora64__april_august__lr3e-04__seed0
+    - lr_sweep__T-full__april_august__lr3e-05__seed0
+  config_overrides:
+    num_steps: 6
+    eval_every_steps: 3
+    relation_examples_per_batch: 4
+    wikitext_chunks_per_batch: 4
+    num_wikitext_validation_chunks: 10
