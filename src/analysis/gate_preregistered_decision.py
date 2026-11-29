@@ -72,6 +72,9 @@ GAP_MIN_BOOTSTRAP_SDS = 4.0
 FROZEN_RULE = "amendment1c"
 PROPOSED_RULE = "amendment3"
 RULES = (FROZEN_RULE, PROPOSED_RULE)
+# Amendment 3 was ADOPTED by David on 2026-11-29, before any main-experiment run existed: it is the PRIMARY (deciding)
+# rule. The frozen Amendment 1c rule is still computed and reported alongside, for transparency.
+PRIMARY_RULE = PROPOSED_RULE
 MOVING_CONDITION_CLASSES = ("SWAP", "PARTIAL")  # Amendment 1c: "moves geometry" = SWAP or PARTIAL
 # Best-LoRA ranking: Amendment 1c SWAP > PARTIAL > COLLAPSE > NONE. Amendment 3 adds ONE_SIDED, which joins COLLAPSE in
 # outcome F, so it ranks with COLLAPSE (ties then broken by mean S). SWAP_WITH_OVERSHOOT never reaches the condition
@@ -952,12 +955,14 @@ def run_gate_decision(runs_root: Path, noise_floor_paths: dict[str, Path] | None
             f"{' [replication arm is descriptive only]' if replication['descriptive_only'] else ''}.", rule=rule))
     if deciding_arm is not None:
         frozen, proposed = (decision["outcome_by_rule"][r] for r in RULES)
+        decision["primary_rule"] = PRIMARY_RULE
+        decision["primary_outcome"] = decision["outcome_by_rule"][PRIMARY_RULE]
         decision["rules_agree"] = (frozen["outcome"], frozen["sub_case"]) == (proposed["outcome"], proposed["sub_case"])
         if not decision["rules_agree"]:
             decision_flags.append(_flag(
                 "FROZEN_AND_PROPOSED_RULES_DISAGREE",
                 f"{deciding_arm}: frozen Amendment 1c gives {frozen['outcome']}, proposed Amendment 3 gives "
-                f"{proposed['outcome']}. Amendment 3 is PROPOSED (not adopted): the frozen rule is the pre-registered one."))
+                f"{proposed['outcome']}. Amendment 3 is ADOPTED (2026-11-29) and decides; the frozen rule is reported alongside."))
 
     flags = noise_flags + load_flags + decision_flags
     for arm_result in arms.values():
@@ -1031,8 +1036,8 @@ def render_decision_report(decision_result: dict) -> str:
         f"Primary site: {d['primary_site_label']} = `{d['primary_site']}`. "
         "Treatments are analysed at `best_step`, controls at their `final_step` (Amendment 9).",
         "",
-        "**Rules.** The FROZEN rule is Amendment 1c. Amendment 3 is PROPOSED (not adopted) and is reported alongside; it "
-        "does not decide unless it is adopted.",
+        "**Rules.** Amendment 3 (both months must move) was ADOPTED on 2026-11-29 before any main-experiment run "
+        "existed and is the PRIMARY, deciding rule. The original Amendment 1c rule is reported alongside.",
         "",
         "## Outcome",
         "",

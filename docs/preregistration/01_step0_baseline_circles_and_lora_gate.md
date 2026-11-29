@@ -357,7 +357,7 @@ analysis site.
 flexibility by (a) excluding a site only for the structural reason above and (b) applying the unchanged
 selection rule, not choosing a layer by hand.
 
-### Amendment 3 (PROPOSED, awaiting David's approval): 2026-11-28, before any Part B data
+### Amendment 3 (ADOPTED: approved by David on 2026-11-29, before any main-experiment run existed; written 2026-11-28, before any Part B data)
 **The problem.** A unit test on synthetic data found that S, the *mean* of the two per-month fractions,
 plus the order flip can classify a one-sided move as SWAP.
 - Planting an April↔August swap makes the **July↔August** arm score S ≈ 2.0 *with* an order flip.
