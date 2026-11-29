@@ -17,6 +17,7 @@ pandas==3.1.1
 matplotlib==3.11.2
 seaborn==0.13.2
 ripser==0.6.15
+umap-learn==0.6.0
 pytest==9.2.0
 pyyaml==6.0.4
 tqdm==4.70.1

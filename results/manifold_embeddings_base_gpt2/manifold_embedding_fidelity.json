@@ -1,0 +1,325 @@
+{
+  "description": "MDS/UMAP of base GPT-2 month/day representations (visualization; Step 0 verdicts are C1-C3).",
+  "model_name": "gpt2",
+  "sites": [
+    "blocks.1.hook_resid_post",
+    "blocks.6.hook_resid_post"
+  ],
+  "num_templates": {
+    "months": 24,
+    "days_of_week": 24
+  },
+  "seed": 0,
+  "provenance": {
+    "git_commit": "07f634630fdec8cf7a7c2fe1143280180f2326c4",
+    "git_branch": "gating-and-setup",
+    "git_tree_dirty": true,
+    "git_dirty_paths": [
+      "COMPUTE_LEDGER.md"
+    ],
+    "git_untracked_paths": [
+      "results/board_walk_experiment_8x8__attempt1_superseded/",
+      "results/gate_runs_launch_records/20261129T073346Z.json",
+      "results/manifold_embeddings_base_gpt2/",
+      "scripts/plot_mds_umap_base_gpt2_calendar.py",
+      "scripts/plot_mds_umap_board_runs.py",
+      "scripts/plot_mds_umap_gate_runs.py",
+      "src/analysis/manifold_embeddings.py",
+      "src/analysis/plot_manifold_embeddings.py"
+    ],
+    "utc_timestamp": "2026-11-29T07:34:02+00:00",
+    "python_version": "3.11.14",
+    "platform": "macOS-15.3.1-arm64-arm-64bit"
+  },
+  "runtime_seconds": 15.102504014968872,
+  "figures": [
+    {
+      "site": "blocks.1.hook_resid_post",
+      "site_label": "L2",
+      "concept": "months",
+      "output_path": "L2_months_centroids_mds.png",
+      "method": "mds",
+      "view": "centroids",
+      "fidelity": {
+        "method": "mds",
+        "num_points": 12,
+        "trustworthiness": 0.9041666666666667,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.27412337389087893,
+        "rsa_to_original": 0.8275336603694814,
+        "rsa_embedding_to_reference": 0.891474275759599,
+        "rsa_original_to_reference": 0.6404927195276229
+      }
+    },
+    {
+      "site": "blocks.1.hook_resid_post",
+      "site_label": "L2",
+      "concept": "months",
+      "output_path": "L2_months_centroids_umap.png",
+      "method": "umap",
+      "view": "centroids",
+      "fidelity": {
+        "method": "umap",
+        "num_points": 12,
+        "trustworthiness": 0.8458333333333333,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.7138085794802214,
+        "rsa_embedding_to_reference": 0.9066120381476401,
+        "rsa_original_to_reference": 0.6404927195276229
+      }
+    },
+    {
+      "site": "blocks.1.hook_resid_post",
+      "site_label": "L2",
+      "concept": "months",
+      "output_path": "L2_months_prompts_mds.png",
+      "method": "mds",
+      "view": "prompts",
+      "fidelity": {
+        "method": "mds",
+        "num_points": 288,
+        "trustworthiness": 0.9813492063492063,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.2945024687710668,
+        "rsa_to_original": 0.8484779922124944,
+        "rsa_embedding_to_reference": 0.9013360824741793,
+        "rsa_original_to_reference": 0.6557445805785405
+      }
+    },
+    {
+      "site": "blocks.1.hook_resid_post",
+      "site_label": "L2",
+      "concept": "months",
+      "output_path": "L2_months_prompts_umap.png",
+      "method": "umap",
+      "view": "prompts",
+      "fidelity": {
+        "method": "umap",
+        "num_points": 288,
+        "trustworthiness": 0.9850272817460317,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.19474669897441657,
+        "rsa_embedding_to_reference": 0.1621203389022536,
+        "rsa_original_to_reference": 0.6557445805785405
+      }
+    },
+    {
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "output_path": "L7_months_centroids_mds.png",
+      "method": "mds",
+      "view": "centroids",
+      "fidelity": {
+        "method": "mds",
+        "num_points": 12,
+        "trustworthiness": 0.9125,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.25758678930532547,
+        "rsa_to_original": 0.8754618515812547,
+        "rsa_embedding_to_reference": 0.9144989395598968,
+        "rsa_original_to_reference": 0.7306832534193974
+      }
+    },
+    {
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "output_path": "L7_months_centroids_umap.png",
+      "method": "umap",
+      "view": "centroids",
+      "fidelity": {
+        "method": "umap",
+        "num_points": 12,
+        "trustworthiness": 0.8875,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.8177643252270119,
+        "rsa_embedding_to_reference": 0.9096650322427073,
+        "rsa_original_to_reference": 0.7306832534193974
+      }
+    },
+    {
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "output_path": "L7_months_prompts_mds.png",
+      "method": "mds",
+      "view": "prompts",
+      "fidelity": {
+        "method": "mds",
+        "num_points": 288,
+        "trustworthiness": 0.9398611111111111,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.34049191885277785,
+        "rsa_to_original": 0.6867946607444663,
+        "rsa_embedding_to_reference": 0.06760858397686685,
+        "rsa_original_to_reference": 0.27677434512771343
+      }
+    },
+    {
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "months",
+      "output_path": "L7_months_prompts_umap.png",
+      "method": "umap",
+      "view": "prompts",
+      "fidelity": {
+        "method": "umap",
+        "num_points": 288,
+        "trustworthiness": 0.9918427579365079,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.6961169412535955,
+        "rsa_embedding_to_reference": -0.008186093030120264,
+        "rsa_original_to_reference": 0.27677434512771343
+      }
+    },
+    {
+      "site": "blocks.1.hook_resid_post",
+      "site_label": "L2",
+      "concept": "days_of_week",
+      "output_path": "L2_days_of_week_centroids_mds.png",
+      "method": "mds",
+      "view": "centroids",
+      "fidelity": {
+        "method": "mds",
+        "num_points": 7,
+        "trustworthiness": 1.0,
+        "trustworthiness_n_neighbors": 3,
+        "stress_1": 0.1638729810491781,
+        "rsa_to_original": 0.9441558441558441,
+        "rsa_embedding_to_reference": 0.943879807448539,
+        "rsa_original_to_reference": 0.8186712615625081
+      }
+    },
+    {
+      "site": "blocks.1.hook_resid_post",
+      "site_label": "L2",
+      "concept": "days_of_week",
+      "output_path": "L2_days_of_week_centroids_umap.png",
+      "method": "umap",
+      "view": "centroids",
+      "fidelity": {
+        "method": "umap",
+        "num_points": 7,
+        "trustworthiness": 0.8809523809523809,
+        "trustworthiness_n_neighbors": 3,
+        "stress_1": null,
+        "rsa_to_original": 0.7467532467532467,
+        "rsa_embedding_to_reference": 0.6453055826433889,
+        "rsa_original_to_reference": 0.8186712615625081
+      }
+    },
+    {
+      "site": "blocks.1.hook_resid_post",
+      "site_label": "L2",
+      "concept": "days_of_week",
+      "output_path": "L2_days_of_week_prompts_mds.png",
+      "method": "mds",
+      "view": "prompts",
+      "fidelity": {
+        "method": "mds",
+        "num_points": 168,
+        "trustworthiness": 0.9766294642857143,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.219622588685101,
+        "rsa_to_original": 0.9433514129528796,
+        "rsa_embedding_to_reference": 0.9268155241211203,
+        "rsa_original_to_reference": 0.8463173651458867
+      }
+    },
+    {
+      "site": "blocks.1.hook_resid_post",
+      "site_label": "L2",
+      "concept": "days_of_week",
+      "output_path": "L2_days_of_week_prompts_umap.png",
+      "method": "umap",
+      "view": "prompts",
+      "fidelity": {
+        "method": "umap",
+        "num_points": 168,
+        "trustworthiness": 0.9790104166666667,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.5371422418042572,
+        "rsa_embedding_to_reference": 0.48632910725309564,
+        "rsa_original_to_reference": 0.8463173651458867
+      }
+    },
+    {
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "days_of_week",
+      "output_path": "L7_days_of_week_centroids_mds.png",
+      "method": "mds",
+      "view": "centroids",
+      "fidelity": {
+        "method": "mds",
+        "num_points": 7,
+        "trustworthiness": 0.9523809523809523,
+        "trustworthiness_n_neighbors": 3,
+        "stress_1": 0.15414083061089162,
+        "rsa_to_original": 0.9116883116883117,
+        "rsa_embedding_to_reference": 0.943879807448539,
+        "rsa_original_to_reference": 0.7897769817426551
+      }
+    },
+    {
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "days_of_week",
+      "output_path": "L7_days_of_week_centroids_umap.png",
+      "method": "umap",
+      "view": "centroids",
+      "fidelity": {
+        "method": "umap",
+        "num_points": 7,
+        "trustworthiness": 1.0,
+        "trustworthiness_n_neighbors": 3,
+        "stress_1": null,
+        "rsa_to_original": 0.9142857142857143,
+        "rsa_embedding_to_reference": 0.8571969679889792,
+        "rsa_original_to_reference": 0.7897769817426551
+      }
+    },
+    {
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "days_of_week",
+      "output_path": "L7_days_of_week_prompts_mds.png",
+      "method": "mds",
+      "view": "prompts",
+      "fidelity": {
+        "method": "mds",
+        "num_points": 168,
+        "trustworthiness": 0.9141443452380953,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.32166857679246086,
+        "rsa_to_original": 0.7452200466867813,
+        "rsa_embedding_to_reference": 0.1693586777941022,
+        "rsa_original_to_reference": 0.3185435330597948
+      }
+    },
+    {
+      "site": "blocks.6.hook_resid_post",
+      "site_label": "L7",
+      "concept": "days_of_week",
+      "output_path": "L7_days_of_week_prompts_umap.png",
+      "method": "umap",
+      "view": "prompts",
+      "fidelity": {
+        "method": "umap",
+        "num_points": 168,
+        "trustworthiness": 0.9824330357142858,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.8372585193768286,
+        "rsa_embedding_to_reference": 0.01438073504387482,
+        "rsa_original_to_reference": 0.3185435330597948
+      }
+    }
+  ]
+}

@@ -75,7 +75,8 @@ DEFAULT_GRID_PATH = "configs/gate_run_grid.yaml"
 LAUNCH_RECORDS_DIR = REPO_ROOT / "results" / "gate_runs_launch_records"
 REQUIREMENTS_PATH = REPO_ROOT / "requirements.txt"
 # Pinned in requirements.txt but not needed to run the gate in the container (and ripser may need a compiler).
-EXCLUDED_FROM_GATE_CONTAINER = {"modal", "pytest", "ripser", "matplotlib", "seaborn", "sae-lens"}
+# umap-learn (local MDS/UMAP figures only) is excluded so adding it did not change the gate image.
+EXCLUDED_FROM_GATE_CONTAINER = {"modal", "pytest", "ripser", "matplotlib", "seaborn", "sae-lens", "umap-learn"}
 
 
 # ----------------------------------------------------------------------------------------- image + volume
