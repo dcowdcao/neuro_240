@@ -6,6 +6,10 @@ Status is one of:
 - **Proposed:** awaiting David's approval.
 - **Adopted:** approved.
 
+**Correction (2026-11-29):** changes #3 and #5–#13 were proposed in the first planning reply and implemented, but
+David never explicitly approved or vetoed them. They remain **Proposed** until he does. An earlier chat message
+wrongly called them approved.
+
 | # | Change | Status |
 |---|---|---|
 | 1 | Pretrained model Qwen3.5-0.8B → GPT-2 small | Adopted (directed) |
