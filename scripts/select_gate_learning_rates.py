@@ -13,11 +13,18 @@ Downloads only behaviour_by_checkpoint.jsonl + config.json of the sweep runs fro
 Writes results/gate_lr_sweep/selected_learning_rates.json plus a table, and prints the YAML block to paste into
 configs/gate_run_grid.yaml.
 
-Usage: .venv/bin/python scripts/select_gate_learning_rates.py
+Amendment 7 (protocol "amendment7", the default; written before any lr_sweep_v2 result existed): runs are named
+lr_sweep_v2__*, the score is EXACT MATCH on counterfactual-critical validation items
+(`exact_match__cf_validation__<arm>__answer_differs_from_true_order`), and "final checkpoint" means the run's
+stopping step (the last behaviour record). The bystander rule is unchanged. `--protocol v1` reproduces the
+original selection for the v1 sweep.
+
+Usage: .venv/bin/python scripts/select_gate_learning_rates.py [--protocol amendment7|v1]
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import subprocess
 import sys
@@ -29,17 +36,23 @@ sys.path.insert(0, str(REPO_ROOT))
 from src.utils.run_provenance import collect_run_provenance  # noqa: E402
 
 VOLUME = "neuro240-results"
+PROTOCOLS = {
+    "v1": {"prefix": "lr_sweep__", "metric": "accuracy__cf_validation__{arm}", "output": "gate_lr_sweep",
+           "require_num_steps": True},
+    "amendment7": {"prefix": "lr_sweep_v2__", "metric": "exact_match__cf_validation__{arm}__answer_differs_from_true_order",
+                   "output": "gate_lr_sweep_v2", "require_num_steps": False},
+}
 OUTPUT_DIRECTORY = REPO_ROOT / "results" / "gate_lr_sweep"
 ARM_CONCEPT = {"april_august": "months", "tuesday_friday": "days_of_week"}
 BYSTANDER_TOLERANCE = 0.10
 
 
-def list_sweep_run_names() -> list[str]:
+def list_sweep_run_names(prefix: str = "lr_sweep__") -> list[str]:
     listing = subprocess.run(
         [str(REPO_ROOT / ".venv/bin/modal"), "volume", "ls", VOLUME, "gate_runs/"], capture_output=True, text=True, check=True
     ).stdout.split()
     names = [Path(entry).name for entry in listing]
-    return sorted(n for n in names if n.startswith("lr_sweep__") and not n.endswith("_SMOKE_TEST"))
+    return sorted(n for n in names if n.startswith(prefix) and not n.endswith("_SMOKE_TEST"))
 
 
 def download_behaviour(run_name: str) -> Path:
@@ -54,21 +67,27 @@ def download_behaviour(run_name: str) -> Path:
 
 
 def main() -> None:
+    global OUTPUT_DIRECTORY
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--protocol", choices=sorted(PROTOCOLS), default="amendment7")
+    protocol = PROTOCOLS[parser.parse_args().protocol]
+    OUTPUT_DIRECTORY = REPO_ROOT / "results" / protocol["output"]
     provenance = collect_run_provenance()
     rows = []
-    for run_name in list_sweep_run_names():
+    for run_name in list_sweep_run_names(protocol["prefix"]):
         local = download_behaviour(run_name)
         config = json.loads((local / "config.json").read_text())["config"]
         records = [json.loads(line) for line in (local / "behaviour_by_checkpoint.jsonl").read_text().splitlines()]
         first, last = records[0], records[-1]
-        if last["step"] != config["num_steps"]:
+        if protocol["require_num_steps"] and last["step"] != config["num_steps"]:
             raise SystemExit(f"{run_name}: last checkpoint is step {last['step']}, expected {config['num_steps']}")
         arm = config["swap_arm"]
         treatment = run_name.split("__")[1]
         rows.append({
             "run_name": run_name, "concept": ARM_CONCEPT[arm], "arm": arm, "treatment": treatment,
             "learning_rate": config["learning_rate"],
-            "cf_validation_accuracy_final": last[f"accuracy__cf_validation__{arm}"],
+            "final_step": last["step"],
+            "cf_validation_accuracy_final": last[protocol["metric"].format(arm=arm)],
             "bystander_accuracy_step0": first["accuracy__bystander_true_test"],
             "bystander_accuracy_final": last["accuracy__bystander_true_test"],
         })

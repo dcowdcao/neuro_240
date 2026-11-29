@@ -1,15 +1,20 @@
-"""Run the GPT-2 LoRA-gate fine-tuning grid (pre-registration 01, Part B; v2 data = Amendment 4) on Modal A100s.
+"""Run the GPT-2 LoRA-gate fine-tuning grid (pre-registration 01, Part B; v2 data = Amendment 4; training protocol =
+Amendment 7 when the grid says `protocol: amendment7`) on Modal A100s.
 
 Every launch needs an explicit "go" from David (COMPUTE_LEDGER.md). This entrypoint enforces that mechanically:
-it prints each run's GPU, expected minutes and cost, the total, and the remaining budget, and then REFUSES to
-launch unless `--confirm-estimate-usd` equals the printed total (rounded to cents). Other refusals: any run whose
-learning rate is still SELECTED_FROM_SWEEP (tracked per concept: months, days_of_week); a non-smoke launch from a dirty tracked tree; a launch the budget
-guard (src/utils/modal_budget_guard.py) says would exceed the item's hard cap or the non-reserve total.
+it prints each run's GPU, typical and worst-case minutes and cost, the TYPICAL and WORST-CASE totals, and the
+remaining budget, and then REFUSES to launch unless `--confirm-estimate-usd` equals the printed WORST-CASE total
+(rounded to cents; under Amendment 7 a run may go to the 10,000-step cap, so a 'go' must cover the maximum). The
+budget guard also checks the worst case. Other refusals: any run whose learning rate is still SELECTED_FROM_SWEEP
+(tracked per concept: months, days_of_week); a control whose seed-matched treatment has no run_complete.json on the
+results volume (Amendment 7a: controls train for exactly the treatment's stopping step, read at launch time); a
+non-smoke launch from a dirty tracked tree; a launch the budget guard (src/utils/modal_budget_guard.py) says would
+exceed the item's hard cap or the non-reserve total.
 
   .venv/bin/modal run modal_apps/run_gate_on_modal.py --smoke-test                       # print estimate only
-  .venv/bin/modal run modal_apps/run_gate_on_modal.py --smoke-test --confirm-estimate-usd 0.14
-  .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'lr_sweep__*'               # print estimate only
-  .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'lr_sweep__*' --confirm-estimate-usd <total>
+  .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'diagnostic__*'             # print estimate only
+  .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'diagnostic__*' --confirm-estimate-usd <worst case>
+  .venv/bin/python -c "from modal_apps.run_gate_on_modal import dry_estimate; dry_estimate('lr_sweep_v2__*')"
 
 Results go to the Modal Volume `neuro240-results` at gate_runs/<run_name>/ (smoke runs: <run_name>_SMOKE_TEST).
 After each pre-registered (non-smoke) run, the container also writes geometry_metrics_by_checkpoint.jsonl via
@@ -45,11 +50,20 @@ APP_NAME = "neuro240-gate"
 GATE_GPU = "A100"  # Modal's "A100" = A100 40 GB
 MAX_CONCURRENT_CONTAINERS = 8
 SMOKE_TEST_TIMEOUT_SECONDS = 5 * 60
-FULL_RUN_TIMEOUT_SECONDS = 15 * 60
+FULL_RUN_TIMEOUT_SECONDS = 45 * 60  # covers the Amendment 7 10,000-step cap (worst case ~35 min) + geometry metrics
 RESULTS_VOLUME_NAME = "neuro240-results"
 RESULTS_MOUNT = "/results"
 HF_CACHE_DIR = "/hf_cache"
 SELECTED_FROM_SWEEP = "SELECTED_FROM_SWEEP"
+# Placeholder num_steps of an Amendment 7 control until the launcher reads its matched treatment's final_step.
+NUM_STEPS_FROM_MATCHED_TREATMENT = "FROM_MATCHED_TREATMENT"
+PROTOCOLS = ("v1", "amendment7")
+# Amendment 7a: each control trains for the stopping step of its seed-matched treatment (same concept and seed, on
+# the concept's primary arm = the control's swap_arm; NC-unrel's swap_arm april_august = the months treatment).
+CONTROL_MATCHED_TREATMENT = {"NC-true-full": "T-full", "NC-unrel-full": "T-full",
+                             "NC-true-lora64": "T-lora64", "NC-unrel-lora64": "T-lora64"}
+# Phases whose runs can be a control's matched treatment (the diagnostic is calibration, not a grid run).
+MATCHABLE_TREATMENT_PHASES = ("lr_sweep_v2", "seeds")
 SMOKE_TEST_SUFFIX = "_SMOKE_TEST"
 GEOMETRY_METRICS_FUNCTION_NAME = "compute_geometry_metrics_for_run_directory"
 GEOMETRY_METRICS_FILENAME = "geometry_metrics_by_checkpoint.jsonl"
@@ -189,7 +203,7 @@ def run_one_gate_condition_smoke(config_dict: dict, smoke_test: bool, provenance
 
 @app.function(timeout=FULL_RUN_TIMEOUT_SECONDS, **_REMOTE_FUNCTION_OPTIONS)
 def run_one_gate_condition(config_dict: dict, smoke_test: bool, provenance: dict) -> dict:
-    """Pre-registered runs (training + geometry metrics): capped at 15 minutes."""
+    """Pre-registered runs (training + geometry metrics): capped at 45 minutes."""
     return _run_gate_condition_in_container(config_dict, smoke_test, provenance)
 
 
@@ -227,7 +241,9 @@ def _swap_arm_concepts() -> dict[str, str]:
 def _sweep_learning_rates(grid: dict) -> dict[tuple[str, str], set[float]]:
     """(concept, condition) -> the LRs swept for it; a selected LR must be one of these."""
     swept: dict[tuple[str, str], set[float]] = {}
-    for block in grid["phases"].values():
+    for phase, block in grid["phases"].items():
+        if not phase.startswith("lr_sweep"):  # e.g. the Amendment 7d diagnostic's LRs are not selectable
+            continue
         for b in block:
             if "learning_rates" in b:
                 for condition in b["conditions"]:
@@ -235,13 +251,64 @@ def _sweep_learning_rates(grid: dict) -> dict[tuple[str, str], set[float]]:
     return swept
 
 
+def grid_protocol(grid: dict) -> str:
+    protocol = grid.get("protocol", "v1")
+    if protocol not in PROTOCOLS:
+        raise ValueError(f"grid protocol must be one of {PROTOCOLS}, got {protocol!r}")
+    return protocol
+
+
+def full_run_base_config(grid: dict) -> dict:
+    """shared_run_config, plus AMENDMENT7_SETTINGS (the single source of truth, src/utils/gate_run_settings.py)
+    under `protocol: amendment7`."""
+    from src.utils.gate_run_settings import AMENDMENT7_SETTINGS
+
+    base = dict(grid["shared_run_config"])
+    if grid_protocol(grid) == "amendment7":
+        base.update(AMENDMENT7_SETTINGS)
+    return base
+
+
+def is_control_condition(condition: str) -> bool:
+    return condition in CONTROL_MATCHED_TREATMENT
+
+
+def find_matched_treatment_run(control: dict, runs: list[dict]) -> dict | None:
+    """The seed-matched treatment of a control (Amendment 7a): condition CONTROL_MATCHED_TREATMENT[control],
+    same swap_arm (the concept's primary arm), seed and learning rate, in a MATCHABLE_TREATMENT_PHASES phase.
+    For seed 0 that is the lr_sweep_v2 run at the selected LR. None while the LR is still SELECTED_FROM_SWEEP."""
+    config = control["config"]
+    if config["learning_rate"] == SELECTED_FROM_SWEEP:
+        return None
+    wanted = CONTROL_MATCHED_TREATMENT[control["condition"]]
+    matches = [r for r in runs
+               if r["phase"] in MATCHABLE_TREATMENT_PHASES and r["condition"] == wanted
+               and r["config"]["data_condition"] == "counterfactual"
+               and r["config"]["swap_arm"] == config["swap_arm"] and r["config"]["seed"] == config["seed"]
+               and r["config"]["learning_rate"] == config["learning_rate"]]
+    if len(matches) != 1:
+        raise ValueError(f"{control['run_name']}: expected exactly one matched {wanted} run, got "
+                         f"{[r['run_name'] for r in matches]}")
+    return matches[0]
+
+
 def expand_gate_run_grid(grid: dict) -> list[dict]:
-    """One dict per run: run_name, phase, condition, concept, gpu, expected_minutes, budget_item, config
-    (GateRunConfig kwargs). Learning rates of `learning_rate: SELECTED_FROM_SWEEP` blocks resolve from
-    selected_learning_rates[<learning_rate_concept>][<condition's learning_rate_from>] and stay
-    SELECTED_FROM_SWEEP until filled in (the launcher refuses such runs)."""
+    """One dict per run: run_name, phase, condition, concept, gpu, expected_minutes (typical), worst_case_minutes,
+    budget_item, config (GateRunConfig kwargs). Learning rates of `learning_rate: SELECTED_FROM_SWEEP` blocks
+    resolve from selected_learning_rates[<learning_rate_concept>][<condition's learning_rate_from>] and stay
+    SELECTED_FROM_SWEEP until filled in (the launcher refuses such runs).
+
+    Under `protocol: amendment7`, controls get early_stopping=False and num_steps NUM_STEPS_FROM_MATCHED_TREATMENT,
+    with config.extra.matched_treatment_run naming the treatment whose final_step resolve_control_num_steps
+    reads at launch time."""
     conditions, selected = grid["conditions"], grid["selected_learning_rates"]
     arm_concepts, swept = _swap_arm_concepts(), _sweep_learning_rates(grid)
+    amendment7 = grid_protocol(grid) == "amendment7"
+    base_config = full_run_base_config(grid)
+    expected_minutes = float(grid["expected_minutes_per_run"])
+    worst_case_minutes = float(grid.get("worst_case_minutes_per_run", expected_minutes))
+    if worst_case_minutes < expected_minutes:
+        raise ValueError(f"worst_case_minutes_per_run {worst_case_minutes} < expected_minutes_per_run {expected_minutes}")
     runs = []
     for phase, blocks in grid["phases"].items():
         for block in blocks:
@@ -275,7 +342,7 @@ def expand_gate_run_grid(grid: dict) -> list[dict]:
                         lr_part = f"__lr{_format_learning_rate(learning_rate)}" if lr_in_name else ""
                         run_name = f"{phase}__{condition}__{arm_label}{lr_part}__seed{seed}"
                         config = {
-                            **grid["shared_run_config"],
+                            **base_config,
                             "run_name": run_name,
                             "method": spec["method"],
                             "data_condition": spec["data_condition"],
@@ -285,18 +352,73 @@ def expand_gate_run_grid(grid: dict) -> list[dict]:
                             "seed": int(seed),
                             "extra": {"phase": phase, "condition": condition, "concept": concept,
                                       "arm_label": arm_label, "learning_rate_from": spec["learning_rate_from"],
-                                      "learning_rate_concept": learning_rate_concept},
+                                      "learning_rate_concept": learning_rate_concept,
+                                      "protocol": grid_protocol(grid)},
                         }
+                        if amendment7 and is_control_condition(condition):
+                            config.update(early_stopping=False, num_steps=NUM_STEPS_FROM_MATCHED_TREATMENT)
                         runs.append({
                             "run_name": run_name, "phase": phase, "condition": condition, "concept": concept,
-                            "gpu": grid["gpu"], "expected_minutes": float(grid["expected_minutes_per_run"]),
+                            "gpu": grid["gpu"], "expected_minutes": expected_minutes,
+                            "worst_case_minutes": worst_case_minutes,
                             "budget_item": grid["budget_item"], "config": config,
                         })
     names = [r["run_name"] for r in runs]
     duplicates = sorted({n for n in names if names.count(n) > 1})
     if duplicates:
         raise ValueError(f"duplicate run names in the grid: {duplicates}")
+    if amendment7:
+        for run in runs:
+            if is_control_condition(run["condition"]):
+                matched = find_matched_treatment_run(run, runs)
+                run["config"]["extra"]["matched_treatment_run"] = matched["run_name"] if matched else None
     return runs
+
+
+def _read_run_complete_from_volume(run_name: str) -> dict | None:
+    """READ-ONLY: gate_runs/<run_name>/run_complete.json from the results volume, or None if absent. Called only
+    by the launch entrypoint (never at import), and only for controls' matched treatments."""
+    try:
+        data = b"".join(results_volume.read_file(f"gate_runs/{run_name}/run_complete.json"))
+    except (FileNotFoundError, modal.exception.NotFoundError):
+        return None
+    return json.loads(data)
+
+
+def resolve_control_num_steps(runs: list[dict], read_run_complete) -> list[dict]:
+    """Amendment 7a: copies of `runs` in which every control with num_steps NUM_STEPS_FROM_MATCHED_TREATMENT gets
+    num_steps = its matched treatment's run_complete.json final_step (early_stopping False). read_run_complete:
+    run_name -> the parsed run_complete.json, or None if the run is not complete. Refuses (SystemExit) if any
+    matched treatment is unknown or not complete. Runs without the placeholder are returned unchanged."""
+    resolved, problems = [], []
+    for run in runs:
+        run = copy.deepcopy(run)
+        config = run["config"]
+        if config.get("num_steps") == NUM_STEPS_FROM_MATCHED_TREATMENT:
+            matched = config["extra"].get("matched_treatment_run")
+            summary = read_run_complete(matched) if matched else None
+            if not matched:
+                problems.append(f"{run['run_name']}: matched treatment unknown (learning rate not selected)")
+            elif summary is None:
+                problems.append(f"{run['run_name']}: matched treatment {matched} is not complete")
+            elif summary.get("run_name") != matched or not isinstance(summary.get("final_step"), int) \
+                    or isinstance(summary.get("final_step"), bool) or summary["final_step"] < 1:
+                problems.append(f"{run['run_name']}: bad run_complete.json for {matched}: "
+                                f"run_name={summary.get('run_name')!r} final_step={summary.get('final_step')!r}")
+            else:
+                config.update(num_steps=summary["final_step"], early_stopping=False)
+                config["extra"]["num_steps_from"] = f"{matched}/run_complete.json final_step"
+        resolved.append(run)
+    if problems:
+        raise SystemExit("Refusing to launch: control(s) need a complete seed-matched treatment (Amendment 7a): "
+                         + "; ".join(problems))
+    return resolved
+
+
+def refuse_unresolved_num_steps(runs: list[dict]) -> None:
+    unresolved = [r["run_name"] for r in runs if not isinstance(r["config"]["num_steps"], int)]
+    if unresolved:
+        raise SystemExit(f"Refusing to launch: num_steps not resolved for {unresolved}")
 
 
 def select_runs(runs: list[dict], only: str) -> list[dict]:
@@ -310,21 +432,36 @@ def select_runs(runs: list[dict], only: str) -> list[dict]:
     return [r for r in runs if any(fnmatch.fnmatchcase(r["run_name"], p) for p in patterns)]
 
 
+def smoke_config_overrides(grid: dict) -> dict:
+    """SMOKE_OVERRIDES, then AMENDMENT7_SMOKE_OVERRIDES under `protocol: amendment7` (as the local runner does)."""
+    from src.utils.gate_run_settings import AMENDMENT7_SMOKE_OVERRIDES, SMOKE_OVERRIDES
+
+    overrides = dict(SMOKE_OVERRIDES)
+    if grid_protocol(grid) == "amendment7":
+        overrides.update(AMENDMENT7_SMOKE_OVERRIDES)
+    return overrides
+
+
 def make_smoke_test_runs(grid: dict, base_runs: list[dict], learning_rate_overrides: dict | None = None) -> list[dict]:
     """Smoke copies of base_runs: _SMOKE_TEST names, tiny config, smoke budget item. learning_rate_overrides
-    (run_name -> LR) lets a smoke run of a seeds-phase control use a fixed LR; smoke results are not data."""
+    (run_name -> LR) lets a smoke run of a seeds-phase control use a fixed LR; smoke results are not data.
+    Smoke controls keep early_stopping=False and train for the smoke num_steps (no matched-treatment lookup)."""
     smoke = grid["smoke_test"]
     learning_rate_overrides = learning_rate_overrides or {}
+    overrides = smoke_config_overrides(grid)
     smoke_runs = []
     for run in base_runs:
         learning_rate = learning_rate_overrides.get(run["run_name"])
         run = copy.deepcopy(run)
         run["run_name"] += SMOKE_TEST_SUFFIX
         run["config"]["run_name"] = run["run_name"]
-        run["config"].update(smoke["config_overrides"])
+        run["config"].update(overrides)
+        run["config"]["extra"].pop("matched_treatment_run", None)
+        if is_control_condition(run["condition"]):
+            run["config"]["extra"]["num_steps_from"] = "smoke test overrides"
         if learning_rate is not None:
             run["config"]["learning_rate"] = _as_learning_rate(learning_rate)
-        run["expected_minutes"] = float(smoke["expected_minutes_per_run"])
+        run["expected_minutes"] = run["worst_case_minutes"] = float(smoke["expected_minutes_per_run"])
         run["budget_item"] = smoke["budget_item"]
         smoke_runs.append(run)
     return smoke_runs
@@ -361,29 +498,69 @@ def refuse_unselected_learning_rates(runs: list[dict]) -> None:
 
 
 def estimate_summary(runs: list[dict]) -> dict:
-    """The launcher's printed totals, without touching Modal: run count, GPU-minutes, USD (overall and by phase)."""
+    """The launcher's printed totals, without touching Modal: run count, typical and worst-case GPU-minutes and USD
+    (overall and by phase). `total_usd` is the TYPICAL total; `worst_case_total_usd` is what --confirm-estimate-usd
+    must equal and what the budget guard checks."""
     by_phase: dict[str, dict] = {}
     for run in runs:
-        entry = by_phase.setdefault(run["phase"], {"runs": 0, "gpu_minutes": 0.0, "usd": 0.0})
+        entry = by_phase.setdefault(run["phase"], {"runs": 0, "gpu_minutes": 0.0, "usd": 0.0,
+                                                   "worst_case_gpu_minutes": 0.0, "worst_case_usd": 0.0})
         entry["runs"] += 1
         entry["gpu_minutes"] += run["expected_minutes"]
         entry["usd"] += estimated_run_cost_usd(run)
+        entry["worst_case_gpu_minutes"] += _worst_case_minutes(run)
+        entry["worst_case_usd"] += estimated_run_cost_usd(run, worst_case=True)
     for entry in by_phase.values():
-        entry["usd"] = round(entry["usd"], 2)
+        entry["usd"], entry["worst_case_usd"] = round(entry["usd"], 2), round(entry["worst_case_usd"], 2)
     return {"runs": len(runs), "gpu_minutes": sum(r["expected_minutes"] for r in runs),
-            "total_usd": total_estimate_usd(runs), "by_phase": by_phase}
+            "total_usd": total_estimate_usd(runs),
+            "worst_case_gpu_minutes": sum(_worst_case_minutes(r) for r in runs),
+            "worst_case_total_usd": total_estimate_usd(runs, worst_case=True), "by_phase": by_phase}
 
 
-def estimated_run_cost_usd(run: dict) -> float:
+def _worst_case_minutes(run: dict) -> float:
+    return float(run.get("worst_case_minutes", run["expected_minutes"]))
+
+
+def estimated_run_cost_usd(run: dict, worst_case: bool = False) -> float:
     from src.utils.modal_budget_guard import A100_40GB_USD_PER_SECOND, gpu_minutes_to_usd
 
     if run["gpu"] != GATE_GPU:
         raise ValueError(f"grid gpu {run['gpu']!r} differs from the Modal function's gpu {GATE_GPU!r}")
-    return gpu_minutes_to_usd(run["expected_minutes"], A100_40GB_USD_PER_SECOND)
+    minutes = _worst_case_minutes(run) if worst_case else run["expected_minutes"]
+    return gpu_minutes_to_usd(minutes, A100_40GB_USD_PER_SECOND)
 
 
-def total_estimate_usd(runs: list[dict]) -> float:
-    return round(sum(estimated_run_cost_usd(r) for r in runs), 2)
+def total_estimate_usd(runs: list[dict], worst_case: bool = False) -> float:
+    return round(sum(estimated_run_cost_usd(r, worst_case) for r in runs), 2)
+
+
+def estimate_lines(runs: list[dict]) -> list[str]:
+    """The per-run lines and the TYPICAL / WORST-CASE totals the launcher prints (pure; no Modal)."""
+    lines = []
+    for run in runs:
+        config = run["config"]
+        lines.append(f"  {run['run_name']:<62} gpu={run['gpu']:<5} lr={config['learning_rate']!s:<20} "
+                     f"steps={config['num_steps']!s:<22} early_stop={str(config.get('early_stopping', False)):<5} "
+                     f"typical {run['expected_minutes']:.1f} min ${estimated_run_cost_usd(run):.2f}  "
+                     f"worst case {_worst_case_minutes(run):.1f} min ${estimated_run_cost_usd(run, True):.2f}")
+    summary = estimate_summary(runs)
+    lines.append(f"TYPICAL ESTIMATE:    ${summary['total_usd']:.2f}  ({summary['gpu_minutes']:.1f} GPU-minutes)")
+    lines.append(f"WORST-CASE ESTIMATE: ${summary['worst_case_total_usd']:.2f}  "
+                 f"({summary['worst_case_gpu_minutes']:.1f} GPU-minutes; every run to the step cap) "
+                 f"<- --confirm-estimate-usd and the budget guard use this")
+    return lines
+
+
+def dry_estimate(only: str = "", grid: str = DEFAULT_GRID_PATH, smoke_test: bool = False) -> dict:
+    """Print what the launcher would print for this selection (estimate only) and return estimate_summary.
+    No Modal calls, no volume reads (controls' num_steps stay unresolved), no ledger or launch-record writes."""
+    runs = plan_gate_launch(load_gate_run_grid(grid), smoke_test, only)
+    print(f"{'SMOKE TEST' if smoke_test else 'PRE-REGISTERED RUNS'} (dry estimate): {len(runs)} run(s), "
+          f"only={only or '(default)'}")
+    for line in estimate_lines(runs):
+        print(line)
+    return estimate_summary(runs)
 
 
 def confirmation_matches_estimate(confirm_estimate_usd: float, total_usd: float) -> bool:
@@ -410,29 +587,36 @@ def main(
     budget_items = sorted({r["budget_item"] for r in runs})
     if len(budget_items) != 1:
         raise SystemExit(f"one launch must use one budget item, got {budget_items}")
-    budget_item, total_usd = budget_items[0], total_estimate_usd(runs)
+    budget_item = budget_items[0]
+    typical_usd, total_usd = total_estimate_usd(runs), total_estimate_usd(runs, worst_case=True)  # total = WORST CASE
 
-    print(f"{'SMOKE TEST' if smoke_test else 'PRE-REGISTERED RUNS'}: {len(runs)} run(s) from {grid}")
+    print(f"{'SMOKE TEST' if smoke_test else 'PRE-REGISTERED RUNS'}: {len(runs)} run(s) from {grid} "
+          f"(protocol {grid_protocol(grid_config)})")
     print(f"price: ${A100_40GB_USD_PER_SECOND}/s for {GATE_GPU} (GPU only; container CPU/RAM billed on top)")
-    for run in runs:
-        lr = run["config"]["learning_rate"]
-        print(f"  {run['run_name']:<62} gpu={run['gpu']:<5} lr={lr!s:<20} "
-              f"expected {run['expected_minutes']:.1f} min  ${estimated_run_cost_usd(run):.2f}")
-    print(f"TOTAL ESTIMATE: ${total_usd:.2f}  ({sum(r['expected_minutes'] for r in runs):.1f} GPU-minutes)")
+    for line in estimate_lines(runs):
+        print(line)
 
-    budget = compute_budget_check(budget_item, total_usd)
+    budget = compute_budget_check(budget_item, total_usd)  # worst case
     for line in budget.summary_lines():
         print("  " + line)
 
     refuse_unselected_learning_rates(runs)
+    if not smoke_test and any(r["config"]["num_steps"] == NUM_STEPS_FROM_MATCHED_TREATMENT for r in runs):
+        runs = resolve_control_num_steps(runs, _read_run_complete_from_volume)  # read-only volume access
+        for run in runs:
+            if "num_steps_from" in run["config"]["extra"]:
+                print(f"  {run['run_name']}: num_steps={run['config']['num_steps']} "
+                      f"(from {run['config']['extra']['num_steps_from']})")
+    refuse_unresolved_num_steps(runs)
     provenance = collect_run_provenance()
     require_clean_tree_unless_smoke_test(provenance, smoke_test)
     if budget.violations:
         raise SystemExit("Refusing to launch (budget guard): " + "; ".join(budget.violations))
     if not confirmation_matches_estimate(confirm_estimate_usd, total_usd):
         raise SystemExit(
-            f"Not launching: pass --confirm-estimate-usd {total_usd:.2f} to confirm this estimate "
-            f"(got {confirm_estimate_usd:.2f}). Only do this after David has said 'go' for it."
+            f"Not launching: pass --confirm-estimate-usd {total_usd:.2f} (the WORST-CASE total; typical "
+            f"${typical_usd:.2f}) to confirm this estimate (got {confirm_estimate_usd:.2f}). "
+            f"Only do this after David has said 'go' for it."
         )
 
     timestamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -441,12 +625,16 @@ def main(
     record = {
         "app": APP_NAME, "smoke_test": smoke_test, "grid": str(grid), "only": only, "gpu": GATE_GPU,
         "usd_per_gpu_second": A100_40GB_USD_PER_SECOND, "budget_item": budget_item,
-        "estimated_total_usd": total_usd, "confirm_estimate_usd": confirm_estimate_usd,
+        "estimated_total_usd": total_usd, "estimated_worst_case_total_usd": total_usd,
+        "estimated_typical_total_usd": typical_usd, "confirm_estimate_usd": confirm_estimate_usd,
         "budget_before_launch": {**dataclasses.asdict(budget), "violations": budget.violations},
         "git_commit": provenance["git_commit"], "provenance": provenance,
         "results_volume": RESULTS_VOLUME_NAME,
         "runs": [{"run_name": r["run_name"], "expected_minutes": r["expected_minutes"],
-                  "estimated_usd": round(estimated_run_cost_usd(r), 4), "config": r["config"]} for r in runs],
+                  "worst_case_minutes": _worst_case_minutes(r),
+                  "estimated_usd": round(estimated_run_cost_usd(r), 4),
+                  "estimated_worst_case_usd": round(estimated_run_cost_usd(r, True), 4), "config": r["config"]}
+                 for r in runs],
         "status": "launching",
     }
     record_path.write_text(json.dumps(record, indent=2))
@@ -454,8 +642,9 @@ def main(
         budget_item,
         what_ran=f"gate {'SMOKE TEST' if smoke_test else 'runs'}: {len(runs)} run(s), only={only or '(default)'}",
         where_gpu=f"Modal / {GATE_GPU}",
-        estimated_cost_usd=total_usd,
-        notes=f"launch record {record_path.relative_to(REPO_ROOT)}; commit {provenance['git_commit'][:7]}",
+        estimated_cost_usd=total_usd,  # worst case, so a pending row reserves the maximum
+        notes=f"est. = worst case (typical ${typical_usd:.2f}); launch record {record_path.relative_to(REPO_ROOT)}; "
+              f"commit {provenance['git_commit'][:7]}",
     )
     print(f"launch record: {record_path}\nledger row appended (fill in the dashboard cost later):\n  {ledger_row}")
 
@@ -471,20 +660,21 @@ def main(
         wall = result.get("wall_clock_seconds")
         print(f"  {result['run_name']}: {result['status']}"
               + (f", {wall / 60:.2f} min wall clock" if wall is not None else f" ({result.get('error')})"))
-        if wall is not None and wall > 2 * 60 * run["expected_minutes"]:
-            print(f"  WARNING: {run['run_name']} took more than 2x its expected minutes: stop and tell David.")
+        if wall is not None and wall > 60 * _worst_case_minutes(run):
+            print(f"  WARNING: {run['run_name']} took longer than its worst-case minutes: stop and tell David.")
 
     record.update(status="finished", results=results, launch_wall_clock_seconds=time.time() - launch_started,
                   finished_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"))
     record_path.write_text(json.dumps(record, indent=2))
     print(f"done; launch record updated: {record_path}")
     if smoke_test:
-        num_full_checkpoints = grid_config["shared_run_config"]["num_steps"] // grid_config["shared_run_config"][
-            "eval_every_steps"] + 1
+        full_config = full_run_base_config(grid_config)
+        num_full_checkpoints = full_config["num_steps"] // full_config["eval_every_steps"] + 1  # at the step cap
         for result in results:
             timing = result.get("checkpoint_step_and_seconds_elapsed") or []
             if result.get("status") == "completed" and len(timing) > 1:
                 per_checkpoint = result["total_seconds"] / len(timing)
                 print(f"  {result['run_name']}: {per_checkpoint:.1f} s per checkpoint (upper bound) -> a full run "
                       f"needs roughly {num_full_checkpoints * per_checkpoint / 60:.1f} min for its "
-                      f"{num_full_checkpoints} checkpoints, plus 1000 full-batch training steps (not measured here)")
+                      f"{num_full_checkpoints} checkpoints (step cap), plus {full_config['num_steps']} full-batch "
+                      f"training steps (not measured here)")

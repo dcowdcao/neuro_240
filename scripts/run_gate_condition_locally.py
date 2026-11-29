@@ -18,20 +18,12 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from src.analysis.gate_geometry_metrics import compute_geometry_metrics_for_run_directory  # noqa: E402
 from src.training.finetune_gpt2_calendar_gate import GateRunConfig, run_gate_finetuning  # noqa: E402
-from src.utils.run_provenance import collect_run_provenance, require_clean_tree_unless_smoke_test  # noqa: E402
-
-SMOKE_OVERRIDES = dict(num_steps=6, eval_every_steps=3, relation_examples_per_batch=4, wikitext_chunks_per_batch=4,
-                       num_wikitext_validation_chunks=10)
-# Pre-registration 01, Amendment 7.
-AMENDMENT7_SETTINGS = dict(
-    loss_mode="answer_only_separate_means", wikitext_loss_weight=1.0, relation_examples_per_batch=24,
-    wikitext_chunks_per_batch=8, early_stopping=True, early_stopping_patience_evaluations=5,
-    early_stopping_min_delta=0.01, early_stopping_min_steps=1000, num_steps=10000, warmup_steps=50,
-    eval_every_steps=100, geometry_every_steps=500,
+from src.utils.gate_run_settings import (  # noqa: E402  (shared with modal_apps/run_gate_on_modal.py)
+    AMENDMENT7_SETTINGS,
+    AMENDMENT7_SMOKE_OVERRIDES,
+    SMOKE_OVERRIDES,
 )
-AMENDMENT7_SMOKE_OVERRIDES = dict(num_steps=12, eval_every_steps=2, geometry_every_steps=4, early_stopping_min_steps=2,
-                                  early_stopping_patience_evaluations=2, relation_examples_per_batch=6,
-                                  wikitext_chunks_per_batch=2, warmup_steps=2)
+from src.utils.run_provenance import collect_run_provenance, require_clean_tree_unless_smoke_test  # noqa: E402
 
 
 def main() -> None:
