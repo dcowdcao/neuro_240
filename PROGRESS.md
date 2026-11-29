@@ -3,29 +3,32 @@
 _Last updated: 2026-11-28_
 
 ## Done
-- Read the proposal (`project_neuro_240 (5).pdf`) in full. Sent the first planning reply: understanding,
-  concerns, proposed changes, gating plan, repos.
-- Repo scaffolding (`src/`, `scripts/`, `configs/`, `results/`, `tests/`), `.gitignore` (excludes
-  `third_party/`, venvs, checkpoints, secrets), working branch `gating-and-setup`.
-- Pre-registration v1 for Step 0 and the LoRA gate:
-  `docs/preregistration/01_step0_baseline_circles_and_lora_gate.md`. Written before any data were looked at.
+- Read the proposal in full and sent the first planning reply.
+- Environment: `.venv` (Python 3.11, torch 2.15, TransformerLens 3.9.0, SAELens 6.56.5, peft 0.22).
+  TransformerLens is pinned below 4 because 4.x removed `HookedTransformer`.
+- Pre-registration for Step 0 and the LoRA gate:
+  `docs/preregistration/01_step0_baseline_circles_and_lora_gate.md`. Committed before any data were examined.
+- Step 0 pipeline (templates, extraction, C1–C3 metrics, figures, script). The smoke test passes. I hid
+  its numbers so they couldn't bias anything, and it is not a result.
+- Gate data generator (July↔August counterfactual, controls, disjoint template splits).
+- HF/peft residual-stream hooks, verified equal to TransformerLens at all 13 sites.
+- Board-topology generator (flat grid, cylinder, Möbius, torus, Klein bottle) and random-walk generator
+  with held-out edges.
+- Tests: 207 passing (`.venv/bin/python -m pytest -q`).
+- Literature/citation check (`docs/literature_check.md`).
+- Reference repos cloned locally and recorded in `third_party/README.md`.
 
 ## In progress
-- Python environment (`.venv`, Python 3.11, TransformerLens / SAELens / peft) and CPU/MPS timing benchmarks.
-- Reference-code survey and clones into `third_party/` (gitignored; recorded in `third_party/README.md`).
-- Literature/citation check of the proposal (`docs/literature_check.md`).
-- Board-topology generator (flat grid / cylinder / Möbius / torus / Klein bottle) and unit tests.
+- Gate training loop (HF GPT-2 + peft), the gate metrics module, and the Modal app (image, Volume,
+  `--smoke-test`).
 
 ## Blocked / waiting on David
-- Approval of the proposed design changes (see `DESIGN_CHANGES.md`) and the pre-registration.
-- The deadline and final deliverable format: the prompt template had `[DATE]` and `[paper / poster /
-  presentation, N pages]` unfilled.
-- "go" for any Modal spend. Nothing has been launched.
+- OK to run Step 0 (CPU, $0) with the pre-registration as written, or edits to it first.
+- Approval of the proposed design changes in `DESIGN_CHANGES.md`.
+- Deadline and deliverable format (the template had `[DATE]` / `[N pages]` unfilled).
+- "go" for the gate on Modal (estimate in the chat reply). Nothing has been launched.
 
 ## Next
-1. Step 0 on CPU ($0): baseline month/day circles in GPT-2 small, run as pre-registered.
-2. Build the gate pipeline (data, LoRA/full FT, metrics). Smoke-test locally.
-3. Ask for "go" with a cost estimate, then run the gate.
-
-## Open decisions for David
-- See the "Open questions" list in the latest chat reply; mirrored in `DESIGN_CHANGES.md` under "Pending approval".
+1. Step 0 on CPU, then a results summary and the analysis-site choice.
+2. Finish the gate pipeline and smoke-test it locally (CPU/MPS).
+3. Ask for "go", then run the gate on Modal and log it in `COMPUTE_LEDGER.md`.
