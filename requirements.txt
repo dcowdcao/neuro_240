@@ -27,3 +27,5 @@ modal==1.6.4
 # Install it from the pinned clone (see third_party/README.md):
 #   uv pip install --python .venv/bin/python --no-deps -e third_party/block-sparse-featurizer
 einops==0.8.2
+# Videos of PCA/MDS/UMAP across checkpoints (local only; bundles an ffmpeg binary)
+imageio-ffmpeg==0.6.0

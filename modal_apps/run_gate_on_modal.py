@@ -77,7 +77,7 @@ REQUIREMENTS_PATH = REPO_ROOT / "requirements.txt"
 # Pinned in requirements.txt but not needed to run the gate in the container (and ripser may need a compiler).
 # umap-learn (local MDS/UMAP figures only) and einops (SAE/BSF pipeline; the gate gets it via transformer-lens) are
 # excluded so adding their pins did not change the gate image.
-EXCLUDED_FROM_GATE_CONTAINER = {"modal", "pytest", "ripser", "matplotlib", "seaborn", "sae-lens", "umap-learn", "einops"}
+EXCLUDED_FROM_GATE_CONTAINER = {"modal", "pytest", "ripser", "matplotlib", "seaborn", "sae-lens", "umap-learn", "einops", "imageio-ffmpeg"}
 
 
 # ----------------------------------------------------------------------------------------- image + volume

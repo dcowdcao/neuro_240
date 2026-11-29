@@ -1,0 +1,458 @@
+<title>Manifold Trajectory Explorer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Instrument+Serif&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one instrument panel. Selectors on top, three synchronized embedding panes, a transport bar,
+   then the metric trace for the selected run and a glossary. */
+:root {
+  --bg: #f4f6f9; --surface: #ffffff; --ink: #1a1f26; --muted: #5b6573; --line: #dbe0e7; --grid: #eceff3;
+  --point: #2a6fdb; --accent: #d9620a; --accent-ink: #b34f05;
+  --s1: #2a6fdb; --s2: #e8710a; --s3: #8e44ad; --s4: #1a9e5c;
+  --display: "Instrument Serif", "Iowan Old Style", Georgia, serif;
+  --body: "Instrument Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1216; --surface: #171b21; --ink: #e6e9ed; --muted: #98a2ae; --line: #2b323b; --grid: #1f252c;
+  --point: #5b9bff; --accent: #f08a2c; --accent-ink: #f5a356;
+  --s1: #4a8ae8; --s2: #d9782a; --s3: #a46fd0; --s4: #2aa874; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f1216; --surface: #171b21; --ink: #e6e9ed; --muted: #98a2ae; --line: #2b323b; --grid: #1f252c;
+  --point: #5b9bff; --accent: #f08a2c; --accent-ink: #f5a356;
+  --s1: #4a8ae8; --s2: #d9782a; --s3: #a46fd0; --s4: #2aa874; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.5 }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 28px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 20px }
+header h1 { font-family: var(--display); font-weight: 400; font-size: clamp(30px, 4.4vw, 44px); line-height: 1.05; margin: 0; text-wrap: balance }
+header p { margin: 8px 0 0; color: var(--muted); max-width: 72ch }
+.tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface) }
+.tabs button { font: 500 14px var(--body); padding: 8px 16px; border: 0; background: transparent; color: var(--muted); cursor: pointer }
+.tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg) }
+.controls { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end }
+.field { display: grid; gap: 4px; min-width: 0 }
+.field label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
+select { font: 14px var(--body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; max-width: 100% }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--point); outline-offset: 2px }
+.runline { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline }
+.runline h2 { font: 600 18px var(--body); margin: 0 }
+.chip { font: 500 12px var(--mono); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted) }
+.panes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px }
+.pane { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 10px 8px; min-width: 0 }
+.pane h3 { margin: 0; font: 600 13px var(--body); letter-spacing: .06em; text-transform: uppercase }
+.pane .sub { font: 12px var(--mono); color: var(--muted); min-height: 1.5em }
+.pane svg { width: 100%; height: auto; aspect-ratio: 1; display: block }
+.loop { fill: none; stroke: var(--muted); stroke-opacity: .55; stroke-width: .012 }
+.edge { stroke: var(--muted); stroke-opacity: .35; stroke-width: .008 }
+.edge.seam { stroke: var(--ink); stroke-opacity: .8; stroke-dasharray: .03 .02; stroke-width: .011 }
+.pt { stroke: var(--surface); stroke-width: .008 }
+.lbl { font: 500 .075px var(--body); fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-width: .02px; stroke-linejoin: round }
+.lbl.hi { fill: var(--accent-ink); font-weight: 600 }
+.transport { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px }
+.transport button { font: 600 14px var(--body); border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 6px; padding: 6px 12px; cursor: pointer }
+.transport input[type=range] { flex: 1 1 260px; min-width: 0; accent-color: var(--point) }
+.stepread { font: 500 15px var(--mono); font-variant-numeric: tabular-nums; min-width: 15ch }
+.lower { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0 }
+.card h3 { margin: 0 0 6px; font: 600 13px var(--body); letter-spacing: .06em; text-transform: uppercase }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); margin-bottom: 4px }
+.legend span { display: inline-flex; align-items: center; gap: 6px }
+.legend svg { width: 22px; height: 8px }
+#chart { width: 100%; height: 230px; display: block }
+#chart text { font: 11px var(--mono); fill: var(--muted) }
+dl.vals { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; margin: 0; font-size: 13.5px }
+dl.vals dt { color: var(--muted); min-width: 0 }
+dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabular-nums; text-align: right }
+.look { font-size: 14px; color: var(--ink); margin: 0 }
+.look b { font-weight: 600 }
+.glossary { columns: 2 340px; column-gap: 28px }
+.glossary div { break-inside: avoid; margin-bottom: 10px }
+.glossary dt { font-weight: 600 }
+.glossary dd { margin: 2px 0 0; color: var(--muted); font-size: 14px }
+.note { font-size: 13px; color: var(--muted); max-width: 90ch; margin: 0 }
+.key { display: grid; grid-template-columns: repeat(8, 1fr); width: 120px; border-radius: 4px; overflow: hidden }
+.key i { aspect-ratio: 1 }
+.keywrap { display: flex; gap: 12px; align-items: center; font-size: 12px; color: var(--muted) }
+@media (max-width: 820px) { .panes { grid-template-columns: minmax(0, 1fr) } .lower { grid-template-columns: minmax(0, 1fr) } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Manifold Trajectory Explorer</h1>
+    <p>How GPT-2's month and day circles, and the board models' square maps, change at every saved training checkpoint.
+      Pick a run, then drag the slider or press play. PCA, MDS and UMAP of the same checkpoint are shown side by side.</p>
+  </header>
+
+  <div class="controls">
+    <div class="field"><label>Experiment</label>
+      <div class="tabs" role="group" aria-label="Experiment">
+        <button id="tab-gate" aria-pressed="true">GPT-2 calendar (LoRA / fine-tuning)</button>
+        <button id="tab-board" aria-pressed="false">Board models</button>
+      </div>
+    </div>
+    <div class="field" data-for="gate"><label for="sel-run">Run</label><select id="sel-run"></select></div>
+    <div class="field" data-for="board" hidden><label for="sel-topology">Board</label><select id="sel-topology"></select></div>
+    <div class="field"><label for="sel-seed">Seed</label><select id="sel-seed"></select></div>
+    <div class="field" data-for="gate" id="field-concept" hidden><label for="sel-concept">Concept</label><select id="sel-concept"></select></div>
+    <div class="field" data-for="gate"><label for="sel-view">Points</label>
+      <select id="sel-view"><option value="centroids">One point per month / day (mean of 24 prompts)</option><option value="prompts">Every prompt (24 per month / day)</option></select></div>
+    <div class="field" data-for="board" hidden><label for="sel-site">Layer</label><select id="sel-site"></select></div>
+  </div>
+
+  <div class="runline"><h2 id="run-title">Loading…</h2><span class="chip" id="run-chip"></span><span class="chip" id="run-chip2"></span></div>
+
+  <div class="panes">
+    <div class="pane"><h3>PCA</h3><div class="sub" id="sub-pca"></div><svg id="svg-pca" viewBox="-1.3 -1.3 2.6 2.6" role="img" aria-label="PCA embedding"></svg></div>
+    <div class="pane"><h3>MDS</h3><div class="sub" id="sub-mds"></div><svg id="svg-mds" viewBox="-1.3 -1.3 2.6 2.6" role="img" aria-label="MDS embedding"></svg></div>
+    <div class="pane"><h3>UMAP</h3><div class="sub" id="sub-umap"></div><svg id="svg-umap" viewBox="-1.3 -1.3 2.6 2.6" role="img" aria-label="UMAP embedding"></svg></div>
+  </div>
+
+  <div class="transport">
+    <button id="btn-play" aria-label="Play">▶ Play</button>
+    <button id="btn-prev" aria-label="Previous checkpoint">◀</button>
+    <button id="btn-next" aria-label="Next checkpoint">▶</button>
+    <input id="slider" type="range" min="0" max="0" value="0" step="1" aria-label="Checkpoint">
+    <span class="stepread" id="stepread">step 0</span>
+    <select id="sel-speed" aria-label="Playback speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+  </div>
+
+  <div class="lower">
+    <div class="card">
+      <h3>Behaviour and geometry over training</h3>
+      <div class="legend" id="legend"></div>
+      <svg id="chart" role="img" aria-label="Metrics over training steps"></svg>
+    </div>
+    <div class="card">
+      <h3>At this checkpoint</h3>
+      <dl class="vals" id="vals"></dl>
+    </div>
+  </div>
+
+  <div class="card"><h3>What to look for</h3><p class="look" id="look"></p><div id="boardkey" hidden style="margin-top:10px"></div></div>
+
+  <div class="card">
+    <h3>Glossary</h3>
+    <dl class="glossary">
+      <div><dt>PCA</dt><dd>Projects the points onto the two directions in which they vary most. Linear, so straight-line structure survives; curved structure can fold over itself.</dd></div>
+      <div><dt>MDS</dt><dd>Places the points in 2-D so that their pairwise distances match the original 768-dimensional distances as closely as possible.</dd></div>
+      <div><dt>UMAP</dt><dd>Keeps each point's nearest neighbours next to it. Good for local structure; distances between far-apart groups and cluster sizes are not meaningful.</dd></div>
+      <div><dt>Trustworthiness</dt><dd>How well the 2-D picture keeps true nearest neighbours as neighbours (1 = no false neighbours). Shown under each pane.</dd></div>
+      <div><dt>Stress-1</dt><dd>How much the 2-D distances distort the original distances (0 = perfect; above about 0.2 the picture is a rough sketch). Not computed for UMAP.</dd></div>
+      <div><dt>RSA (representational similarity analysis)</dt><dd>Correlates the pattern of distances between representations with the pattern a model predicts, for example calendar distance (Jan is next to Feb and Dec) or board distance (number of moves). Spearman ρ: 1 = the same ordering of distances, 0 = unrelated.</dd></div>
+      <div><dt>Cyclic fit</dt><dd>RSA against circular calendar distance. High = the months (or days) sit in calendar order around a loop.</dd></div>
+      <div><dt>Swap score S</dt><dd>How far the two swapped values (e.g. April and August) moved toward each other's original positions on the circle, averaged over the two: 0 = no movement, 1 = fully traded places. The two per-value fractions are listed separately.</dd></div>
+      <div><dt>Order flipped</dt><dd>Whether the two swapped values passed each other on the circle, i.e. a complete swap.</dd></div>
+      <div><dt>CKA vs base</dt><dd>Similarity of the whole month (or day) geometry to untrained GPT-2, ignoring rotation and scale (1 = unchanged).</dd></div>
+      <div><dt>Swapped-calendar accuracy</dt><dd>Exact-match accuracy on held-out test sentences whose answer differs between the swapped and the real calendar (the critical items).</dd></div>
+      <div><dt>Own-board ρ, margin, selected</dt><dd>RSA of the 64 square representations with the model's own board distance; margin = own ρ minus the best of the other four boards; "selected" = the margin is positive with its 95% bootstrap lower bound above 0 and permutation p ≤ 0.01 (pre-registered).</dd></div>
+      <div><dt>Seam difference</dt><dd>Own-board ρ minus the seam partner's ρ (cylinder vs Möbius, torus vs Klein bottle), on only the square pairs whose distance differs between the two gluings.</dd></div>
+      <div><dt>Held-out moves</dt><dd>Moves along board edges never seen in training but inferable by going around a square. Chance is 1/64.</dd></div>
+    </dl>
+  </div>
+
+  <p class="note">Each checkpoint is embedded on its own (seed 0) and aligned to the previous checkpoint by rotation or reflection; each frame is rescaled to the same size, so shrinking from weight decay is hidden. During playback, positions between saved checkpoints are interpolated. These pictures are descriptive: the pre-registered decisions use the full-dimensional metrics listed beside the chart. GPT-2 runs: layer 7 (residual stream after block 6); checkpoints every 100 training steps until early stopping. Board runs: 54 checkpoints over 20,000 steps.</p>
+</div>
+
+<script>
+(() => {
+  const METHODS = ["pca", "mds", "umap"];
+  const COND = { "T-lora4": "LoRA rank 4", "T-lora16": "LoRA rank 16", "T-lora64": "LoRA rank 64", "T-full": "Full fine-tuning",
+    "NC-true-full": "Control: real calendar, full FT", "NC-true-lora64": "Control: real calendar, LoRA 64",
+    "NC-unrel-full": "Control: unrelated facts, full FT", "NC-unrel-lora64": "Control: unrelated facts, LoRA 64" };
+  const TARGET = { april_august: "April↔August swap", july_august: "July↔August swap", tuesday_friday: "Tuesday↔Friday swap",
+    months: "months", days_of_week: "days of the week", all_concepts: "capitals (both calendars measured)" };
+  const ARM_ROLE = { april_august: "primary arm", tuesday_friday: "replication arm", july_august: "descriptive only (pair too close on the circle)" };
+  const TOPO = { flat_grid: "Flat grid", cylinder: "Cylinder", mobius: "Möbius band", torus: "Torus", klein_bottle: "Klein bottle" };
+  const SITE = { "blocks.0.hook_resid_pre": "Embedding (pre-registered site)", "blocks.0.hook_resid_post": "After layer 1", "blocks.1.hook_resid_post": "After layer 2" };
+  const $ = (id) => document.getElementById(id);
+  const NS = "http://www.w3.org/2000/svg";
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const fmt = (v, d = 2) => (v === null || v === undefined || Number.isNaN(v)) ? "–" : (typeof v === "boolean" ? (v ? "yes" : "no") : Number(v).toFixed(d));
+  const pct = (v) => (v === null || v === undefined) ? "–" : `${Math.round(v * 100)}%`;
+  const ease = (t) => 0.5 - 0.5 * Math.cos(Math.PI * t);
+  const cache = new Map();
+  const state = { exp: "gate", index: null, payload: null, concept: null, i: 0, t: 0, playing: false, raf: null };
+
+  async function getJSON(path) {
+    if (!cache.has(path)) cache.set(path, fetch(path).then((r) => { if (!r.ok) throw new Error(`${path}: ${r.status}`); return r.json(); }));
+    return cache.get(path);
+  }
+
+  // ------------------------------------------------------------------ geometry helpers
+  function unitSize(points) {
+    let mx = 0, my = 0; for (const [x, y] of points) { mx += x; my += y; }
+    mx /= points.length; my /= points.length;
+    let r = 0; const c = points.map(([x, y]) => { const a = x - mx, b = y - my; r += a * a + b * b; return [a, b]; });
+    r = Math.sqrt(r / points.length) || 1;
+    return c.map(([a, b]) => [a / r, -b / r]); // flip y so "up" matches the figures
+  }
+  function frameAt(frames, i, t) {
+    const a = frames[i]; if (!a) return null;
+    const A = unitSize(a);
+    if (!t || i + 1 >= frames.length || !frames[i + 1]) return A;
+    const B = unitSize(frames[i + 1]); const e = ease(t);
+    return A.map(([x, y], k) => [x + e * (B[k][0] - x), y + e * (B[k][1] - y)]);
+  }
+  function el(tag, attrs, parent) { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.appendChild(n); return n; }
+  function boardColor(node, n) {
+    const row = Math.floor(node / n), col = node % n;
+    const h = col / n, s = 0.8, v = 0.35 + 0.6 * row / (n - 1);
+    const i = Math.floor(h * 6), f = h * 6 - i, p = v * (1 - s), q = v * (1 - f * s), u = v * (1 - (1 - f) * s);
+    const [r, g, b] = [[v, u, p], [q, v, p], [p, v, u], [p, q, v], [u, p, v], [v, p, q]][i % 6];
+    return `rgb(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)})`;
+  }
+
+  // ------------------------------------------------------------------ panes
+  const panes = {};
+  function buildPanes() {
+    const p = state.payload;
+    for (const m of METHODS) {
+      const svg = $(`svg-${m}`); svg.replaceChildren();
+      const pane = { svg, items: {} };
+      if (state.exp === "gate") {
+        const c = p.concepts[state.concept];
+        const emb = c.embeddings[`${$("sel-view").value}|${m}`];
+        const n = c.labels.length, hi = new Set(c.highlight_pair);
+        pane.emb = emb; pane.n = n;
+        pane.loop = el("path", { class: "loop" }, svg);
+        if (emb.value_index) {
+          pane.dots = emb.value_index.map((v) => el("circle", { r: 0.018, fill: `hsl(${(360 * v) / n} 70% 52%)`, "fill-opacity": 0.75 }, svg));
+        }
+        pane.pts = Array.from({ length: n }, (_, k) => el("circle", { class: "pt", r: hi.has(k) ? 0.055 : 0.038,
+          fill: hi.has(k) ? css("--accent") : (emb.value_index ? `hsl(${(360 * k) / n} 70% 40%)` : css("--point")) }, svg));
+        pane.lbls = c.labels.map((name, k) => { const t = el("text", { class: hi.has(k) ? "lbl hi" : "lbl" }, svg); t.textContent = name.slice(0, 3); return t; });
+      } else {
+        const site = $("sel-site").value; const emb = p.embeddings[`${site}|${m}`];
+        pane.emb = emb; const seam = new Set(p.seam_edges.map((e) => e.join("-")));
+        pane.edges = p.edges.map(([u, v]) => ({ u, v, line: el("line", { class: seam.has(`${u}-${v}`) ? "edge seam" : "edge" }, svg) }));
+        pane.pts = Array.from({ length: p.board_size * p.board_size }, (_, k) => el("circle", { class: "pt", r: 0.04, fill: boardColor(k, p.board_size) }, svg));
+      }
+      panes[m] = pane;
+    }
+  }
+  function drawPanes() {
+    const { i, t } = state;
+    for (const m of METHODS) {
+      const pane = panes[m]; if (!pane) continue;
+      let pts = frameAt(pane.emb.frames, i, t);
+      const fid = pane.emb.fidelity[i];
+      if (!pts) { $(`sub-${m}`).textContent = "no representation at this checkpoint"; continue; }
+      if (state.exp === "gate") {
+        let centers = pts;
+        if (pane.emb.value_index) {
+          pane.dots.forEach((d, k) => { d.setAttribute("cx", pts[k][0]); d.setAttribute("cy", pts[k][1]); });
+          centers = Array.from({ length: pane.n }, (_, v) => {
+            const xs = [], ys = []; pane.emb.value_index.forEach((vi, k) => { if (vi === v) { xs.push(pts[k][0]); ys.push(pts[k][1]); } });
+            const med = (a) => { const s = a.slice().sort((p, q) => p - q); const h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
+            return [med(xs), med(ys)];
+          });
+        }
+        pane.loop.setAttribute("d", "M" + centers.map(([x, y]) => `${x.toFixed(4)},${y.toFixed(4)}`).join("L") + "Z");
+        pane.pts.forEach((c, k) => { c.setAttribute("cx", centers[k][0]); c.setAttribute("cy", centers[k][1]); });
+        pane.lbls.forEach((txt, k) => { txt.setAttribute("x", centers[k][0] + 0.05); txt.setAttribute("y", centers[k][1] - 0.04); });
+        $(`sub-${m}`).textContent = fid ? `trust ${fmt(fid.trustworthiness)}` + (fid.stress_1 != null ? ` · Stress-1 ${fmt(fid.stress_1)}` : "") : "";
+      } else {
+        pane.edges.forEach(({ u, v, line }) => { line.setAttribute("x1", pts[u][0]); line.setAttribute("y1", pts[u][1]); line.setAttribute("x2", pts[v][0]); line.setAttribute("y2", pts[v][1]); });
+        pane.pts.forEach((c, k) => { c.setAttribute("cx", pts[k][0]); c.setAttribute("cy", pts[k][1]); });
+        $(`sub-${m}`).textContent = fid ? `trust ${fmt(fid.trustworthiness)} · 2-D board-distance RSA ${fmt(fid.rsa_2d_vs_reference)}` : "";
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ chart
+  function chartSeries() {
+    const p = state.payload;
+    if (state.exp === "gate") {
+      const c = p.concepts[state.concept]; const M = c.metrics; const isControl = p.condition.startsWith("NC");
+      const s = [{ label: "swapped-calendar accuracy (test)", key: "counterfactual_test_exact_match", color: "--s1", dash: "" }];
+      if (isControl) s.push({ label: "real-calendar accuracy (test)", key: "real_calendar_test_exact_match", color: "--s2", dash: "5 3" });
+      s.push({ label: `swap score S (${c.metrics_arm.replace("_", "–")})`, key: "swap_score_S", color: "--s3", dash: "1.5 2.5" });
+      s.push({ label: "cyclic fit (all values)", key: "cyclic_fit_all", color: "--s4", dash: "8 3 2 3" });
+      return { steps: p.steps, M, s, log: false, marks: p.condition.startsWith("T-") ? [["best checkpoint", p.best_step]] : [] };
+    }
+    const M = p.metrics;
+    return { steps: p.steps, M, log: true, marks: [["90% accuracy", p.accuracy_step], ["map formed", p.formation_step]],
+      s: [{ label: "accuracy, seen moves", key: "validation_accuracy", color: "--s1", dash: "" },
+          { label: "accuracy, held-out moves", key: "held_out_accuracy", color: "--s2", dash: "5 3" },
+          { label: "own-board ρ (embedding site)", key: "rho_own_board", color: "--s3", dash: "1.5 2.5" }] };
+  }
+  let chartGeom = null;
+  function drawChart() {
+    const svg = $("chart"); svg.replaceChildren();
+    const W = svg.clientWidth || 700, H = svg.clientHeight || 230; svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    const { steps, M, s, log, marks } = chartSeries();
+    const fx = log ? (v) => (v <= 100 ? v / 100 : 1 + Math.log10(v / 100)) : (v) => v;
+    let lo = -0.05, hi = 1.05;
+    s.forEach(({ key }) => M.forEach((m) => { const v = m[key]; if (v != null) { lo = Math.min(lo, v - 0.05); hi = Math.max(hi, v + 0.05); } }));
+    const L = 40, R = 12, T = 10, B = 28;
+    const x0 = fx(steps[0]), x1 = fx(steps[steps.length - 1]) || 1;
+    const X = (v) => L + ((fx(v) - x0) / (x1 - x0 || 1)) * (W - L - R);
+    const Y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+    for (const yv of [0, 0.25, 0.5, 0.75, 1]) {
+      el("line", { x1: L, x2: W - R, y1: Y(yv), y2: Y(yv), stroke: css("--grid") }, svg);
+      const tx = el("text", { x: L - 6, y: Y(yv) + 4, "text-anchor": "end" }, svg); tx.textContent = yv.toFixed(2);
+    }
+    const ticks = log ? [0, 100, 1000, 10000, 20000].filter((v) => v <= steps[steps.length - 1]) : niceTicks(steps[0], steps[steps.length - 1]);
+    for (const xv of ticks) { const tx = el("text", { x: X(xv), y: H - 8, "text-anchor": "middle" }, svg); tx.textContent = xv >= 1000 ? `${xv / 1000}k` : xv; }
+    for (const [label, step] of marks) {
+      if (step == null) continue;
+      el("line", { x1: X(step), x2: X(step), y1: T, y2: H - B, stroke: css("--muted"), "stroke-dasharray": "4 4" }, svg);
+      const tx = el("text", { x: X(step) + 4, y: T + 10 }, svg); tx.textContent = label;
+    }
+    for (const { key, color, dash } of s) {
+      const pts = steps.map((st, k) => [st, M[k][key]]).filter(([, v]) => v != null);
+      if (!pts.length) continue;
+      el("path", { d: "M" + pts.map(([st, v]) => `${X(st).toFixed(1)},${Y(v).toFixed(1)}`).join("L"), fill: "none", stroke: css(color), "stroke-width": 2, "stroke-dasharray": dash }, svg);
+      pts.forEach(([st, v]) => el("circle", { cx: X(st), cy: Y(v), r: 2.6, fill: css(color) }, svg));
+    }
+    const cursor = el("line", { y1: T, y2: H - B, stroke: css("--ink"), "stroke-width": 2, "stroke-opacity": 0.55 }, svg);
+    chartGeom = { X, cursor, steps };
+    $("legend").replaceChildren(...s.map(({ label, color, dash }) => {
+      const span = document.createElement("span");
+      span.innerHTML = `<svg viewBox="0 0 22 8"><line x1="1" y1="4" x2="21" y2="4" stroke="${css(color)}" stroke-width="2.4" stroke-dasharray="${dash}"/></svg>`;
+      span.append(label); return span;
+    }));
+    moveCursor();
+  }
+  function niceTicks(a, b) { const span = b - a || 1; const step = span <= 600 ? 100 : span <= 1500 ? 200 : 500; const out = []; for (let v = Math.ceil(a / step) * step; v <= b; v += step) out.push(v); return out; }
+  function moveCursor() {
+    if (!chartGeom) return; const { steps, X, cursor } = chartGeom; const { i, t } = state;
+    const s = t && i + 1 < steps.length ? steps[i] + ease(t) * (steps[i + 1] - steps[i]) : steps[i];
+    cursor.setAttribute("x1", X(s)); cursor.setAttribute("x2", X(s));
+  }
+
+  // ------------------------------------------------------------------ values + text
+  function drawValues() {
+    const p = state.payload, i = state.i; const rows = [];
+    if (state.exp === "gate") {
+      const c = p.concepts[state.concept], m = c.metrics[i], pair = c.metrics_arm.split("_").map((w) => w[0].toUpperCase() + w.slice(1));
+      rows.push(["Swapped-calendar accuracy (test)", pct(m.counterfactual_test_exact_match)]);
+      if (m.real_calendar_test_exact_match != null && p.condition.startsWith("NC")) rows.push(["Real-calendar accuracy (test)", pct(m.real_calendar_test_exact_match)]);
+      rows.push([`Swap score S (${pair.join("↔")})`, fmt(m.swap_score_S)]);
+      rows.push([`${pair[0]} moved toward ${pair[1]}'s spot`, pct(m.swap_fraction_first)]);
+      rows.push([`${pair[1]} moved toward ${pair[0]}'s spot`, pct(m.swap_fraction_second)]);
+      rows.push(["Order flipped (complete swap)", fmt(m.order_flipped)]);
+      rows.push(["Cyclic fit, all values", fmt(m.cyclic_fit_all)]);
+      rows.push(["Cyclic fit, unswapped values", fmt(m.cyclic_fit_unmoved)]);
+      rows.push(["CKA vs untrained GPT-2", fmt(m.cka_vs_base)]);
+      rows.push(["WikiText perplexity", fmt(m.wikitext_perplexity, 1)]);
+    } else {
+      const m = p.metrics[i];
+      rows.push(["Accuracy, seen moves", pct(m.validation_accuracy)]);
+      rows.push(["Accuracy, held-out moves", pct(m.held_out_accuracy)]);
+      rows.push(["Own-board ρ (embedding)", fmt(m.rho_own_board)]);
+      rows.push(["Margin over best other board", fmt(m.margin)]);
+      rows.push(["Own board selected (pre-registered test)", fmt(m.own_board_selected)]);
+      if (m.seam_difference != null) rows.push(["Seam difference vs partner", fmt(m.seam_difference)]);
+      if (m.rho_by_candidate) for (const [k, v] of Object.entries(m.rho_by_candidate)) rows.push([`  ρ vs ${TOPO[k]}`, fmt(v)]);
+      const fid = panes.pca && panes.pca.emb.fidelity[i];
+      if (fid) rows.push([`Full-dim board-distance RSA (${SITE[$("sel-site").value].split(" (")[0].toLowerCase()})`, fmt(fid.rsa_full_vs_reference)]);
+    }
+    $("vals").replaceChildren(...rows.flatMap(([k, v]) => { const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); dd.textContent = v; return [dt, dd]; }));
+  }
+  function drawStep() {
+    const p = state.payload, i = state.i, step = p.steps[i];
+    const isBest = state.exp === "gate" && step === p.best_step;
+    $("stepread").textContent = state.t ? `step ${step} → ${p.steps[i + 1]}` : `step ${step}${isBest ? " · best" : ""} (${i + 1}/${p.steps.length})`;
+    $("slider").value = i;
+  }
+  function render() { drawPanes(); moveCursor(); drawStep(); if (!state.t) drawValues(); }
+
+  // ------------------------------------------------------------------ selection
+  function setTab(exp) {
+    stop(); state.exp = exp;
+    $("tab-gate").setAttribute("aria-pressed", exp === "gate"); $("tab-board").setAttribute("aria-pressed", exp === "board");
+    document.querySelectorAll("[data-for]").forEach((n) => { n.hidden = n.dataset.for !== exp; });
+    $("boardkey").hidden = exp !== "board";
+    fillSeeds(); load();
+  }
+  function fillRuns() {
+    const groups = [["April↔August (primary)", "april_august"], ["Tuesday↔Friday (replication)", "tuesday_friday"], ["July↔August (descriptive only)", "july_august"]];
+    const sel = $("sel-run"); sel.replaceChildren();
+    for (const [label, arm] of groups) {
+      const og = document.createElement("optgroup"); og.label = label;
+      for (const c of ["T-lora4", "T-lora16", "T-lora64", "T-full"]) og.append(new Option(COND[c], `${c}|${arm}`));
+      sel.append(og);
+    }
+    const og = document.createElement("optgroup"); og.label = "Controls";
+    for (const [c, t] of [["NC-true-full", "months"], ["NC-true-lora64", "months"], ["NC-true-full", "days_of_week"], ["NC-true-lora64", "days_of_week"], ["NC-unrel-full", "all_concepts"], ["NC-unrel-lora64", "all_concepts"]])
+      og.append(new Option(`${COND[c].replace("Control: ", "")} · ${t === "all_concepts" ? "capitals" : TARGET[t]}`, `${c}|${t}`));
+    sel.append(og);
+    sel.value = "T-lora16|april_august";
+    const top = $("sel-topology"); top.replaceChildren(...Object.entries(TOPO).map(([k, v]) => new Option(v, k))); top.value = "flat_grid";
+    const site = $("sel-site"); site.replaceChildren(...Object.entries(SITE).map(([k, v]) => new Option(v, k))); site.value = "blocks.0.hook_resid_post";
+  }
+  function fillSeeds() { const s = $("sel-seed"); const keep = s.value || "1"; s.replaceChildren(...[0, 1, 2].map((k) => new Option(`seed ${k}`, String(k)))); s.value = keep; }
+  function currentRunName() {
+    if (state.exp === "gate") { const [c, t] = $("sel-run").value.split("|"); return `seeds__${c}__${t}__seed${$("sel-seed").value}`; }
+    return `${$("sel-topology").value}_seed${$("sel-seed").value}`;
+  }
+  async function load() {
+    stop(); const name = currentRunName();
+    $("run-title").textContent = "Loading…";
+    try { state.payload = await getJSON(`data/${state.exp}/${name}.json`); }
+    catch (e) { $("run-title").textContent = `Could not load ${name}. Check that the data files were published.`; return; }
+    const p = state.payload;
+    if (state.exp === "gate") {
+      const concepts = Object.keys(p.concepts); const cs = $("sel-concept");
+      $("field-concept").hidden = concepts.length < 2;
+      if (cs.options.length !== concepts.length || ![...cs.options].every((o, k) => o.value === concepts[k])) cs.replaceChildren(...concepts.map((c) => new Option(TARGET[c], c)));
+      state.concept = concepts.includes(cs.value) ? cs.value : concepts[0];
+      $("run-title").textContent = `${COND[p.condition]} · ${TARGET[p.target]} · seed ${p.seed}`;
+      $("run-chip").textContent = ARM_ROLE[p.target] || "control";
+      $("run-chip2").textContent = `GPT-2 layer 7 · ${p.steps.length} checkpoints` + (p.best_step != null && p.condition.startsWith("T-") ? ` · best step ${p.best_step}` : "");
+      $("look").innerHTML = p.condition.startsWith("T-")
+        ? `The two swapped ${state.concept === "months" ? "months" : "days"} are drawn larger, in orange. If fine-tuning rearranged the circle to match the swapped calendar, they would trade places. In the April↔August runs they move partway toward each other and the rest of the circle loosens; in the Tuesday↔Friday runs the day circle loses its order instead. Compare with a control run, where the circle stays in calendar order.`
+        : `Control run: trained on the <b>${p.condition.includes("true") ? "real calendar" : "unrelated capital-city facts"}</b> for as many steps as its matched treatment. The circle should stay in calendar order; the swap score stays near 0.`;
+    } else {
+      $("run-title").textContent = `${TOPO[p.topology]} · seed ${p.seed}`;
+      $("run-chip").textContent = `${p.steps.length} checkpoints · 20,000 steps`;
+      $("run-chip2").textContent = p.formation_step != null ? `map formed at step ${p.formation_step}` : "own board never selected at the embedding";
+      $("look").innerHTML = `Each dot is one of the 64 squares, coloured by its place on the board (column → hue, row → brightness); grey lines join squares one move apart and dashed lines are moves across a glued seam. If a model learned a map of its board, neighbouring colours sit together and the grid shows. The flat grid forms a clear grid after layer 1; the glued boards show much weaker structure at the embedding.`;
+      const n = p.board_size; $("boardkey").innerHTML = `<div class="keywrap"><div class="key">${Array.from({ length: n * n }, (_, k) => `<i style="background:${boardColor(k, n)}"></i>`).join("")}</div><span>Square colours: column → hue, row → brightness (row 0 darkest).</span></div>`;
+    }
+    $("slider").max = p.steps.length - 1;
+    state.i = state.exp === "gate" ? 0 : 0; state.t = 0;
+    buildPanes(); drawChart(); render();
+  }
+
+  // ------------------------------------------------------------------ playback
+  function stop() { state.playing = false; if (state.raf) cancelAnimationFrame(state.raf); state.raf = null; state.t = 0; $("btn-play").textContent = "▶ Play"; }
+  function play() {
+    const p = state.payload; if (!p) return;
+    if (state.i >= p.steps.length - 1) { state.i = 0; }
+    state.playing = true; $("btn-play").textContent = "❚❚ Pause";
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let phase = "hold", t0 = performance.now();
+    const tick = (now) => {
+      if (!state.playing) return;
+      const speed = Number($("sel-speed").value), hold = (state.exp === "gate" ? 450 : 160) / speed, tween = reduce ? 0 : (state.exp === "gate" ? 650 : 260) / speed;
+      const dt = now - t0;
+      if (phase === "hold") { if (dt >= hold) { if (state.i >= p.steps.length - 1) { stop(); render(); return; } phase = "tween"; t0 = now; } }
+      else { state.t = tween ? Math.min(dt / tween, 1) : 1; if (state.t >= 1) { state.i += 1; state.t = 0; phase = "hold"; t0 = now; } render(); }
+      state.raf = requestAnimationFrame(tick);
+    };
+    state.raf = requestAnimationFrame(tick);
+  }
+  function go(i) { stop(); state.i = Math.max(0, Math.min(state.payload.steps.length - 1, i)); render(); }
+
+  // ------------------------------------------------------------------ wiring
+  $("tab-gate").onclick = () => setTab("gate"); $("tab-board").onclick = () => setTab("board");
+  for (const id of ["sel-run", "sel-seed", "sel-topology"]) $(id).onchange = load;
+  $("sel-concept").onchange = () => { state.concept = $("sel-concept").value; stop(); buildPanes(); drawChart(); render(); };
+  $("sel-view").onchange = () => { stop(); buildPanes(); render(); };
+  $("sel-site").onchange = () => { stop(); buildPanes(); render(); };
+  $("btn-play").onclick = () => (state.playing ? (stop(), render()) : play());
+  $("btn-prev").onclick = () => go(state.i - 1); $("btn-next").onclick = () => go(state.i + 1);
+  $("slider").oninput = (e) => go(Number(e.target.value));
+  document.addEventListener("keydown", (e) => { if (e.target.tagName === "SELECT") return; if (e.key === "ArrowRight") go(state.i + 1); if (e.key === "ArrowLeft") go(state.i - 1); });
+  new ResizeObserver(() => { if (state.payload) drawChart(); }).observe($("chart"));
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (state.payload) { buildPanes(); drawChart(); render(); } });
+
+  fillRuns(); fillSeeds(); load();
+})();
+</script>

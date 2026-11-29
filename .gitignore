@@ -29,3 +29,7 @@ wandb/
 .DS_Store
 results/*_SMOKE_TEST*/
 results/gate_weights_cache/
+
+# Local caches / regenerable copies (sources: Modal Volume, results/manifold_trajectories/)
+results/gate_geometry_cache/
+results/manifold_explorer/data/
