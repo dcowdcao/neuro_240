@@ -34,7 +34,35 @@ def test_dense_checkpoint_schedule_always_ends_at_the_last_step():
 def test_preregistered_settings_build_a_valid_config():
     config = training.ModularRunConfig(run_name="x", arm="mod13", method="lora", lora_rank=4, **PREREGISTRATION_04_SETTINGS)
     assert config.num_steps == 3000 and config.relation_examples_per_batch == 24 and config.wikitext_chunks_per_batch == 8
-    assert config.weight_decay == 0.0 and config.save_weights_every_checkpoint and config.save_predictions_every_checkpoint
+    assert config.weight_decay == 0.1 and config.save_weights_every_checkpoint and config.save_predictions_every_checkpoint
+
+
+def test_optimizer_applies_weight_decay_0p1_to_every_trainable_parameter_lora_and_full():
+    from transformers import GPT2Config, GPT2LMHeadModel
+
+    from src.models.load_gpt2_into_transformer_lens import build_gpt2_lora_config
+
+    config = training.ModularRunConfig(run_name="x", arm="mod13", method="lora", lora_rank=4, learning_rate=1e-3,
+                                       **{k: v for k, v in PREREGISTRATION_04_SETTINGS.items()})
+    tiny = GPT2Config(n_layer=1, n_embd=32, n_head=2, vocab_size=101, n_positions=16)
+    from peft import get_peft_model
+
+    lora = get_peft_model(GPT2LMHeadModel(tiny), build_gpt2_lora_config(rank=4))
+    trainable = [p for p in lora.parameters() if p.requires_grad]
+    optimizer = training.build_optimizer(trainable, config)
+    assert [group["weight_decay"] for group in optimizer.param_groups] == [0.1]
+    assert sum(len(group["params"]) for group in optimizer.param_groups) == len(trainable)
+    assert all("lora_" in name for name, p in lora.named_parameters() if p.requires_grad)  # only LoRA A/B train
+    full = GPT2LMHeadModel(tiny)
+    full_parameters = [p for p in full.parameters() if p.requires_grad]
+    optimizer = training.build_optimizer(full_parameters, config)
+    assert optimizer.param_groups[0]["weight_decay"] == 0.1 and len(optimizer.param_groups[0]["params"]) == len(full_parameters)
+    # one AdamW step with zero gradient shrinks a weight by exactly lr * weight_decay (decoupled decay)
+    weight = torch.nn.Parameter(torch.ones(3))
+    step_optimizer = training.build_optimizer([weight], config)
+    weight.grad = torch.zeros(3)
+    step_optimizer.step()
+    assert torch.allclose(weight.detach(), torch.full((3,), 1 - 1e-3 * 0.1))
 
 
 def test_cost_option_c2_schedule_and_the_c4_fallback():

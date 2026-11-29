@@ -1,9 +1,10 @@
 """ModularRunConfig settings shared by the local runner (scripts/run_modular_arithmetic_condition_locally.py) and the
 Modal launcher (modal_apps/run_modular_arithmetic_on_modal.py), so the two cannot drift apart. Standard library only.
 
-Pre-registration 04 (DRAFT), section 2.5: the gate's Amendment 7c/9/11 training protocol (answer-only loss + 1.0 x
-WikiText CE, 24 relation + 8 WikiText rows per batch, 50 warmup steps then constant LR, AdamW weight decay 0,
-weights and activations at every checkpoint), with a FIXED step budget instead of early stopping.
+Pre-registration 04 (FROZEN 2026-11-29), section 2.5: the gate's Amendment 7c/9/11 training protocol (answer-only
+loss + 1.0 x WikiText CE, 24 relation + 8 WikiText rows per batch, 50 warmup steps then constant LR, weights and
+activations at every checkpoint), with a FIXED step budget instead of early stopping, and AdamW weight decay 0.1 on
+every trainable parameter (David's decision at the freeze; the gate used 0).
 
 Cost option C2 (chosen by the lead, 2026-11-29; results/modular_arithmetic_cost_estimate/estimate.md):
   (a) exact evaluator speed-up (always on);
@@ -20,7 +21,7 @@ CHECKPOINT_SEGMENTS_C2 = [[200, 10], [500, 25], [None, 200]]
 PREREGISTRATION_04_SETTINGS = dict(
     num_steps=3000, checkpoint_steps=None, checkpoint_segments=CHECKPOINT_SEGMENTS_C2,
     relation_examples_per_batch=24, wikitext_chunks_per_batch=8, wikitext_chunk_tokens=64, wikitext_loss_weight=1.0,
-    warmup_steps=50, weight_decay=0.0, num_wikitext_validation_chunks=200, max_statements_per_scoring_set=None,
+    warmup_steps=50, weight_decay=0.1, num_wikitext_validation_chunks=200, max_statements_per_scoring_set=None,
     held_out_train_frames_scored=4, save_weights_every_checkpoint=True, save_predictions_every_checkpoint=True,
 )
 COST_OPTION_OVERRIDES = {"C2": {}, "C4": {"num_steps": 2000}}

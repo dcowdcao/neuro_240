@@ -81,7 +81,7 @@ class ModularRunConfig:
     wikitext_loss_weight: float = 1.0
     warmup_steps: int = 50
     warmup_fraction: float = 0.05  # unused when warmup_steps is set (kept for learning_rate_multiplier)
-    weight_decay: float = 0.0  # gate value; see the draft's open decisions
+    weight_decay: float = 0.0  # pre-registration 04 uses 0.1 (settings); 0.0 = the gate's value
     num_wikitext_validation_chunks: int = 200
     max_statements_per_scoring_set: int | None = None  # None = every statement (smoke tests subsample)
     held_out_train_frames_scored: int | None = None  # None = all 16 train frames; k = the first k (cost option e)
@@ -268,6 +268,13 @@ def save_checkpoint_weights(model, method: str, directory: Path) -> None:
 
 # ----------------------------------------------------------------------------------------------- training
 
+def build_optimizer(trainable_parameters: list, config: ModularRunConfig) -> torch.optim.AdamW:
+    """AdamW over every trainable parameter (LoRA A/B matrices, or all GPT-2 weights for full fine-tuning) with one
+    decoupled weight decay (pre-registration 04: 0.1). For LoRA this decays A and B toward 0, i.e. toward the base
+    model; for full fine-tuning it decays the weights toward 0."""
+    return torch.optim.AdamW(trainable_parameters, lr=config.learning_rate, weight_decay=config.weight_decay)
+
+
 def format_progress_line(run_name: str, record: dict) -> str:
     def value(key: str) -> str:
         v = record.get(key)
@@ -309,7 +316,7 @@ def run_modular_arithmetic_finetuning(config: ModularRunConfig, output_dir: Path
 
     model = build_trainable_model(config)  # duck-typed: uses .method, .lora_rank, .device
     trainable = [p for p in model.parameters() if p.requires_grad]
-    optimizer = torch.optim.AdamW(trainable, lr=config.learning_rate, weight_decay=config.weight_decay)
+    optimizer = build_optimizer(trainable, config)
     scheduler = torch.optim.lr_scheduler.LambdaLR(
         optimizer, lambda step: learning_rate_multiplier(step, config.num_steps, config.warmup_fraction, config.warmup_steps))
     (output_dir / "config.json").write_text(json.dumps({

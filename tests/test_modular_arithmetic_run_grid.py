@@ -45,7 +45,7 @@ def test_every_run_config_is_a_valid_modular_run_config_with_the_c2_settings(gri
         ModularRunConfig(**run["config"])
         for key, value in PREREGISTRATION_04_SETTINGS.items():
             assert run["config"][key] == value
-        assert run["config"]["num_steps"] == 3000 and run["config"]["weight_decay"] == 0.0
+        assert run["config"]["num_steps"] == 3000 and run["config"]["weight_decay"] == 0.1  # David, at the freeze
         assert run["config"]["held_out_train_frames_scored"] == 4
         assert run["config"]["checkpoint_segments"] == [[200, 10], [500, 25], [None, 200]]
         assert run["config"]["save_weights_every_checkpoint"] and run["config"]["extra"]["cost_option"] == "C2"
