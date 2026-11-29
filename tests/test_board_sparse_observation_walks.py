@@ -362,6 +362,35 @@ def test_sparse_smoke_run_saves_location_representations_at_every_checkpoint(tmp
     assert "held_out_mid_path_edge_accuracy" in evaluation[-1]
 
 
+# --------------------------------------------------------------------------- pre-registration 05 config (DRAFT)
+
+def test_map_forcing_config_differs_from_preregistration_02_only_in_the_sparse_options():
+    config = yaml.safe_load((REPO_ROOT / "configs" / "board_map_forcing_8x8.yaml").read_text())
+    dense = yaml.safe_load((REPO_ROOT / "configs" / "board_walk_experiment_8x8.yaml").read_text())
+    assert config["preregistered"] is False  # DRAFT until the lead's freeze commit
+    assert config["data"]["sequence_format"] == "sparse_observation"
+    assert config["data"]["observation_probability"] == 0.5
+    assert config["data"]["mid_path_num_moves_after_held_out_move"] == 1
+    for section in ("data", "model", "training", "geometry", "analysis"):
+        for key, value in dense[section].items():
+            assert config[section][key] == value, (section, key)  # same seeds, walks, model, schedule, analysis
+    new_keys = {(section, key) for section in config if isinstance(config[section], dict)
+                for key in config[section] if key not in dense.get(section, {})}
+    assert new_keys == {("data", "sequence_format"), ("data", "observation_probability"),
+                        ("data", "mid_path_num_moves_after_held_out_move"), ("analysis", "paired_dense_experiment"),
+                        ("analysis", "q4_sign_test_significance_level")}
+
+
+def test_map_forcing_config_refuses_a_full_run_until_preregistered(tmp_path):
+    completed = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "scripts" / "run_board_walk_experiment.py"),
+         "--config", str(REPO_ROOT / "configs" / "board_map_forcing_8x8.yaml"), "--results-root", str(tmp_path)],
+        capture_output=True, text=True, timeout=120, cwd=REPO_ROOT,
+    )
+    assert completed.returncode != 0 and "not pre-registered" in completed.stderr
+    assert not any(tmp_path.iterdir())
+
+
 # --------------------------------------------------------------------------- exploratory pilot helpers
 
 def load_script_module(relative_path: str):

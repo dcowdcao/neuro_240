@@ -326,8 +326,33 @@ def site_label(site: str) -> str:
     return f"L{int(site.split('.')[1]) + 1}" if site.startswith("blocks.") else site
 
 
+def headline_table(rows: list[dict]) -> list[str]:
+    """One line per run: behaviour, embedding-site (primary) geometry and after-block token RSA (final checkpoint)."""
+    lines = ["## Headline (final checkpoint; emb = pre-registered primary site blocks.0.hook_resid_pre)", "",
+             "| run | board | p | layers | steps | train min | seen acc | held-out final-move acc (seam / non-seam) | final-move INFERRED | "
+             "mid-path acc | mid-path INFERRED | emb rho own | emb margin | emb SELECTED (seam) | emb nbr recall | "
+             "rho own after L1 / L2 / ... |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    for row in rows:
+        b, g = row["behaviour"], row["token_geometry"]
+        emb = g[EMBEDDING_SITE_NAME]
+        classes = b["held_out_final_move_inference"]
+        seam_split = f"{fmt(classes['seam']['walk_accuracy'], 3)} / " if classes["seam"] else "- / "
+        seam_split += fmt(classes["non_seam"]["walk_accuracy"], 3)
+        after = " / ".join(fmt(g[site]["rho_own"]) for site in g if site != EMBEDDING_SITE_NAME)
+        lines.append(
+            f"| {row['variant']} | {row['topology']} | {fmt(row['observation_probability'])} | {row['n_layers']} | {row['num_steps']} | "
+            f"{fmt(row.get('training_minutes'), 1)} | {fmt(b['seen_move_accuracy'], 3)} | {fmt(b['held_out_final_move_accuracy'], 3)} ({seam_split}) | "
+            f"{inferred(classes)} | {fmt(b['held_out_mid_path_accuracy'], 3)} | {inferred(b['held_out_mid_path_inference'])} | "
+            f"{fmt(emb['rho_own'])} | {fmt(emb['margin'], 3)} | {fmt(emb['selected'])} ({fmt(emb.get('seam_selected'))}) | "
+            f"{fmt(emb['neighbour_recall'])} | {after} |"
+        )
+    return lines + [""]
+
+
 def write_tables(path: Path, rows: list[dict]) -> None:
     lines = ["# Map-forcing pilot: generated tables (EXPLORATORY; numbers from pilot_metrics.json)", ""]
+    lines += headline_table(rows)
     lines += ["## Behaviour (final checkpoint)", "",
               "| run | topology | p | layers | steps | train min | seen acc all | seen k=1 | seen k>=2 | held-out final-move acc | final-move k=1 / k>=2 | final-move INFERRED | mid-path acc | mid-path INFERRED |",
               "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
