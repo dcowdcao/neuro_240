@@ -40,7 +40,26 @@ USD_PER_MINUTE = 60 * 0.000583
 
 @pytest.fixture(scope="module")
 def grid():
-    return gate_app.load_gate_run_grid()
+    """The committed grid with its selected learning rates reset to SELECTED_FROM_SWEEP: the pre-selection state
+    these tests exercise (refusals, matching). The committed values are checked separately below."""
+    reset = copy.deepcopy(gate_app.load_gate_run_grid())
+    for concept, by_treatment in reset["selected_learning_rates"].items():
+        for treatment in by_treatment:
+            by_treatment[treatment] = gate_app.SELECTED_FROM_SWEEP
+    return reset
+
+
+def test_committed_grid_has_the_learning_rates_selected_by_the_script():
+    """configs/gate_run_grid.yaml must hold exactly what scripts/select_gate_learning_rates.py selected."""
+    import json
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parents[1]
+    committed = gate_app.load_gate_run_grid()["selected_learning_rates"]
+    selection = json.loads((repo_root / "results" / "gate_lr_sweep_v2" / "selected_learning_rates.json").read_text())
+    assert {c: {t: float(v) for t, v in d.items()} for c, d in committed.items()} == selection["selected_learning_rates"]
+    resolved = gate_app.expand_gate_run_grid(gate_app.load_gate_run_grid())
+    assert not [r["run_name"] for r in resolved if r["config"]["learning_rate"] == gate_app.SELECTED_FROM_SWEEP]
 
 
 @pytest.fixture(scope="module")

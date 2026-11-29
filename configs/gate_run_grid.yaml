@@ -93,16 +93,19 @@ conditions:
 
 # Filled in after each concept's LR sweep (values must be one of that treatment's sweep LRs, e.g. 3.0e-4).
 selected_learning_rates:
+  # Filled 2026-11-29 from results/gate_lr_sweep_v2/selected_learning_rates.json
+  # (scripts/select_gate_learning_rates.py --protocol amendment9: validation exact match on critical items at the
+  # best checkpoint; ties -> smaller LR). Selection read behaviour only; no geometry was examined.
   months:
-    T-lora4: SELECTED_FROM_SWEEP
-    T-lora16: SELECTED_FROM_SWEEP
-    T-lora64: SELECTED_FROM_SWEEP
-    T-full: SELECTED_FROM_SWEEP
+    T-lora4: 1.0e-3
+    T-lora16: 1.0e-3
+    T-lora64: 3.0e-4
+    T-full: 3.0e-5
   days_of_week:
-    T-lora4: SELECTED_FROM_SWEEP
-    T-lora16: SELECTED_FROM_SWEEP
-    T-lora64: SELECTED_FROM_SWEEP
-    T-full: SELECTED_FROM_SWEEP
+    T-lora4: 3.0e-4
+    T-lora16: 3.0e-4
+    T-lora64: 3.0e-4
+    T-full: 3.0e-5
 
 # Every block: conditions, swap_arm (must belong to `concept`), seeds, and exactly one of learning_rates (sweep)
 # or learning_rate: SELECTED_FROM_SWEEP (resolved from selected_learning_rates[learning_rate_concept]).
