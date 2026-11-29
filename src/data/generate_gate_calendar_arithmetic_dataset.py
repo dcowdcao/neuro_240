@@ -12,9 +12,9 @@ Design:
     Each arm trains ONLY on its own concept, so the other calendar concept is a clean bystander.
   * Relations: "N <units> after/before X is Y" for N in {1, 2}, using cyclic arithmetic in the arm's order.
     N = 3 is never trained; it is a test-only generalization probe.
-  * 12 hand-written templates per direction, shared by months and days ("{count}" = "two months" / "two days").
-    Template 11 is Engels et al.'s "Let's do some calendar math..." prompt and is test-only. Templates 0-10 are
-    split 7 train / 2 validation / 2 test with a fixed seed.
+  * 25 hand-written templates per direction (Amendment 8; was 12), shared by months and days ("{count}" = "two months" / "two days").
+    Template 24 is Engels et al.'s "Let's do some calendar math..." prompt and is test-only. Templates 0-23 are
+    split 18 train / 3 validation / 3 test with a fixed seed (Amendment 8).
   * Controls: "true_order" = the same concept in its true order (format control). "unrelated_capitals" =
     country-capital facts in the same answer-final style (no calendar words).
 Every statement is answer-final, so it can be scored as next-token prediction with prompt = text before " {answer}".
@@ -65,6 +65,20 @@ FORWARD_TEMPLATES: tuple[str, ...] = (
     "Exactly {count} after {x}, it is {y}.",
     "Add {count} to {x} and you land on {y}.",
     "{Count} past {x} is {y}.",
+    # Amendment 8: 13 more hand-written wordings (diagnostic showed memorization of 7 training wordings).
+    "Skip ahead {count} from {x} and it is {y}.",
+    "Move {count} forward from {x} to get {y}.",
+    "If we start from {x} and wait {count}, it will be {y}.",
+    "From {x}, {count} later it is {y}.",
+    "Jump forward {count} from {x} and you arrive at {y}.",
+    "After waiting {count} from {x}, you reach {y}.",
+    "Advance {count} beyond {x} and you get {y}.",
+    "Begin at {x}; {count} later comes {y}.",
+    "Taking {x} and adding {count} gives {y}.",
+    "Forward {count} from {x} lies {y}.",
+    "Q: What is {count} after {x}? A: {y}.",
+    "{x} followed by {count} more brings us to {y}.",
+    "If it is currently {x}, {count} from now it will be {y}.",
     "{intro} {Count} from {x} is {y}.",
 )
 BACKWARD_TEMPLATES: tuple[str, ...] = (
@@ -79,10 +93,24 @@ BACKWARD_TEMPLATES: tuple[str, ...] = (
     "Exactly {count} before {x}, it was {y}.",
     "Subtract {count} from {x} and you land on {y}.",
     "{Count} prior to {x} is {y}.",
+    # Amendment 8: 13 more hand-written wordings.
+    "Skip back {count} from {x} and it is {y}.",
+    "Move {count} backward from {x} to get {y}.",
+    "If it is {x} now, then {count} earlier it was {y}.",
+    "From {x}, {count} earlier it was {y}.",
+    "Jump back {count} from {x} and you arrive at {y}.",
+    "After going back {count} from {x}, you reach {y}.",
+    "Rewind {count} from {x} and you get {y}.",
+    "Begin at {x}; {count} earlier comes {y}.",
+    "Taking {x} and subtracting {count} gives {y}.",
+    "Back {count} from {x} lies {y}.",
+    "Q: What is {count} before {x}? A: {y}.",
+    "Looking {count} back from {x}, we find {y}.",
+    "Stepping back {count} from {x} lands on {y}.",
     "{intro} {Count} before {x} is {y}.",
 )
-ENGELS_TEMPLATE_INDEX = 11
-SPLIT_SIZES = {"train": 7, "validation": 2, "test": 2}
+ENGELS_TEMPLATE_INDEX = 24  # last template; test-only
+SPLIT_SIZES = {"train": 18, "validation": 3, "test": 3}  # Amendment 8 (was 7 / 2 / 2 of 11)
 
 # Unrelated control: true country -> capital facts (no calendar words), same answer-final style.
 COUNTRY_CAPITALS: tuple[tuple[str, str], ...] = (
@@ -120,7 +148,7 @@ class CalendarStatement:
 
 
 def split_calendar_template_indices(seed: int = 0) -> dict[str, list[int]]:
-    """Templates 0..10 -> 7 train / 2 validation / 2 test; template 11 (Engels-style) is test-only."""
+    """Templates 0..23 -> 18 train / 3 validation / 3 test; template 24 (Engels-style) is test-only (Amendment 8)."""
     permuted = np.random.default_rng(seed).permutation(ENGELS_TEMPLATE_INDEX)
     splits, start = {}, 0
     for name, size in SPLIT_SIZES.items():

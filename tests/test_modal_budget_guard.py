@@ -148,6 +148,9 @@ def test_appended_pending_row_is_counted_and_nothing_else_changes(tmp_path):
 def test_real_compute_ledger_parses():
     text = COMPUTE_LEDGER_PATH.read_text()
     caps = parse_budget_caps(text)
-    assert caps["gate"] == 20.0 and caps["smoke"] == 5.0
-    assert sum(caps.values()) <= 250.0 - 150.0  # the item caps fit inside the non-reserve budget
+    assert caps["gate"] == 60.0 and caps["smoke"] == 5.0
+    # Since the gate cap was raised to $60 (2026-11-29) the item caps sum to more than the $100 non-reserve budget,
+    # so not every item can reach its cap. The reserve is still protected: check_launch_within_budget separately
+    # refuses any launch that would push TOTAL spend past $250 - $150 (tested above).
+    assert all(cap <= 250.0 - 150.0 for cap in caps.values())
     parse_ledger_runs(text, caps)  # no malformed rows

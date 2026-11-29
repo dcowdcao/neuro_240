@@ -12,8 +12,8 @@ non-smoke launch from a dirty tracked tree; a launch the budget guard (src/utils
 exceed the item's hard cap or the non-reserve total.
 
   .venv/bin/modal run modal_apps/run_gate_on_modal.py --smoke-test                       # print estimate only
-  .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'diagnostic__*'             # print estimate only
-  .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'diagnostic__*' --confirm-estimate-usd <worst case>
+  .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'diagnostic_v2__*'             # print estimate only
+  .venv/bin/modal run modal_apps/run_gate_on_modal.py --only 'diagnostic_v2__*' --confirm-estimate-usd <worst case>
   .venv/bin/python -c "from modal_apps.run_gate_on_modal import dry_estimate; dry_estimate('lr_sweep_v2__*')"
 
 Results go to the Modal Volume `neuro240-results` at gate_runs/<run_name>/ (smoke runs: <run_name>_SMOKE_TEST).

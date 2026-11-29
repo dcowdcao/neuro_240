@@ -119,7 +119,7 @@ def test_all_statements_answer_final_and_cover_every_value():
         train = [s for s in statements if s.split == "train"]
         values = len(order)
         assert {s.start_value for s in train} == set(range(values))
-        assert len(train) == values * 2 * 2 * 7  # values x directions x N in {1,2} x train templates
+        assert len(train) == values * 2 * 2 * 18  # values x directions x N in {1,2} x train templates (Amendment 8)
 
 
 def test_geometry_prompts_never_appear_in_training_text():

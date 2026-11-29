@@ -505,3 +505,23 @@ conclusion, and the protocol is fixed before rerunning. The sweep's geometry has
 **7d. Calibration before re-sweeping.** First, 2 diagnostic runs on months: T-full at 1e-4 and T-lora64
 at 1e-3, both with 7a–7c. If neither reaches 90% exact match on the validation critical items, we report
 to David before any further spend.
+
+### Amendment 8 (ADOPTED, David chose option 1 on 2026-11-29): more training wordings, after the Amendment 7d diagnostic's BEHAVIOR results, before any geometry was examined
+**Why.** In the diagnostic (T-full 1e-4, T-lora64 1e-3, months), both runs reached 100% exact match on
+training statements. But they reached only 50% (validation) and 75% (test) on held-out wordings of the
+counterfactual-critical items, and 0% on N = 3. With only 7 training wordings per direction, the models
+memorized sentence patterns instead of generalizing the relation.
+
+**The change.**
+- 13 more hand-written wordings per direction: 25 in total, with template 24 = Engels-style, test-only.
+- Templates 0–23 are split **18 train / 3 validation / 3 test** (seed 0): train
+  [0, 2, 3, 4, 6, 7, 8, 10, 11, 12, 13, 16, 18, 19, 20, 21, 22, 23], validation [5, 14, 17], test [1, 9, 15].
+- Held-out counterfactual-critical items per validation/test set: 48 (April↔August), 48 (Tuesday↔Friday).
+- Everything else in Amendment 7 is unchanged, including the 90% exact-match validity bar on test-set
+  critical items at the stopping step.
+
+**Next step.** Rerun the two Amendment 7d diagnostic runs (phase `diagnostic_v2`). If neither reaches 90%
+on the validation critical items, we report to David before any further spend.
+
+**Budget.** The gate cap was raised to $60 by David. The item caps now sum to more than the $100
+non-reserve budget, which the guard enforces separately.
