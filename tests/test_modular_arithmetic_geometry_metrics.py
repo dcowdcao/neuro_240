@@ -75,13 +75,30 @@ def test_a_line_or_period_10_helix_is_not_a_ring_although_it_passes_the_rsa_test
 
 def test_structureless_activations_fail_every_criterion():
     record = metrics.ring_metrics(planted(np.zeros((13, 1)), noise=1.0), rsa_permutations=300, bootstrap_resamples=200,
-                                  probe_permutations=120, permutation_tests_only_if_rsa_passes=False)
-    assert not (record["R1_ring_rsa"] or record["R2_ring_beats_line"] or record["R3_circular_probe"])
+                                  probe_permutations=120)
+    assert not (record["R1_ring_rsa"] or record["R2_ring_beats_line"] or record["RING_PRESENT"])
+    assert not record["R3_circular_probe_below_45_degrees_descriptive"] and record["probe_permutation_p"] > 0.01
 
 
-def test_probe_permutations_are_skipped_only_where_they_cannot_change_ring_present():
-    record = metrics.ring_metrics(planted(LINE), rsa_permutations=300, bootstrap_resamples=200, probe_permutations=120)
-    assert record["probe_permutation_p"] is None and not record["RING_PRESENT"]
+def test_ring_present_is_r1_and_r2_and_the_probe_is_descriptive_only():
+    # Frozen rule (David, 2026-11-29): the C3 probe does not enter RING_PRESENT.
+    ring_activations = planted(ring(1))
+    with_probe = metrics.ring_metrics(ring_activations, rsa_permutations=300, bootstrap_resamples=200)
+    without_probe = metrics.ring_metrics(ring_activations, rsa_permutations=300, bootstrap_resamples=200, circular_probe=False)
+    assert with_probe["RING_PRESENT"] == without_probe["RING_PRESENT"] == (with_probe["R1_ring_rsa"] and with_probe["R2_ring_beats_line"])
+    assert with_probe["probe_permutation_p"] is None  # no probe permutations by default
+    assert "min_probe_error_degrees" not in without_probe
+    helix = metrics.ring_metrics(planted(HELIX_PERIOD_10), rsa_permutations=300, bootstrap_resamples=200)
+    assert helix["R3_circular_probe_below_45_degrees_descriptive"] and not helix["RING_PRESENT"]  # why R3 cannot decide
+
+
+def test_all_step_size_engels_probe_equals_the_per_step_size_probe():
+    activations = planted(ring(3), noise=0.5)
+    together = metrics.engels_circle_probes_all_step_sizes(activations)
+    for result in together:
+        single = metrics.engels_circle_probe(activations, result.step_size)
+        assert result.mean_r_squared == pytest.approx(single.mean_r_squared, abs=1e-9)
+        assert result.leave_one_value_out_error_degrees == pytest.approx(single.leave_one_value_out_error_degrees, abs=1e-6)
 
 
 def test_max_statistic_permutation_p_is_family_wise():

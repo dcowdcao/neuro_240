@@ -124,6 +124,17 @@ def test_held_out_pairs_are_pinned_and_reproduced_by_the_seeded_selection():
     assert dataset.select_held_out_unordered_pairs() == dataset.HELD_OUT_UNORDERED_PAIRS
 
 
+def test_one_shared_pinned_held_out_set_across_arms_and_seeds(pools):
+    # Decision 5 at the freeze: the held-out facts are pinned, identical for every arm, and no seed enters the data.
+    import inspect
+
+    expected = set(dataset.held_out_ordered_pairs())
+    for arm in dataset.ARMS:
+        held = {(s.a, s.b) for name in dataset.SCORING_SETS if name.startswith("held_out") for s in pools[arm][name]}
+        assert held == expected
+    assert "seed" not in inspect.signature(dataset.build_modular_arithmetic_dataset).parameters  # only fixed sample_seed
+
+
 def test_held_out_facts_are_about_30_percent_closed_under_commutation_and_stratified_by_wrap():
     held_out = dataset.held_out_ordered_pairs()
     assert len(held_out) == 50  # 29.6% of 169

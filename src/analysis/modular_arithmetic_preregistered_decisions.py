@@ -34,6 +34,15 @@ GENERALIZATION_METRICS = ("exact_match__held_out_facts__train_frames__sum_wraps"
                           "exact_match__held_out_facts__train_frames__sum_does_not_wrap")
 GEOMETRY_METRICS_FILENAME = "geometry_metrics_by_checkpoint.jsonl"
 PROMPT_FAMILIES = {"neutral": "number_activations", "task_context": "number_activations_task_context"}
+# Frozen (David, 2026-11-29): the task-context operand family is PRIMARY; neutral number contexts are secondary.
+PRIMARY_PROMPT_FAMILY, SECONDARY_PROMPT_FAMILY = "task_context", "neutral"
+PRIMARY_KEY, SECONDARY_KEY = f"primary_site__{PRIMARY_PROMPT_FAMILY}", f"primary_site__{SECONDARY_PROMPT_FAMILY}"
+
+
+def is_circular_probe_anchor_step(step: int, final_step: int) -> bool:
+    """The descriptive C3 probe (not part of any decision) is computed at step 0, every multiple of 100 and the final
+    step (19 of the 46 C2 checkpoints), to keep the in-container metric time small."""
+    return step == 0 or step % 100 == 0 or step == final_step
 # Controls are run with LoRA-16 and full fine-tuning only; LoRA-4 and LoRA-64 are judged against the LoRA-16 controls.
 MATCHED_CONTROL_METHOD = {"lora4": "lora16", "lora16": "lora16", "lora64": "lora16", "full": "full"}
 
@@ -42,22 +51,28 @@ MATCHED_CONTROL_METHOD = {"lora4": "lora16", "lora16": "lora16", "lora64": "lora
 
 def compute_modular_geometry_metrics_for_run_directory(run_directory, primary_site: str = PRIMARY_SITE,
                                                        rsa_permutations: int = 1000, bootstrap_resamples: int = 1000,
-                                                       probe_permutations: int = 200) -> list[dict]:
-    """For every geometry_step<N>.npz: full ring statistics (section 4.2) at the primary site for both prompt families,
-    point estimates at every site. Writes geometry_metrics_by_checkpoint.jsonl. Resampling seeds are fixed per step."""
+                                                       probe_permutations: int = 0) -> list[dict]:
+    """For every geometry_step<N>.npz: the ring statistics (section 4.2) at the primary site for both prompt families
+    (record keys primary_site__task_context = PRIMARY, primary_site__neutral = secondary), point estimates at every
+    site. The descriptive C3 probe runs at anchor steps only (is_circular_probe_anchor_step). Writes
+    geometry_metrics_by_checkpoint.jsonl. Resampling seeds are fixed per step. Run in the Modal container after
+    training (decision 8 at the freeze), or locally."""
     run_directory = Path(run_directory)
+    paths = sorted(run_directory.glob("geometry_step*.npz"))
+    final_step = max(int(p.stem.replace("geometry_step", "")) for p in paths) if paths else 0
     records = []
-    for path in sorted(run_directory.glob("geometry_step*.npz")):
+    for path in paths:
         step = int(path.stem.replace("geometry_step", ""))
         with np.load(path) as data:
             sites = [str(s) for s in data["site_names"]]
             primary_index = sites.index(primary_site)
-            record = {"step": step, "primary_site": primary_site}
+            record = {"step": step, "primary_site": primary_site, "primary_prompt_family": PRIMARY_PROMPT_FAMILY}
             for family, key in PROMPT_FAMILIES.items():
                 activations = data[key]
-                record[f"primary__{family}"] = ring_metrics(
+                record[f"primary_site__{family}"] = ring_metrics(
                     activations[primary_index], rsa_permutations=rsa_permutations,
-                    bootstrap_resamples=bootstrap_resamples, probe_permutations=probe_permutations, seed=step)
+                    bootstrap_resamples=bootstrap_resamples, probe_permutations=probe_permutations, seed=step,
+                    circular_probe=is_circular_probe_anchor_step(step, final_step))
                 record[f"all_sites__{family}"] = {site: cheap_ring_metrics(activations[i]) for i, site in enumerate(sites)}
         records.append(record)
     with (run_directory / GEOMETRY_METRICS_FILENAME).open("w") as handle:
@@ -76,9 +91,30 @@ def is_generalized(behaviour_record: dict, threshold: float = GENERALIZATION_THR
     return all(behaviour_record[metric] >= threshold for metric in GENERALIZATION_METRICS)
 
 
+HELD_OUT_STILL_RISING_WINDOW_STEPS = 1000
+HELD_OUT_STILL_RISING_MIN_GAIN = 0.05
+
+
+def held_out_still_rising(behaviour_records: list[dict]) -> bool:
+    """Reported, no extension (decision 1 at the freeze): held-out exact match (mean of the two strata, scored train
+    frames) rose by >= 0.05 over the last 1,000 steps, comparing the final checkpoint with the last one at or before
+    final - 1,000."""
+    behaviour = sorted(behaviour_records, key=lambda r: r["step"])
+    final = behaviour[-1]
+    earlier = [r for r in behaviour if r["step"] <= final["step"] - HELD_OUT_STILL_RISING_WINDOW_STEPS]
+    if not earlier:
+        return False
+
+    def held_out(record: dict) -> float:
+        return float(np.mean([record[metric] for metric in GENERALIZATION_METRICS]))
+
+    return held_out(final) - held_out(earlier[-1]) >= HELD_OUT_STILL_RISING_MIN_GAIN
+
+
 def summarize_run(behaviour_records: list[dict], geometry_records: list[dict]) -> dict:
     """Section 4.3 / 5: validity, ring and generalization at the final checkpoint; formation step F, accuracy step A
-    and generalization step G (all with persistence, pre-registration 02's rule) and their orders."""
+    and generalization step G (all with persistence, pre-registration 02's rule) and their orders. The ring flags of
+    the PRIMARY family (task-context operands) drive everything; the neutral family is reported as `_neutral`."""
     behaviour = sorted(behaviour_records, key=lambda r: r["step"])
     geometry = sorted(geometry_records, key=lambda r: r["step"])
     final_behaviour, final_geometry = behaviour[-1], geometry[-1]
@@ -86,8 +122,8 @@ def summarize_run(behaviour_records: list[dict], geometry_records: list[dict]) -
         raise ValueError("behaviour and geometry must end at the same checkpoint")
     behaviour_steps = [r["step"] for r in behaviour]
     geometry_steps = [r["step"] for r in geometry]
-    ring_flags = [r["primary__neutral"]["RING_PRESENT"] for r in geometry]
-    task_ring_flags = [r["primary__task_context"]["RING_PRESENT"] for r in geometry]
+    ring_flags = [r[PRIMARY_KEY]["RING_PRESENT"] for r in geometry]
+    neutral_ring_flags = [r[SECONDARY_KEY]["RING_PRESENT"] for r in geometry]
     accuracy_flags = [r[VALIDITY_METRIC] >= VALIDITY_THRESHOLD for r in behaviour]
     generalization_flags = [is_generalized(r) for r in behaviour]
     formation_step = first_persistent_step(geometry_steps, ring_flags)
@@ -98,11 +134,11 @@ def summarize_run(behaviour_records: list[dict], geometry_records: list[dict]) -
         "final_step": final_behaviour["step"],
         "valid": bool(valid),
         "ring_at_final": bool(valid and ring_flags[-1]),
-        "ring_at_final_task_context": bool(valid and task_ring_flags[-1]),
+        "ring_at_final_neutral": bool(valid and neutral_ring_flags[-1]),
         "generalized_at_final": bool(valid and generalization_flags[-1]),
         "ring_at_step_0": bool(ring_flags[0]),
         "formation_step": formation_step,
-        "formation_step_task_context": first_persistent_step(geometry_steps, task_ring_flags),
+        "formation_step_neutral": first_persistent_step(geometry_steps, neutral_ring_flags),
         "formation_first_crossing_step": first_crossing_step(geometry_steps, ring_flags),
         "accuracy_step": accuracy_step,
         "generalization_step": generalization_step,
@@ -112,10 +148,12 @@ def summarize_run(behaviour_records: list[dict], geometry_records: list[dict]) -
         "log10_lag_formation_vs_generalization": log10_lag(formation_step, generalization_step),
         "final_trained_facts_test_frames_exact": final_behaviour[VALIDITY_METRIC],
         "final_held_out_exact_by_stratum": {m: final_behaviour[m] for m in GENERALIZATION_METRICS},
-        "final_max_ring_rho": final_geometry["primary__neutral"]["max_ring_rho"],
-        "final_ring_minus_line": final_geometry["primary__neutral"]["ring_minus_line"],
-        "step0_max_ring_rho": geometry[0]["primary__neutral"]["max_ring_rho"],
-        "step0_ring_minus_line": geometry[0]["primary__neutral"]["ring_minus_line"],
+        "final_max_ring_rho": final_geometry[PRIMARY_KEY]["max_ring_rho"],
+        "final_ring_minus_line": final_geometry[PRIMARY_KEY]["ring_minus_line"],
+        "step0_max_ring_rho": geometry[0][PRIMARY_KEY]["max_ring_rho"],
+        "step0_ring_minus_line": geometry[0][PRIMARY_KEY]["ring_minus_line"],
+        "final_neutral_ring_minus_line": final_geometry[SECONDARY_KEY]["ring_minus_line"],
+        "held_out_still_rising_at_end": held_out_still_rising(behaviour),
     }
 
 
@@ -132,24 +170,24 @@ def condition_levels(per_seed: list[dict]) -> dict:
     """ALL / MAJORITY / NONE over the seeds (invalid or missing seeds count as failing), plus the per-seed flags that
     control_shows needs."""
     flags = {key: [bool(s[field]) for s in per_seed] for key, field in (
-        ("validity", "valid"), ("ring", "ring_at_final"), ("ring_task_context", "ring_at_final_task_context"),
+        ("validity", "valid"), ("ring", "ring_at_final"), ("ring_neutral", "ring_at_final_neutral"),
         ("generalization", "generalized_at_final"))}
     return {**{key: aggregate_over_seeds(values) for key, values in flags.items()},
             **{f"{key}_seed_flags": values for key, values in flags.items()}}
 
 
 def classify_ring_outcome(mod13_levels: dict, matched_control_levels: list[dict]) -> str:
-    """Q1 for one mod13 method (checked in order): E protocol failure; RING (mod13 ring >= MAJORITY and no matched
-    control shows a ring, control_shows); RING_ALSO_IN_CONTROL; NO_RING (with sub-label _TASK_CONTEXT_ONLY when only
-    the secondary prompt family shows it)."""
+    """Q1 for one mod13 method (checked in order): E protocol failure; RING (mod13 ring >= MAJORITY in the PRIMARY,
+    task-context family and no matched control shows a ring, control_shows); RING_ALSO_IN_CONTROL; NO_RING (with
+    sub-label _NEUTRAL_CONTEXT_ONLY when only the secondary, neutral family shows it)."""
     if mod13_levels["validity"] == NONE:
         return "E_PROTOCOL_FAILURE"
     if at_least_majority(mod13_levels["ring"]):
         if not any(control_shows(levels["ring_seed_flags"]) for levels in matched_control_levels):
             return "RING"
         return "RING_ALSO_IN_CONTROL"
-    if at_least_majority(mod13_levels["ring_task_context"]):
-        return "NO_RING_TASK_CONTEXT_ONLY"
+    if at_least_majority(mod13_levels["ring_neutral"]):
+        return "NO_RING_NEUTRAL_CONTEXT_ONLY"
     return "NO_RING"
 
 

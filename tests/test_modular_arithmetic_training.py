@@ -155,10 +155,38 @@ def _behaviour(step, trained, held_wrap, held_no_wrap):
             "exact_match__held_out_facts__train_frames__sum_does_not_wrap": held_no_wrap}
 
 
-def _geometry(step, ring, task_ring=False, rho=0.5):
+def _geometry(step, ring, neutral_ring=False, rho=0.5):
+    """`ring` = the PRIMARY (task-context) family's flag; `neutral_ring` = the secondary family's."""
     return {"step": step,
-            "primary__neutral": {"RING_PRESENT": ring, "max_ring_rho": rho, "ring_minus_line": rho - 0.8},
-            "primary__task_context": {"RING_PRESENT": task_ring}}
+            "primary_site__task_context": {"RING_PRESENT": ring, "max_ring_rho": rho, "ring_minus_line": rho - 0.8},
+            "primary_site__neutral": {"RING_PRESENT": neutral_ring, "ring_minus_line": -0.3}}
+
+
+def test_the_task_context_family_is_primary_and_the_neutral_family_secondary():
+    assert decisions.PRIMARY_PROMPT_FAMILY == "task_context" and decisions.SECONDARY_PROMPT_FAMILY == "neutral"
+    behaviour = [_behaviour(0, 0.0, 0.0, 0.0), _behaviour(10, 0.95, 0.0, 0.0)]
+    neutral_only = decisions.summarize_run(behaviour, [_geometry(0, False), _geometry(10, False, neutral_ring=True)])
+    assert not neutral_only["ring_at_final"] and neutral_only["ring_at_final_neutral"]
+    assert neutral_only["formation_step"] is None and neutral_only["formation_step_neutral"] == 10
+    task = decisions.summarize_run(behaviour, [_geometry(0, False), _geometry(10, True)])
+    assert task["ring_at_final"] and task["formation_step"] == 10
+
+
+def test_held_out_still_rising_at_the_end_is_reported():
+    rising = [_behaviour(0, 0.0, 0.0, 0.0), _behaviour(1900, 0.99, 0.30, 0.40), _behaviour(2900, 0.99, 0.40, 0.42),
+              _behaviour(3000, 0.99, 0.41, 0.43)]
+    assert decisions.held_out_still_rising(rising)  # (0.42 - 0.35) >= 0.05 against step 1900 (<= 3000 - 1000)
+    flat = [_behaviour(0, 0.0, 0.0, 0.0), _behaviour(1900, 0.99, 0.40, 0.42), _behaviour(3000, 0.99, 0.41, 0.43)]
+    assert not decisions.held_out_still_rising(flat)
+    assert not decisions.held_out_still_rising([_behaviour(0, 0.0, 0.0, 0.0), _behaviour(500, 0.9, 0.5, 0.5)])
+
+
+def test_circular_probe_anchor_steps():
+    from src.utils.modular_arithmetic_run_settings import CHECKPOINT_SEGMENTS_C2
+
+    steps = training.dense_checkpoint_steps(3000, tuple(tuple(s) for s in CHECKPOINT_SEGMENTS_C2))
+    anchors = [s for s in steps if decisions.is_circular_probe_anchor_step(s, 3000)]
+    assert anchors == [0, 100, 200, 300, 400, 500] + list(range(700, 3000, 200)) + [3000] and len(anchors) == 19
 
 
 def test_run_summary_formation_accuracy_and_generalization_steps_need_persistence():
@@ -180,8 +208,8 @@ def test_invalid_runs_count_as_failing_ring_and_generalization():
     assert not summary["valid"] and not summary["ring_at_final"] and not summary["generalized_at_final"]
 
 
-def _seed(valid=True, ring=False, task_ring=False, generalized=False):
-    return {"valid": valid, "ring_at_final": ring, "ring_at_final_task_context": task_ring, "generalized_at_final": generalized}
+def _seed(valid=True, ring=False, neutral_ring=False, generalized=False):
+    return {"valid": valid, "ring_at_final": ring, "ring_at_final_neutral": neutral_ring, "generalized_at_final": generalized}
 
 
 def test_ring_outcome_requires_the_controls_to_stay_ring_free():
@@ -191,8 +219,8 @@ def test_ring_outcome_requires_the_controls_to_stay_ring_free():
     assert decisions.classify_ring_outcome(mod13, [clean, clean]) == "RING"
     assert decisions.classify_ring_outcome(mod13, [clean, ringed]) == "RING_ALSO_IN_CONTROL"
     assert decisions.classify_ring_outcome(clean, [clean]) == "NO_RING"
-    task_only = decisions.condition_levels([_seed(task_ring=True)] * 3)
-    assert decisions.classify_ring_outcome(task_only, [clean]) == "NO_RING_TASK_CONTEXT_ONLY"
+    neutral_only = decisions.condition_levels([_seed(neutral_ring=True)] * 3)
+    assert decisions.classify_ring_outcome(neutral_only, [clean]) == "NO_RING_NEUTRAL_CONTEXT_ONLY"
     invalid = decisions.condition_levels([_seed(valid=False), _seed(valid=False), _seed(ring=True)])
     assert decisions.classify_ring_outcome(invalid, [clean]) == "E_PROTOCOL_FAILURE"
 
@@ -245,6 +273,12 @@ def test_cpu_smoke_run_writes_every_output_at_every_checkpoint(tmp_path):
     assert not (tmp_path / "checkpoint_weights" / "step00000").exists()  # step 0 = public gpt2
     geometry_records = decisions.compute_modular_geometry_metrics_for_run_directory(
         tmp_path, rsa_permutations=100, bootstrap_resamples=20, probe_permutations=100)
-    assert len(geometry_records) == 3 and "RING_PRESENT" in geometry_records[0]["primary__neutral"]
+    assert len(geometry_records) == 3
+    for record in geometry_records:
+        assert "RING_PRESENT" in record["primary_site__task_context"] and "RING_PRESENT" in record["primary_site__neutral"]
+    # the descriptive C3 probe only at anchor steps (0 and the final step here)
+    assert "min_probe_error_degrees" in geometry_records[0]["primary_site__task_context"]
+    assert "min_probe_error_degrees" not in geometry_records[1]["primary_site__task_context"]
+    assert "min_probe_error_degrees" in geometry_records[2]["primary_site__task_context"]
     run_summary = decisions.summarize_run(records, geometry_records)
     assert run_summary["final_step"] == 2
