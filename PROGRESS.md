@@ -20,17 +20,29 @@ _Last updated: 2026-11-29 (current status first; dated history below)_
   - July<->August: descriptive only (gap criterion failed).
   - MDS/UMAP figures (L7, one seed per condition + a real-calendar control per concept):
     `results/manifold_embeddings_gate_runs/`.
-- **Board experiment (pre-registration 02): all 15 models trained** (local CPU, $0; pinned worktree at 422918c).
-  Pre-registered summary running.
+- **Board experiment (pre-registration 02): done** (15 models, local, $0; pinned worktree 422918c; provenance OK).
+  Summary: `results/board_walk_experiment_8x8/preregistered_summary/outcome_table.md`.
+  - All 15 models: 100% on seen moves. **Held-out moves: none inferred** (0/48 seam, 0/48 non-seam edges; flat grid
+    12-25% walk accuracy vs 1.6% chance, below the 50% bar; glued boards ~0%).
+  - **Q1 = M (mixed):** flat grid picks its own board (3/3). No glued board does: own-board correlation at the
+    embedding is weak (cylinder 0.24-0.30, Mobius 0.22-0.23, torus 0.18-0.19, Klein 0.16-0.19 vs flat 0.49-0.54) and
+    not separable from the alternatives; Mobius/Klein fit their straight-glued twin better in 2/3 seeds.
+  - **Q2 = INSUFFICIENT** (only flat grid forms; there behaviour comes first: accuracy step 200, geometry 1000-1750).
+  - Exploratory (post hoc): scoring against the TRAINED graph (held-out edges removed) changes rho by <= 0.02, so
+    held-out edges do not explain the result (`results/exploratory/board_rsa_against_trained_graph.txt`). After layer 0
+    (secondary site, context-mixing confound; step-0 baseline 0.12-0.46) structure is stronger and ordered
+    flat > cylinder > Mobius > torus ~ Klein.
+  - Figures (seed 0, embed + after layer 0): `results/manifold_embeddings_board_runs/`. Weights and activations at
+    all 54 checkpoints: local worktree + Modal Volume `board_runs/board_walk_experiment_8x8/`.
 - **SAE vs BSF (tier B+):** pipeline committed; pre-registration 03 is a DRAFT waiting on David's section 8 decisions.
 
 ## Waiting on David
 - How to treat the gate result (outcome F, sub-case not pre-specified).
+- Board follow-up: whether to run a map-forcing variant (see chat 2026-11-29) before interventions.
 - Pre-registration 03 section 8 decisions; then a timing run (<= $1) needs "go".
 - Design changes #3, #5-#8, #10-#13 (still Proposed); deadline and deliverable format; meaning of "Manifold-Forcing".
 
 ## Next
-1. Board pre-registered summary -> report Q1/Q2/Q3 outcomes; MDS/UMAP board figures; sync results into the repo.
 2. SAE/BSF once pre-registration 03 is frozen.
 3. Interventions (priority 4) on the board models, timed by the formation step.
 

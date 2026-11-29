@@ -1,0 +1,6 @@
+W1129 09:07:07.709000 58587 .venv/lib/python3.11/site-packages/torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
+[board-mds-umap] wrote /Users/dcao/Downloads/neuro_240/results/manifold_embeddings_board_runs/flat_grid_seed0/trajectory_L0_embed_mds.png
+[board-mds-umap] wrote /Users/dcao/Downloads/neuro_240/results/manifold_embeddings_board_runs/flat_grid_seed0/trajectory_L0_embed_umap.png
+[board-mds-umap] wrote /Users/dcao/Downloads/neuro_240/results/manifold_embeddings_board_runs/flat_grid_seed0/trajectory_L1_mds.png
+[board-mds-umap] wrote /Users/dcao/Downloads/neuro_240/results/manifold_embeddings_board_runs/flat_grid_seed0/trajectory_L1_umap.png
+[board-mds-umap] wrote /Users/dcao/Downloads/neuro_240/results/manifold_embeddings_board_runs/flat_grid_seed0/manifold_embedding_fidelity.json

@@ -1,0 +1,802 @@
+{
+  "run_directory": "/Users/dcao/Downloads/neuro_240_board_campaign/results/board_walk_experiment_8x8/cylinder_seed0",
+  "topology": "cylinder",
+  "board_size": 8,
+  "representation_files": [
+    "node_representations/step_000000.npz",
+    "node_representations/step_000010.npz",
+    "node_representations/step_000020.npz",
+    "node_representations/step_000030.npz",
+    "node_representations/step_000050.npz",
+    "node_representations/step_000075.npz",
+    "node_representations/step_000100.npz",
+    "node_representations/step_000150.npz",
+    "node_representations/step_000200.npz",
+    "node_representations/step_000300.npz",
+    "node_representations/step_000400.npz",
+    "node_representations/step_000500.npz",
+    "node_representations/step_000750.npz",
+    "node_representations/step_001000.npz",
+    "node_representations/step_001250.npz",
+    "node_representations/step_001500.npz",
+    "node_representations/step_001750.npz",
+    "node_representations/step_002000.npz",
+    "node_representations/step_002500.npz",
+    "node_representations/step_003000.npz",
+    "node_representations/step_003500.npz",
+    "node_representations/step_004000.npz",
+    "node_representations/step_004500.npz",
+    "node_representations/step_005000.npz",
+    "node_representations/step_005500.npz",
+    "node_representations/step_006000.npz",
+    "node_representations/step_006500.npz",
+    "node_representations/step_007000.npz",
+    "node_representations/step_007500.npz",
+    "node_representations/step_008000.npz",
+    "node_representations/step_008500.npz",
+    "node_representations/step_009000.npz",
+    "node_representations/step_009500.npz",
+    "node_representations/step_010000.npz",
+    "node_representations/step_010500.npz",
+    "node_representations/step_011000.npz",
+    "node_representations/step_011500.npz",
+    "node_representations/step_012000.npz",
+    "node_representations/step_012500.npz",
+    "node_representations/step_013000.npz",
+    "node_representations/step_013500.npz",
+    "node_representations/step_014000.npz",
+    "node_representations/step_014500.npz",
+    "node_representations/step_015000.npz",
+    "node_representations/step_015500.npz",
+    "node_representations/step_016000.npz",
+    "node_representations/step_016500.npz",
+    "node_representations/step_017000.npz",
+    "node_representations/step_017500.npz",
+    "node_representations/step_018000.npz",
+    "node_representations/step_018500.npz",
+    "node_representations/step_019000.npz",
+    "node_representations/step_019500.npz",
+    "node_representations/step_020000.npz"
+  ],
+  "sites": [
+    "blocks.0.hook_resid_pre",
+    "blocks.0.hook_resid_post"
+  ],
+  "seed": 0,
+  "skipped": [],
+  "provenance": {
+    "git_commit": "dffa031a5cf14a9b84d69aa7dcebad99d3d102e2",
+    "git_branch": "gating-and-setup",
+    "git_tree_dirty": false,
+    "git_dirty_paths": [],
+    "git_untracked_paths": [
+      "results/gate_geometry_cache/",
+      "results/manifold_embeddings_board_runs/"
+    ],
+    "utc_timestamp": "2026-11-29T14:07:33+00:00",
+    "python_version": "3.11.14",
+    "platform": "macOS-15.3.1-arm64-arm-64bit"
+  },
+  "figures": [
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_pre",
+      "site_label": "L0_embed",
+      "method": "mds",
+      "step": 0,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 64,
+        "trustworthiness": 0.6287388392857143,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.38994424216410073,
+        "rsa_to_original": 0.3877618758806085,
+        "rsa_embedding_to_reference": 0.007353717294178778,
+        "rsa_original_to_reference": 0.022154619867918966
+      },
+      "output_path": "trajectory_L0_embed_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_pre",
+      "site_label": "L0_embed",
+      "method": "mds",
+      "step": 100,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 64,
+        "trustworthiness": 0.6359933035714286,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.3907031362690213,
+        "rsa_to_original": 0.3747141498608864,
+        "rsa_embedding_to_reference": 0.009667729721060616,
+        "rsa_original_to_reference": 0.08601908585340125
+      },
+      "output_path": "trajectory_L0_embed_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_pre",
+      "site_label": "L0_embed",
+      "method": "mds",
+      "step": 750,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 64,
+        "trustworthiness": 0.6645647321428572,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.39406636680345253,
+        "rsa_to_original": 0.3291422017776232,
+        "rsa_embedding_to_reference": 0.05605287851600828,
+        "rsa_original_to_reference": 0.26075106495678163
+      },
+      "output_path": "trajectory_L0_embed_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_pre",
+      "site_label": "L0_embed",
+      "method": "mds",
+      "step": 2500,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 64,
+        "trustworthiness": 0.65234375,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.3950677746458607,
+        "rsa_to_original": 0.3151558746401774,
+        "rsa_embedding_to_reference": 0.1765327570018748,
+        "rsa_original_to_reference": 0.296694872711228
+      },
+      "output_path": "trajectory_L0_embed_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_pre",
+      "site_label": "L0_embed",
+      "method": "mds",
+      "step": 5500,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 64,
+        "trustworthiness": 0.6164620535714286,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.39559884313636356,
+        "rsa_to_original": 0.3105836725421065,
+        "rsa_embedding_to_reference": 0.10993695337448232,
+        "rsa_original_to_reference": 0.30932535195705735
+      },
+      "output_path": "trajectory_L0_embed_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_pre",
+      "site_label": "L0_embed",
+      "method": "mds",
+      "step": 8000,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 64,
+        "trustworthiness": 0.6222098214285714,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.39620542560961286,
+        "rsa_to_original": 0.30290117453143023,
+        "rsa_embedding_to_reference": 0.0951465609245728,
+        "rsa_original_to_reference": 0.30418773387765075
+      },
+      "output_path": "trajectory_L0_embed_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_pre",
+      "site_label": "L0_embed",
+      "method": "mds",
+      "step": 11000,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 64,
+        "trustworthiness": 0.6739955357142857,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.39690064477320125,
+        "rsa_to_original": 0.29642869738148575,
+        "rsa_embedding_to_reference": 0.08672718327947004,
+        "rsa_original_to_reference": 0.2988363725093844
+      },
+      "output_path": "trajectory_L0_embed_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_pre",
+      "site_label": "L0_embed",
+      "method": "mds",
+      "step": 14000,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 64,
+        "trustworthiness": 0.6828125,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.39689525849364626,
+        "rsa_to_original": 0.295338183867939,
+        "rsa_embedding_to_reference": 0.20954826573868693,
+        "rsa_original_to_reference": 0.29678605897118954
+      },
+      "output_path": "trajectory_L0_embed_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_pre",
+      "site_label": "L0_embed",
+      "method": "mds",
+      "step": 17000,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 64,
+        "trustworthiness": 0.6801897321428572,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.39718705223947315,
+        "rsa_to_original": 0.28880904987506933,
+        "rsa_embedding_to_reference": 0.2144022050539579,
+        "rsa_original_to_reference": 0.29561042063721193
+      },
+      "output_path": "trajectory_L0_embed_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_pre",
+      "site_label": "L0_embed",
+      "method": "mds",
+      "step": 20000,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 64,
+        "trustworthiness": 0.6909598214285715,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.397189452437356,
+        "rsa_to_original": 0.2897405829839019,
+        "rsa_embedding_to_reference": 0.17005581930116168,
+        "rsa_original_to_reference": 0.29479893031129956
+      },
+      "output_path": "trajectory_L0_embed_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_pre",
+      "site_label": "L0_embed",
+      "method": "umap",
+      "step": 0,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 64,
+        "trustworthiness": 0.7396205357142858,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.14240484740628676,
+        "rsa_embedding_to_reference": 0.0025392707445504397,
+        "rsa_original_to_reference": 0.022154619867918966
+      },
+      "output_path": "trajectory_L0_embed_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_pre",
+      "site_label": "L0_embed",
+      "method": "umap",
+      "step": 100,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 64,
+        "trustworthiness": 0.7186941964285715,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.20755413148699248,
+        "rsa_embedding_to_reference": 0.041721307945520356,
+        "rsa_original_to_reference": 0.08601908585340125
+      },
+      "output_path": "trajectory_L0_embed_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_pre",
+      "site_label": "L0_embed",
+      "method": "umap",
+      "step": 750,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 64,
+        "trustworthiness": 0.7770089285714286,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.2255719814754312,
+        "rsa_embedding_to_reference": 0.09456551895498098,
+        "rsa_original_to_reference": 0.26075106495678163
+      },
+      "output_path": "trajectory_L0_embed_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_pre",
+      "site_label": "L0_embed",
+      "method": "umap",
+      "step": 2500,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 64,
+        "trustworthiness": 0.7678013392857143,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.24184164894977822,
+        "rsa_embedding_to_reference": 0.17027229947828554,
+        "rsa_original_to_reference": 0.296694872711228
+      },
+      "output_path": "trajectory_L0_embed_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_pre",
+      "site_label": "L0_embed",
+      "method": "umap",
+      "step": 5500,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 64,
+        "trustworthiness": 0.82421875,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.27643465788347193,
+        "rsa_embedding_to_reference": 0.09811955456891326,
+        "rsa_original_to_reference": 0.30932535195705735
+      },
+      "output_path": "trajectory_L0_embed_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_pre",
+      "site_label": "L0_embed",
+      "method": "umap",
+      "step": 8000,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 64,
+        "trustworthiness": 0.8035714285714286,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.30885565860456704,
+        "rsa_embedding_to_reference": 0.08044315186733374,
+        "rsa_original_to_reference": 0.30418773387765075
+      },
+      "output_path": "trajectory_L0_embed_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_pre",
+      "site_label": "L0_embed",
+      "method": "umap",
+      "step": 11000,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 64,
+        "trustworthiness": 0.8218191964285715,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.2540960854361465,
+        "rsa_embedding_to_reference": 0.10331843638475458,
+        "rsa_original_to_reference": 0.2988363725093844
+      },
+      "output_path": "trajectory_L0_embed_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_pre",
+      "site_label": "L0_embed",
+      "method": "umap",
+      "step": 14000,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 64,
+        "trustworthiness": 0.8318638392857143,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.26103662851347853,
+        "rsa_embedding_to_reference": 0.024300984588410922,
+        "rsa_original_to_reference": 0.29678605897118954
+      },
+      "output_path": "trajectory_L0_embed_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_pre",
+      "site_label": "L0_embed",
+      "method": "umap",
+      "step": 17000,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 64,
+        "trustworthiness": 0.7876674107142857,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.25758979666571585,
+        "rsa_embedding_to_reference": 0.03534601933895343,
+        "rsa_original_to_reference": 0.29561042063721193
+      },
+      "output_path": "trajectory_L0_embed_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_pre",
+      "site_label": "L0_embed",
+      "method": "umap",
+      "step": 20000,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 64,
+        "trustworthiness": 0.7733258928571429,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.2571831928313928,
+        "rsa_embedding_to_reference": 0.09203460074416099,
+        "rsa_original_to_reference": 0.29479893031129956
+      },
+      "output_path": "trajectory_L0_embed_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_post",
+      "site_label": "L1",
+      "method": "mds",
+      "step": 0,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 64,
+        "trustworthiness": 0.7806361607142858,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.3523236053566797,
+        "rsa_to_original": 0.6362996313797566,
+        "rsa_embedding_to_reference": 0.40597564086857335,
+        "rsa_original_to_reference": 0.36421717508368323
+      },
+      "output_path": "trajectory_L1_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_post",
+      "site_label": "L1",
+      "method": "mds",
+      "step": 100,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 64,
+        "trustworthiness": 0.9564174107142858,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.20695081896819617,
+        "rsa_to_original": 0.9444803800802009,
+        "rsa_embedding_to_reference": 0.7765574052764087,
+        "rsa_original_to_reference": 0.7872673396839613
+      },
+      "output_path": "trajectory_L1_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_post",
+      "site_label": "L1",
+      "method": "mds",
+      "step": 750,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 64,
+        "trustworthiness": 0.9713169642857142,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.17005617010027324,
+        "rsa_to_original": 0.9558652976932281,
+        "rsa_embedding_to_reference": 0.7921791497035643,
+        "rsa_original_to_reference": 0.8032356226372408
+      },
+      "output_path": "trajectory_L1_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_post",
+      "site_label": "L1",
+      "method": "mds",
+      "step": 2500,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 64,
+        "trustworthiness": 0.9550223214285715,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.16961417249337554,
+        "rsa_to_original": 0.9502449725601323,
+        "rsa_embedding_to_reference": 0.7797642816876129,
+        "rsa_original_to_reference": 0.8059848771437914
+      },
+      "output_path": "trajectory_L1_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_post",
+      "site_label": "L1",
+      "method": "mds",
+      "step": 5500,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 64,
+        "trustworthiness": 0.947265625,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.17759017001272356,
+        "rsa_to_original": 0.9435263878092575,
+        "rsa_embedding_to_reference": 0.7704967937969515,
+        "rsa_original_to_reference": 0.7942018224436531
+      },
+      "output_path": "trajectory_L1_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_post",
+      "site_label": "L1",
+      "method": "mds",
+      "step": 8000,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 64,
+        "trustworthiness": 0.928125,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.19646822185536483,
+        "rsa_to_original": 0.9269793456552775,
+        "rsa_embedding_to_reference": 0.7254784162628319,
+        "rsa_original_to_reference": 0.7647653714547301
+      },
+      "output_path": "trajectory_L1_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_post",
+      "site_label": "L1",
+      "method": "mds",
+      "step": 11000,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 64,
+        "trustworthiness": 0.9302455357142857,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.2159106793031002,
+        "rsa_to_original": 0.9123739863060475,
+        "rsa_embedding_to_reference": 0.6844480277794593,
+        "rsa_original_to_reference": 0.7289746107284611
+      },
+      "output_path": "trajectory_L1_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_post",
+      "site_label": "L1",
+      "method": "mds",
+      "step": 14000,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 64,
+        "trustworthiness": 0.9276785714285715,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.23134950825935047,
+        "rsa_to_original": 0.8995998915281783,
+        "rsa_embedding_to_reference": 0.6586356424590365,
+        "rsa_original_to_reference": 0.7038623899959853
+      },
+      "output_path": "trajectory_L1_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_post",
+      "site_label": "L1",
+      "method": "mds",
+      "step": 17000,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 64,
+        "trustworthiness": 0.9219308035714285,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.24054500156798378,
+        "rsa_to_original": 0.8920777476877241,
+        "rsa_embedding_to_reference": 0.6470950890637513,
+        "rsa_original_to_reference": 0.6894300983906545
+      },
+      "output_path": "trajectory_L1_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_post",
+      "site_label": "L1",
+      "method": "mds",
+      "step": 20000,
+      "fidelity": {
+        "method": "mds",
+        "num_points": 64,
+        "trustworthiness": 0.9208705357142857,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": 0.24652579495542556,
+        "rsa_to_original": 0.8854289833238927,
+        "rsa_embedding_to_reference": 0.6377602134274941,
+        "rsa_original_to_reference": 0.6803080734511882
+      },
+      "output_path": "trajectory_L1_mds.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_post",
+      "site_label": "L1",
+      "method": "umap",
+      "step": 0,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 64,
+        "trustworthiness": 0.8509486607142858,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.4047814787235357,
+        "rsa_embedding_to_reference": 0.3400233488331812,
+        "rsa_original_to_reference": 0.36421717508368323
+      },
+      "output_path": "trajectory_L1_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_post",
+      "site_label": "L1",
+      "method": "umap",
+      "step": 100,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 64,
+        "trustworthiness": 0.9618861607142857,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.897528860938668,
+        "rsa_embedding_to_reference": 0.7312797859027408,
+        "rsa_original_to_reference": 0.7872673396839613
+      },
+      "output_path": "trajectory_L1_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_post",
+      "site_label": "L1",
+      "method": "umap",
+      "step": 750,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 64,
+        "trustworthiness": 0.9650111607142857,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.9053120714854844,
+        "rsa_embedding_to_reference": 0.7740252811796149,
+        "rsa_original_to_reference": 0.8032356226372408
+      },
+      "output_path": "trajectory_L1_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_post",
+      "site_label": "L1",
+      "method": "umap",
+      "step": 2500,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 64,
+        "trustworthiness": 0.9655691964285714,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.9206341658938136,
+        "rsa_embedding_to_reference": 0.7725708467374545,
+        "rsa_original_to_reference": 0.8059848771437914
+      },
+      "output_path": "trajectory_L1_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_post",
+      "site_label": "L1",
+      "method": "umap",
+      "step": 5500,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 64,
+        "trustworthiness": 0.9732700892857142,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.9113866633790026,
+        "rsa_embedding_to_reference": 0.7550091450723261,
+        "rsa_original_to_reference": 0.7942018224436531
+      },
+      "output_path": "trajectory_L1_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_post",
+      "site_label": "L1",
+      "method": "umap",
+      "step": 8000,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 64,
+        "trustworthiness": 0.9702566964285715,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.9133917327201827,
+        "rsa_embedding_to_reference": 0.7478043960743543,
+        "rsa_original_to_reference": 0.7647653714547301
+      },
+      "output_path": "trajectory_L1_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_post",
+      "site_label": "L1",
+      "method": "umap",
+      "step": 11000,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 64,
+        "trustworthiness": 0.9455357142857143,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.8898943934608528,
+        "rsa_embedding_to_reference": 0.7097871087663632,
+        "rsa_original_to_reference": 0.7289746107284611
+      },
+      "output_path": "trajectory_L1_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_post",
+      "site_label": "L1",
+      "method": "umap",
+      "step": 14000,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 64,
+        "trustworthiness": 0.9587611607142857,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.8534840948710155,
+        "rsa_embedding_to_reference": 0.6810350808244641,
+        "rsa_original_to_reference": 0.7038623899959853
+      },
+      "output_path": "trajectory_L1_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_post",
+      "site_label": "L1",
+      "method": "umap",
+      "step": 17000,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 64,
+        "trustworthiness": 0.9526785714285715,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.8664003831663402,
+        "rsa_embedding_to_reference": 0.6747568010155264,
+        "rsa_original_to_reference": 0.6894300983906545
+      },
+      "output_path": "trajectory_L1_umap.png"
+    },
+    {
+      "kind": "trajectory_panel",
+      "site": "blocks.0.hook_resid_post",
+      "site_label": "L1",
+      "method": "umap",
+      "step": 20000,
+      "fidelity": {
+        "method": "umap",
+        "num_points": 64,
+        "trustworthiness": 0.9520647321428571,
+        "trustworthiness_n_neighbors": 5,
+        "stress_1": null,
+        "rsa_to_original": 0.867233640781468,
+        "rsa_embedding_to_reference": 0.6648849514485736,
+        "rsa_original_to_reference": 0.6803080734511882
+      },
+      "output_path": "trajectory_L1_umap.png"
+    }
+  ]
+}
