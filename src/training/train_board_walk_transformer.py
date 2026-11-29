@@ -20,6 +20,13 @@ held_out_edge_*   test walks whose LAST move traverses a held-out edge (never in
                   P(correct) of the final destination, overall and split by seam-crossing vs non-seam
                   held-out edges, plus per held-out directed edge. Accuracy is argmax over the full vocab.
 
+Sparse-observation format (pre-registration 05 DRAFT; ``sequence_format="sparse_observation"``)
+---------------------------------------------------------------------------------------------
+The same walks with each intermediate square shown with probability p (src/data/generate_board_random_walks.py).
+The destination-node loss then covers every SHOWN square, predicted from the last shown square plus the directions
+since. evaluate_sparse_observation_board_walk_model adds accuracy by "moves since the last shown square" and a second,
+mid-path held-out test (held_out_mid_path_*). The dense format above is unchanged.
+
 Checkpoint at step s = weights after s optimizer updates (step 0 = initialization).
 Everything is deterministic given the seeds (on CPU; MPS/CUDA kernels may differ in the last bits).
 """
@@ -37,13 +44,19 @@ import torch
 import torch.nn.functional as F
 from transformer_lens import HookedTransformer
 
-from src.data.board_topologies import DIRECTIONS
+from src.data.board_topologies import DIRECTIONS, list_seam_crossing_edges
 from src.data.generate_board_random_walks import (
+    SEQUENCE_FORMAT_CHOICES,
     BoardVocabulary,
     build_board_vocabulary,
     build_train_and_heldout_edge_test_sets,
+    convert_dense_walks_to_sparse_observation,
+    count_consecutive_direction_tokens,
+    final_square_positions,
+    generate_mid_path_held_out_edge_test_sequences,
     generate_random_walk_sequences,
     held_out_edges_to_directed_edges,
+    sample_square_observation_mask,
 )
 from src.models.build_board_walk_transformer import (
     BoardWalkTransformerArchitecture,
@@ -157,6 +170,23 @@ class BoardWalkDatasets:
     test_target_directed_edges: np.ndarray
     test_target_is_seam_crossing: np.ndarray
     metadata: dict
+    # Sparse-observation format only (pre-registration 05 DRAFT); all None / "dense" for pre-registration 02.
+    sequence_format: str = "dense"
+    validation_current_square_tokens: np.ndarray | None = None  # [N, T] square after each token (-1: BOS / padding)
+    mid_path_test_sequences: np.ndarray | None = None
+    mid_path_test_target_directed_edges: np.ndarray | None = None
+    mid_path_test_target_is_seam_crossing: np.ndarray | None = None
+
+
+def derive_sparse_observation_seeds(seed: int) -> dict[str, int]:
+    """Sub-seeds for the sparse-observation format: children 7..11 of SeedSequence(seed).
+
+    Children 0..6 are used by derive_run_seeds / build_train_and_heldout_edge_test_sets, so the node paths, held-out
+    edges, labels, initialization and batch order are identical to the dense run with the same seed.
+    """
+    children = np.random.SeedSequence(seed).spawn(12)
+    names = ("train_observation", "validation_observation", "test_observation", "mid_path_test_walks", "mid_path_test_observation")
+    return {name: int(children[7 + index].generate_state(1)[0]) for index, name in enumerate(names)}
 
 
 def build_board_walk_datasets(
@@ -169,8 +199,26 @@ def build_board_walk_datasets(
     num_validation_walks: int,
     seed: int,
     seam_edge_fraction: float = 0.5,
+    sequence_format: str = "dense",
+    observation_probability: float = 1.0,
+    mid_path_num_moves_after_held_out_move: int = 1,
 ) -> BoardWalkDatasets:
-    """build_train_and_heldout_edge_test_sets plus fresh validation walks that also avoid held-out edges."""
+    """build_train_and_heldout_edge_test_sets plus fresh validation walks that also avoid held-out edges.
+
+    ``sequence_format="sparse_observation"`` converts the same walks to the sparse-observation format
+    (convert_board_walk_datasets_to_sparse_observation); the default "dense" is pre-registration 02's format and
+    ignores the other two arguments.
+    """
+    if sequence_format not in SEQUENCE_FORMAT_CHOICES:
+        raise ValueError(f"sequence_format must be one of {SEQUENCE_FORMAT_CHOICES}.")
+    if sequence_format == "sparse_observation":
+        dense = build_board_walk_datasets(
+            topology, board_size, num_train_walks, walk_length_in_moves, num_held_out_edges,
+            num_test_walks_per_held_out_directed_edge, num_validation_walks, seed, seam_edge_fraction,
+        )
+        return convert_board_walk_datasets_to_sparse_observation(
+            dense, topology, observation_probability, seed, mid_path_num_moves_after_held_out_move
+        )
     run_seeds = derive_run_seeds(seed)
     split = build_train_and_heldout_edge_test_sets(
         topology=topology,
@@ -203,6 +251,81 @@ def build_board_walk_datasets(
         test_target_directed_edges=split["test_target_directed_edges"],
         test_target_is_seam_crossing=split["test_target_is_seam_crossing"],
         metadata=metadata,
+    )
+
+
+def convert_board_walk_datasets_to_sparse_observation(
+    dense: BoardWalkDatasets,
+    topology: str,
+    observation_probability: float,
+    seed: int,
+    mid_path_num_moves_after_held_out_move: int = 1,
+) -> BoardWalkDatasets:
+    """Same walks, sparse-observation format (src/data/generate_board_random_walks.py, "sparse-observation format").
+
+    - train / validation walks: every intermediate square shown with probability p.
+    - final-move held-out test: the dense test walks (last move = a held-out edge), intermediate squares shown with
+      probability p. The scored final square is reached by a run of moves whose LAST move is the held-out edge.
+    - mid-path held-out test (secondary): walks that cross the held-out edge at move L - m and make m more seen moves;
+      squares s_{L-m}..s_{L-1} are hidden and earlier intermediate squares shown with probability p, so the scored final
+      square needs a run of moves that crosses the held-out edge in the middle.
+    """
+    sparse_seeds = derive_sparse_observation_seeds(seed)
+    vocabulary = dense.vocabulary
+    metadata = dict(dense.metadata)
+    board_size = int(metadata["board_size"])
+    num_moves = int(metadata["walk_length_in_moves"])
+
+    def to_sparse(dense_sequences: np.ndarray, observation_seed: int, forced_hidden_squares: slice | None = None):
+        shown = sample_square_observation_mask(dense_sequences.shape[0], num_moves, observation_probability, observation_seed)
+        if forced_hidden_squares is not None:
+            shown[:, forced_hidden_squares] = False
+        return convert_dense_walks_to_sparse_observation(dense_sequences, shown, vocabulary)
+
+    train_sequences, _ = to_sparse(dense.train_sequences, sparse_seeds["train_observation"])
+    validation_sequences, validation_current_square_tokens = to_sparse(dense.validation_sequences, sparse_seeds["validation_observation"])
+    test_sequences, _ = to_sparse(dense.test_sequences, sparse_seeds["test_observation"])
+
+    held_out_edges = [tuple(edge) for edge in metadata["held_out_undirected_edges"]]
+    mid_path_dense, mid_path_targets = generate_mid_path_held_out_edge_test_sequences(
+        topology, board_size, held_out_edges, int(metadata["num_test_walks_per_held_out_directed_edge"]), num_moves,
+        mid_path_num_moves_after_held_out_move, sparse_seeds["mid_path_test_walks"], dense.square_labels,
+    )
+    held_out_square_index = num_moves - mid_path_num_moves_after_held_out_move  # s_{L-m}: destination of the held-out move
+    mid_path_sequences, _ = to_sparse(
+        mid_path_dense, sparse_seeds["mid_path_test_observation"], slice(held_out_square_index, num_moves)
+    )
+    seam_edge_set = set(list_seam_crossing_edges(topology, board_size))
+    mid_path_is_seam = np.array([tuple(sorted(map(int, edge))) in seam_edge_set for edge in mid_path_targets], dtype=bool)
+
+    metadata.update(
+        sequence_format=(
+            "sparse_observation: [BOS, s_0, d_1, (s_1), ..., d_L, s_L]; intermediate squares shown with probability "
+            "observation_probability, right-padded with the BOS id to 2L+2"
+        ),
+        sparse_observation={
+            "observation_probability": float(observation_probability),
+            "padding_token_id": int(vocabulary.bos_token_id),
+            "seeds": sparse_seeds,
+            "mid_path_num_moves_after_held_out_move": int(mid_path_num_moves_after_held_out_move),
+            "num_mid_path_test_walks": int(mid_path_sequences.shape[0]),
+            "mean_shown_squares_per_train_walk": float((train_sequences[:, 1:] < vocabulary.num_node_tokens).sum(axis=1).mean()),
+        },
+    )
+    return BoardWalkDatasets(
+        vocabulary=vocabulary,
+        square_labels=dense.square_labels,
+        train_sequences=train_sequences,
+        validation_sequences=validation_sequences,
+        test_sequences=test_sequences,
+        test_target_directed_edges=dense.test_target_directed_edges,
+        test_target_is_seam_crossing=dense.test_target_is_seam_crossing,
+        metadata=metadata,
+        sequence_format="sparse_observation",
+        validation_current_square_tokens=validation_current_square_tokens,
+        mid_path_test_sequences=mid_path_sequences,
+        mid_path_test_target_directed_edges=mid_path_targets,
+        mid_path_test_target_is_seam_crossing=mid_path_is_seam,
     )
 
 
@@ -239,10 +362,15 @@ def destination_node_target_mask(sequences: torch.Tensor, num_node_tokens: int) 
     return input_is_direction & (targets < num_node_tokens)
 
 
-def compute_next_token_losses(logits: torch.Tensor, sequences: torch.Tensor, num_node_tokens: int) -> dict[str, torch.Tensor]:
+def compute_next_token_losses(
+    logits: torch.Tensor, sequences: torch.Tensor, num_node_tokens: int, padding_token_id: int | None = None
+) -> dict[str, torch.Tensor]:
     """Mean cross-entropy over destination-node positions and over all positions.
 
-    ``logits`` [batch, seq-1, vocab] are the model outputs for ``sequences[:, :-1]``.
+    ``logits`` [batch, seq-1, vocab] are the model outputs for ``sequences[:, :-1]``. With ``padding_token_id``
+    (sparse-observation format: right padding with the BOS id), targets equal to it are left out of the all-token
+    loss; BOS never occurs as a real target (it is only at position 0). The default None is pre-registration 02's
+    computation, unchanged.
     """
     targets = sequences[:, 1:]
     per_position = F.cross_entropy(logits.reshape(-1, logits.shape[-1]).float(), targets.reshape(-1), reduction="none")
@@ -250,9 +378,14 @@ def compute_next_token_losses(logits: torch.Tensor, sequences: torch.Tensor, num
     mask = destination_node_target_mask(sequences, num_node_tokens)
     if not bool(mask.any()):
         raise ValueError("No destination-node target positions in this batch.")
+    if padding_token_id is None:
+        all_token_loss = per_position.mean()
+    else:
+        real_target = targets != padding_token_id
+        all_token_loss = (per_position * real_target).sum() / real_target.sum()
     return {
         "destination_node_loss": (per_position * mask).sum() / mask.sum(),
-        "all_token_loss": per_position.mean(),
+        "all_token_loss": all_token_loss,
     }
 
 
@@ -343,6 +476,116 @@ def evaluate_board_walk_model(model: HookedTransformer, datasets: BoardWalkDatas
     return record
 
 
+# Bins of "moves since the last shown square" (run length of direction tokens before a scored square).
+MOVES_SINCE_LAST_SHOWN_SQUARE_BINS: tuple[tuple[int, int | None], ...] = ((1, 1), (2, 2), (3, 3), (4, 4), (5, 7), (8, 15), (16, None))
+
+
+def _bin_label(low: int, high: int | None) -> str:
+    return str(low) if high == low else (f"{low}+" if high is None else f"{low}-{high}")
+
+
+def _accuracy_by_moves_since_last_shown_square(correct: np.ndarray, moves: np.ndarray) -> dict[str, dict]:
+    """{bin label: {"accuracy", "num_predictions"}} over the scored predictions (empty bins omitted)."""
+    result = {}
+    for low, high in MOVES_SINCE_LAST_SHOWN_SQUARE_BINS:
+        selection = (moves >= low) & ((moves <= high) if high is not None else True)
+        if selection.any():
+            result[_bin_label(low, high)] = {"accuracy": float(correct[selection].mean()), "num_predictions": int(selection.sum())}
+    return result
+
+
+def _final_square_test_metrics(
+    model: HookedTransformer,
+    sequences: np.ndarray,
+    target_directed_edges: np.ndarray,
+    is_seam: np.ndarray,
+    vocabulary: BoardVocabulary,
+    batch_size: int,
+    infix: str,
+) -> dict:
+    """Held-out test metrics at each walk's final (always shown) square, for right-padded sparse sequences.
+
+    Keys mirror evaluate_board_walk_model's held_out_* keys with ``infix`` after "held_out_" ("" for the final-move
+    test, "mid_path_" for the mid-path test), so held_out_edge_inference can read either.
+    """
+    final_positions = final_square_positions(sequences, vocabulary)
+    logits = _batched_logits(model, sequences, batch_size)
+    rows = np.arange(sequences.shape[0])
+    final_logits = logits[rows, final_positions - 1]  # logits at t predict token t + 1
+    final_targets = torch.from_numpy(sequences[rows, final_positions])
+    final_correct = (final_logits.argmax(dim=-1) == final_targets).numpy()
+    final_probability = final_logits.softmax(dim=-1).gather(-1, final_targets[:, None])[:, 0].numpy()
+    moves = count_consecutive_direction_tokens(sequences, vocabulary)[rows, final_positions - 1]
+    is_seam = is_seam.astype(bool)
+
+    def subset_metrics(selection: np.ndarray) -> tuple[float | None, float | None, int]:
+        if not selection.any():
+            return None, None, 0
+        return float(final_correct[selection].mean()), float(final_probability[selection].mean()), int(selection.sum())
+
+    per_edge = {}
+    for source, destination in sorted({tuple(map(int, edge)) for edge in target_directed_edges}):
+        selection = (target_directed_edges[:, 0] == source) & (target_directed_edges[:, 1] == destination)
+        per_edge[f"{source}->{destination}"] = float(final_correct[selection].mean())
+    record = {}
+    for class_infix, selection in (("", np.ones_like(is_seam)), ("seam_", is_seam), ("non_seam_", ~is_seam)):
+        accuracy, probability, count = subset_metrics(selection)
+        record[f"held_out_{infix}{class_infix}edge_accuracy"] = accuracy
+        record[f"held_out_{infix}{class_infix}edge_mean_correct_probability"] = probability
+        record[f"held_out_{infix}{class_infix}edge_num_walks"] = count
+    record[f"held_out_{infix}edge_accuracy_by_directed_edge"] = per_edge
+    record[f"held_out_{infix}edge_accuracy_by_moves_since_last_shown_square"] = _accuracy_by_moves_since_last_shown_square(final_correct, moves)
+    return record
+
+
+@torch.no_grad()
+def evaluate_sparse_observation_board_walk_model(model: HookedTransformer, datasets: BoardWalkDatasets, batch_size: int = 512) -> dict:
+    """evaluate_board_walk_model for the sparse-observation format (pre-registration 05 DRAFT).
+
+    validation_destination_*   every shown square after a direction token in the validation walks (seen edges only);
+                               also split by moves since the last shown square (1 = an ordinary single move).
+    held_out_*                 final-move test: the final square, reached by a run whose last move is a held-out edge.
+    held_out_mid_path_*        mid-path test: the final square, reached by a run that crosses a held-out edge earlier.
+    The same key names as the dense evaluation are used where the quantity is the same.
+    """
+    was_training = model.training
+    model.eval()
+    vocabulary = datasets.vocabulary
+    num_node_tokens = vocabulary.num_node_tokens
+    validation_tokens = torch.from_numpy(datasets.validation_sequences)
+    validation_logits = _batched_logits(model, datasets.validation_sequences, batch_size)
+    losses = compute_next_token_losses(validation_logits, validation_tokens, num_node_tokens, padding_token_id=vocabulary.bos_token_id)
+    mask = destination_node_target_mask(validation_tokens, num_node_tokens)
+    targets = validation_tokens[:, 1:]
+    correct = validation_logits.argmax(dim=-1) == targets
+    correct_probability = validation_logits.softmax(dim=-1).gather(-1, targets[..., None])[..., 0]
+    moves = count_consecutive_direction_tokens(datasets.validation_sequences[:, :-1], vocabulary)
+    mask_numpy = mask.numpy()
+    record: dict = {
+        "validation_destination_accuracy": float(correct[mask].float().mean()),
+        "validation_destination_loss": float(losses["destination_node_loss"].detach()),
+        "validation_all_token_loss": float(losses["all_token_loss"].detach()),
+        "validation_destination_mean_correct_probability": float(correct_probability[mask].mean()),
+        "validation_num_destination_predictions": int(mask.sum()),
+        "validation_destination_accuracy_by_moves_since_last_shown_square": _accuracy_by_moves_since_last_shown_square(
+            correct.numpy()[mask_numpy], moves[mask_numpy]
+        ),
+    }
+    if datasets.test_sequences.shape[0] > 0:
+        record.update(_final_square_test_metrics(
+            model, datasets.test_sequences, datasets.test_target_directed_edges, datasets.test_target_is_seam_crossing,
+            vocabulary, batch_size, infix="",
+        ))
+    if datasets.mid_path_test_sequences is not None and datasets.mid_path_test_sequences.shape[0] > 0:
+        record.update(_final_square_test_metrics(
+            model, datasets.mid_path_test_sequences, datasets.mid_path_test_target_directed_edges,
+            datasets.mid_path_test_target_is_seam_crossing, vocabulary, batch_size, infix="mid_path_",
+        ))
+    if was_training:
+        model.train()
+    return record
+
+
 # --------------------------------------------------------------------------- checkpoints
 
 def checkpoint_path_for_step(checkpoint_directory: Path, step: int) -> Path:
@@ -417,6 +660,11 @@ def train_board_walk_transformer(
         config.num_steps, tuple(config.log_spaced_checkpoint_steps), config.linear_checkpoint_interval
     )
     checkpoint_step_set = set(checkpoint_steps)
+    # Sparse-observation format (pre-registration 05 DRAFT): its own evaluation, and padding left out of the logged
+    # all-token loss. The dense format (pre-registration 02) uses exactly the original calls.
+    is_dense = datasets.sequence_format == "dense"
+    evaluate = evaluate_board_walk_model if is_dense else evaluate_sparse_observation_board_walk_model
+    padding_token_id = None if is_dense else datasets.vocabulary.bos_token_id
     optimizer = build_adamw_optimizer(model, config)
     sampler = EpochShuffledBatchSampler(datasets.train_sequences.shape[0], config.batch_size, config.batch_order_seed)
 
@@ -431,7 +679,7 @@ def train_board_walk_transformer(
             save_board_walk_checkpoint(model, architecture, step, path)
             checkpoint_paths[step] = str(path.relative_to(output_directory))
             record = {"step": step, "elapsed_seconds": time.time() - started}
-            record.update(evaluate_board_walk_model(model, datasets, config.evaluation_batch_size))
+            record.update(evaluate(model, datasets, config.evaluation_batch_size))
             record["checkpoint_path"] = checkpoint_paths[step]
             evaluation_records.append(record)
             _append_jsonl(evaluation_path, record)
@@ -443,7 +691,7 @@ def train_board_walk_transformer(
             group["lr"] = learning_rate
         batch_tokens = torch.from_numpy(datasets.train_sequences[sampler.next_batch_indices()]).to(device)
         logits = model(batch_tokens[:, :-1])
-        losses = compute_next_token_losses(logits, batch_tokens, num_node_tokens)
+        losses = compute_next_token_losses(logits, batch_tokens, num_node_tokens, padding_token_id=padding_token_id)
         loss = losses["destination_node_loss" if config.loss_target_positions == "destination_nodes" else "all_token_loss"]
         optimizer.zero_grad(set_to_none=True)
         loss.backward()

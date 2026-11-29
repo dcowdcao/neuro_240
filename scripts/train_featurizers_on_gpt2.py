@@ -71,6 +71,12 @@ from src.featurizers.training import (  # noqa: E402
     matched_featurizer_pair,
     train_featurizer,
 )
+from src.featurizers.pretrained_sae_reference import (  # noqa: E402
+    PRETRAINED_REFERENCE_RELEASE,
+    PRETRAINED_REFERENCE_REPRESENTATION_SPACE,
+    PRETRAINED_REFERENCE_SAE_ID,
+    load_pretrained_sae_reference,
+)
 from src.utils.run_provenance import collect_run_provenance, require_clean_tree_unless_smoke_test  # noqa: E402
 
 KINDS = ("batchtopk_sae", "vanilla_bsf")
@@ -81,7 +87,7 @@ CHECKPOINT_STAGES = ("checkpoint", "checkpoint-metrics")
 SMOKE_SETTINGS = dict(
     num_train_tokens=12_700, num_heldout_tokens=3_175, active_blocks=[2], num_blocks=32, num_sae_latents=96,
     batch_size=512, steps=None, num_permutations_c1=20, num_bootstrap_c2=20, num_permutations_c3=5,
-    random_baseline_seeds=1, checkpoint_train_tokens=6_350, max_units=16,
+    random_baseline_seeds=1, checkpoint_train_tokens=6_350, max_units=16, skip_pretrained_reference=True,
 )
 
 
@@ -103,7 +109,22 @@ def fit_label(kind: str, active_blocks: int, seed: int, prefix: str = "base") ->
     return f"{prefix}__{kind}__l{active_blocks}__seed{seed}"
 
 
+# Decision 10 at freeze: every featurizer output is labelled by representation space.
+REPRESENTATION_SPACE_BY_KIND = {"batchtopk_sae": "sae_batchtopk", "vanilla_bsf": "bsf_vanilla"}
+
+
+def representation_space_of_label(label: str) -> str | None:
+    if label == PRETRAINED_REFERENCE_REPRESENTATION_SPACE:
+        return PRETRAINED_REFERENCE_REPRESENTATION_SPACE
+    matches = [space for kind, space in REPRESENTATION_SPACE_BY_KIND.items() if f"__{kind}" in label or label.startswith(kind)]
+    return matches[0] if len(matches) == 1 else None
+
+
 def write_json(path: Path, payload) -> None:
+    if isinstance(payload, dict) and "label" in payload and "representation_space" not in payload:
+        space = representation_space_of_label(str(payload["label"]))
+        if space is not None:
+            payload = {"representation_space": space, **payload}
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2, default=float))
 
@@ -255,6 +276,16 @@ def stage_manifold(args, model) -> None:
                    {"label": label, "model": "base", **manifold_metrics_for(args, featurizer, normalizer, concept_activations)})
         notify_output_written(args)
         print(f"[featurizers-gpt2] manifold metrics {label}: {time.time() - started:.1f} s", flush=True)
+    if not getattr(args, "skip_pretrained_reference", False):  # decision 9 at freeze: base model only
+        started = time.time()
+        featurizer, normalizer = load_pretrained_sae_reference(args.device)
+        write_json(args.output_dir / "manifold_metrics" / f"{PRETRAINED_REFERENCE_REPRESENTATION_SPACE}.json",
+                   {"label": PRETRAINED_REFERENCE_REPRESENTATION_SPACE, "model": "base",
+                    "release": PRETRAINED_REFERENCE_RELEASE, "sae_id": PRETRAINED_REFERENCE_SAE_ID,
+                    **manifold_metrics_for(args, featurizer, normalizer, concept_activations)})
+        notify_output_written(args)
+        print(f"[featurizers-gpt2] manifold metrics {PRETRAINED_REFERENCE_REPRESENTATION_SPACE}: "
+              f"{time.time() - started:.1f} s", flush=True)
 
 
 def validate_checkpoint_arguments(args, stage: str) -> None:
@@ -367,6 +398,8 @@ def build_argument_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-fvu", type=float, default=0.20)
     parser.add_argument("--max-dead-fraction", type=float, default=0.10)
     parser.add_argument("--max-units", type=int, default=64)
+    parser.add_argument("--skip-pretrained-reference", action="store_true",
+                        help="stage manifold: skip the gpt2-small-res-jb reference (decision 9); smoke tests skip it")
     parser.add_argument("--num-permutations-c1", type=int, default=10_000)
     parser.add_argument("--num-bootstrap-c2", type=int, default=2_000)
     parser.add_argument("--num-permutations-c3", type=int, default=1_000)
