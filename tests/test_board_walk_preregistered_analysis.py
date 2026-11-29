@@ -219,7 +219,7 @@ def load_config() -> dict:
 
 def test_8x8_config_fixes_the_preregistered_values():
     config = load_config()
-    assert config["preregistered"] is False  # the lead flips it in the freeze commit
+    assert config["preregistered"] is True  # flipped in the freeze commit (tag prereg-02-frozen)
     assert config["data"]["board_size"] == 8 and config["data"]["seeds"] == [0, 1, 2]
     assert config["data"]["topologies"] == list(SUPPORTED_TOPOLOGIES)
     assert config["data"]["num_held_out_edges"] == 8 and config["data"]["seam_edge_fraction"] == 0.5
@@ -318,6 +318,14 @@ def test_8x8_config_smoke_run_and_preregistered_summary(tmp_path):
 
 
 def test_8x8_config_refuses_a_full_run_until_preregistered(tmp_path):
-    completed = run_script(str(REPO_ROOT / "scripts" / "run_board_walk_experiment.py"), "--config", str(CONFIG_PATH), "--results-root", str(tmp_path))
+    """The guard, tested on a COPY of the 8x8 config with the flag off (the real config is frozen with it on,
+    so running the real config here would start a full 20k-step training run)."""
+    unregistered_config = tmp_path / "board_walk_experiment_8x8_unregistered.yaml"
+    unregistered_config.write_text(CONFIG_PATH.read_text().replace("\npreregistered: true", "\npreregistered: false", 1))
+    assert "\npreregistered: false" in unregistered_config.read_text()
+    results_root = tmp_path / "results"
+    results_root.mkdir()
+    completed = run_script(str(REPO_ROOT / "scripts" / "run_board_walk_experiment.py"), "--config", str(unregistered_config),
+                           "--results-root", str(results_root))
     assert completed.returncode != 0 and "not pre-registered" in completed.stderr
-    assert not any(tmp_path.iterdir())
+    assert not any(results_root.iterdir())

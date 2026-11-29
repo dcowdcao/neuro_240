@@ -386,4 +386,17 @@ Per topology: non-seam level and seam level, from class INFERRED over the 3 seed
 
 ## Amendments
 
-(none)
+### Freeze note (2026-11-29): test fix only, no pre-registered content changed
+- At the tagged freeze commit (`prereg-02-frozen`, d1fc9d3), two tests still encoded the pre-freeze state,
+  so §6.2 ("pytest passes at the freeze commit") was not met there:
+  - one test asserted `preregistered: false`;
+  - the other ran the real config to check the "not pre-registered" refusal. With the flag on, it started
+    a full training run in a temporary directory, which the 300 s test timeout killed. Nothing was
+    written to `results/`, and no process remained.
+- The lead's freeze command piped pytest through `tail`, which hid the failure.
+- **Fix:** the first test now asserts `true`. The refusal test now uses a copy of the config with the flag
+  off.
+- Nothing in this document, the config values or the analysis code changed.
+- The commit with the fixed tests, at which the full suite passes (377 tests), is tagged
+  `prereg-02-frozen-r1`. **That is the operative freeze for §6.2.**
+- No full-size board model had been trained at either commit.
