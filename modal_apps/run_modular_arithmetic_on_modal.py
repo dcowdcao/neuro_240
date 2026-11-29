@@ -151,10 +151,12 @@ def load_modular_run_grid(path: str | Path = DEFAULT_GRID_PATH) -> dict:
 
 def expand_modular_run_grid(grid: dict) -> list[dict]:
     """One dict per run: run_name, phase, arm, method, gpu, expected_minutes, worst_case_minutes, budget_item and
-    config (ModularRunConfig kwargs = PREREGISTRATION_04_SETTINGS + arm, method, rank, LR, seed)."""
+    config (ModularRunConfig kwargs = settings_for_cost_option(grid's cost_option) + arm, method, rank, LR, seed)."""
     from src.data.generate_modular_arithmetic_dataset import ARMS
-    from src.utils.modular_arithmetic_run_settings import PREREGISTRATION_04_SETTINGS
+    from src.utils.modular_arithmetic_run_settings import settings_for_cost_option
 
+    cost_option = grid["cost_option"]
+    settings = settings_for_cost_option(cost_option)
     runs = []
     for phase, blocks in grid["phases"].items():
         for block in blocks:
@@ -165,16 +167,16 @@ def expand_modular_run_grid(grid: dict) -> list[dict]:
                 kind = spec["method"]
                 if (kind == "lora") != (spec["lora_rank"] is not None):
                     raise ValueError(f"{method_name}: lora_rank must be set for (and only for) LoRA")
-                expected = float(grid["expected_minutes_per_run"][kind])
-                worst = float(grid["worst_case_minutes_per_run"][kind])
+                expected = float(grid["expected_minutes_per_run"][cost_option][kind])
+                worst = float(grid["worst_case_minutes_per_run"][cost_option][kind])
                 if worst < expected:
                     raise ValueError(f"worst case {worst} < typical {expected} minutes for {kind}")
                 for seed in block["seeds"]:
                     run_name = f"{phase}__{block['arm']}__{method_name}__seed{seed}"
-                    config = {**PREREGISTRATION_04_SETTINGS, "run_name": run_name, "arm": block["arm"], "method": kind,
+                    config = {**settings, "run_name": run_name, "arm": block["arm"], "method": kind,
                               "lora_rank": spec["lora_rank"], "learning_rate": float(spec["learning_rate"]),
                               "seed": int(seed),
-                              "extra": {"phase": phase, "method_name": method_name,
+                              "extra": {"phase": phase, "method_name": method_name, "cost_option": cost_option,
                                         "preregistration": grid["preregistration"]}}
                     runs.append({"run_name": run_name, "phase": phase, "arm": block["arm"], "method": method_name,
                                  "gpu": grid["gpu"], "expected_minutes": expected, "worst_case_minutes": worst,
@@ -317,10 +319,11 @@ def main(grid: str = DEFAULT_GRID_PATH, smoke_test: bool = False, only: str = ""
                   finished_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"))
     if smoke_test:
         from src.training.finetune_gpt2_modular_arithmetic import DENSE_CHECKPOINT_SEGMENTS, dense_checkpoint_steps
-        from src.utils.modular_arithmetic_run_settings import PREREGISTRATION_04_SETTINGS
+        from src.utils.modular_arithmetic_run_settings import settings_for_cost_option
 
-        num_steps = PREREGISTRATION_04_SETTINGS["num_steps"]
-        segments = PREREGISTRATION_04_SETTINGS.get("checkpoint_segments") or DENSE_CHECKPOINT_SEGMENTS
+        settings = settings_for_cost_option(grid_config["cost_option"])
+        num_steps = settings["num_steps"]
+        segments = settings.get("checkpoint_segments") or DENSE_CHECKPOINT_SEGMENTS
         num_checkpoints = len(dense_checkpoint_steps(num_steps, tuple(tuple(s) for s in segments)))
         record["extrapolated_full_runs"] = {}
         for result in results:

@@ -119,24 +119,31 @@ def summarize_run(behaviour_records: list[dict], geometry_records: list[dict]) -
 
 # --------------------------------------------------------------------------------------------- conditions and outcomes
 
-def condition_levels(per_seed: list[dict]) -> dict[str, str]:
-    """ALL / MAJORITY / NONE over the seeds (invalid or missing seeds count as failing)."""
-    return {
-        "validity": aggregate_over_seeds([s["valid"] for s in per_seed]),
-        "ring": aggregate_over_seeds([s["ring_at_final"] for s in per_seed]),
-        "ring_task_context": aggregate_over_seeds([s["ring_at_final_task_context"] for s in per_seed]),
-        "generalization": aggregate_over_seeds([s["generalized_at_final"] for s in per_seed]),
-    }
+def control_shows(seed_flags: list[bool]) -> bool:
+    """A CONTROL condition shows an effect if MORE THAN A THIRD of its seeds do: >= 2 of 3 seeds (identical to
+    MAJORITY), or >= 1 of 2 seeds (cost option C2 runs controls with 2 seeds; ALL/MAJORITY/NONE would ignore a single
+    ringed seed of 2, which would weaken the specificity test). Missing seeds count as not showing it."""
+    return bool(seed_flags) and sum(bool(flag) for flag in seed_flags) / len(seed_flags) > 1 / 3
 
 
-def classify_ring_outcome(mod13_levels: dict[str, str], matched_control_levels: list[dict[str, str]]) -> str:
-    """Q1 for one mod13 method (checked in order): E protocol failure; RING (mod13 ring >= MAJORITY and every matched
-    control's ring NONE); RING_ALSO_IN_CONTROL; NO_RING (with sub-label _TASK_CONTEXT_ONLY when only the secondary
-    prompt family shows it)."""
+def condition_levels(per_seed: list[dict]) -> dict:
+    """ALL / MAJORITY / NONE over the seeds (invalid or missing seeds count as failing), plus the per-seed flags that
+    control_shows needs."""
+    flags = {key: [bool(s[field]) for s in per_seed] for key, field in (
+        ("validity", "valid"), ("ring", "ring_at_final"), ("ring_task_context", "ring_at_final_task_context"),
+        ("generalization", "generalized_at_final"))}
+    return {**{key: aggregate_over_seeds(values) for key, values in flags.items()},
+            **{f"{key}_seed_flags": values for key, values in flags.items()}}
+
+
+def classify_ring_outcome(mod13_levels: dict, matched_control_levels: list[dict]) -> str:
+    """Q1 for one mod13 method (checked in order): E protocol failure; RING (mod13 ring >= MAJORITY and no matched
+    control shows a ring, control_shows); RING_ALSO_IN_CONTROL; NO_RING (with sub-label _TASK_CONTEXT_ONLY when only
+    the secondary prompt family shows it)."""
     if mod13_levels["validity"] == NONE:
         return "E_PROTOCOL_FAILURE"
     if at_least_majority(mod13_levels["ring"]):
-        if all(levels["ring"] == NONE for levels in matched_control_levels):
+        if not any(control_shows(levels["ring_seed_flags"]) for levels in matched_control_levels):
             return "RING"
         return "RING_ALSO_IN_CONTROL"
     if at_least_majority(mod13_levels["ring_task_context"]):
@@ -144,7 +151,7 @@ def classify_ring_outcome(mod13_levels: dict[str, str], matched_control_levels: 
     return "NO_RING"
 
 
-def classify_generalization_outcome(mod13_levels: dict[str, str], scrambled_levels: dict[str, str]) -> str:
+def classify_generalization_outcome(mod13_levels: dict, scrambled_levels: dict) -> str:
     """Q2 for one mod13 method: how held-out-fact generalization relates to the ring, and whether it is specific to
     the cyclic structure (the scrambled table has the same Latin-elimination chance but no group structure)."""
     if mod13_levels["validity"] == NONE:
@@ -152,7 +159,7 @@ def classify_generalization_outcome(mod13_levels: dict[str, str], scrambled_leve
     ring, generalizes = at_least_majority(mod13_levels["ring"]), at_least_majority(mod13_levels["generalization"])
     label = {(True, True): "RING_AND_GENERALIZATION", (False, True): "GENERALIZATION_WITHOUT_RING",
              (True, False): "RING_WITHOUT_GENERALIZATION", (False, False): "NEITHER"}[(ring, generalizes)]
-    if generalizes and at_least_majority(scrambled_levels["generalization"]):
+    if generalizes and control_shows(scrambled_levels["generalization_seed_flags"]):
         label += "__ALSO_IN_SCRAMBLED_CONTROL"
     return label
 

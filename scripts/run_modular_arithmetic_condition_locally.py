@@ -24,7 +24,12 @@ from src.analysis.modular_arithmetic_preregistered_decisions import (  # noqa: E
 )
 from src.data.generate_modular_arithmetic_dataset import ARMS  # noqa: E402
 from src.training.finetune_gpt2_modular_arithmetic import ModularRunConfig, run_modular_arithmetic_finetuning  # noqa: E402
-from src.utils.modular_arithmetic_run_settings import PREREGISTRATION_04_SETTINGS, SMOKE_OVERRIDES  # noqa: E402
+from src.utils.modular_arithmetic_run_settings import (  # noqa: E402
+    COST_OPTION_OVERRIDES,
+    DEFAULT_COST_OPTION,
+    SMOKE_OVERRIDES,
+    settings_for_cost_option,
+)
 from src.utils.run_provenance import collect_run_provenance, require_clean_tree_unless_smoke_test  # noqa: E402
 
 SMOKE_GEOMETRY_STATISTICS = dict(rsa_permutations=100, bootstrap_resamples=50, probe_permutations=100)
@@ -39,6 +44,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--smoke-test", action="store_true")
+    parser.add_argument("--cost-option", choices=sorted(COST_OPTION_OVERRIDES), default=DEFAULT_COST_OPTION)
     args = parser.parse_args()
     if (args.method == "lora") != (args.lora_rank is not None):
         parser.error("--lora-rank is required for (and only for) --method lora")
@@ -52,7 +58,7 @@ def main() -> None:
     config = ModularRunConfig(
         run_name=run_name, arm=args.arm, method=args.method, lora_rank=args.lora_rank, learning_rate=args.learning_rate,
         seed=args.seed, device=args.device,
-        **{**PREREGISTRATION_04_SETTINGS, **(SMOKE_OVERRIDES if args.smoke_test else {})},
+        **{**settings_for_cost_option(args.cost_option), **(SMOKE_OVERRIDES if args.smoke_test else {})},
     )
     root = "modular_arithmetic_runs_SMOKE_TEST" if args.smoke_test else "modular_arithmetic_runs_local"
     output_dir = REPO_ROOT / "results" / root / run_name

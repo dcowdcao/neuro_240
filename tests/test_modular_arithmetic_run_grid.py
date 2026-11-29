@@ -26,17 +26,19 @@ def grid():
     return modular_app.load_modular_run_grid()
 
 
-def test_grid_expands_to_the_24_preregistered_runs(grid):
+def test_grid_expands_to_the_20_runs_of_cost_option_c2(grid):
+    assert grid["cost_option"] == "C2"
     runs = modular_app.expand_modular_run_grid(grid)
-    assert len(runs) == 24
+    assert len(runs) == 20
     counts = Counter((r["arm"], r["method"]) for r in runs)
     assert counts == {**{("mod13", m): 3 for m in ("lora4", "lora16", "lora64", "full")},
-                      **{(arm, m): 3 for arm in ("plain_addition", "scrambled_table") for m in ("lora16", "full")}}
-    assert {r["config"]["seed"] for r in runs} == {0, 1, 2}
+                      **{(arm, m): 2 for arm in ("plain_addition", "scrambled_table") for m in ("lora16", "full")}}
+    assert {r["config"]["seed"] for r in runs if r["arm"] == "mod13"} == {0, 1, 2}
+    assert {r["config"]["seed"] for r in runs if r["arm"] != "mod13"} == {0, 1}
     assert "main__mod13__lora64__seed2" in {r["run_name"] for r in runs}
 
 
-def test_every_run_config_is_a_valid_modular_run_config_with_the_preregistered_settings(grid):
+def test_every_run_config_is_a_valid_modular_run_config_with_the_c2_settings(grid):
     field_names = {f.name for f in fields(ModularRunConfig)}
     for run in modular_app.expand_modular_run_grid(grid):
         assert set(run["config"]) <= field_names
@@ -44,6 +46,23 @@ def test_every_run_config_is_a_valid_modular_run_config_with_the_preregistered_s
         for key, value in PREREGISTRATION_04_SETTINGS.items():
             assert run["config"][key] == value
         assert run["config"]["num_steps"] == 3000 and run["config"]["weight_decay"] == 0.0
+        assert run["config"]["held_out_train_frames_scored"] == 4
+        assert run["config"]["checkpoint_segments"] == [[200, 10], [500, 25], [None, 200]]
+        assert run["config"]["save_weights_every_checkpoint"] and run["config"]["extra"]["cost_option"] == "C2"
+
+
+def test_c4_is_a_one_flag_fallback_with_2000_steps(grid):
+    import copy
+
+    c4 = copy.deepcopy(grid)
+    c4["cost_option"] = "C4"
+    runs_c2, runs_c4 = modular_app.expand_modular_run_grid(grid), modular_app.expand_modular_run_grid(c4)
+    assert [r["run_name"] for r in runs_c2] == [r["run_name"] for r in runs_c4]
+    for r2, r4 in zip(runs_c2, runs_c4):
+        assert r4["config"] == {**r2["config"], "num_steps": 2000, "extra": {**r2["config"]["extra"], "cost_option": "C4"}}
+    worst_c2 = gate_app.total_estimate_usd(runs_c2, worst_case=True)
+    worst_c4 = gate_app.total_estimate_usd(runs_c4, worst_case=True)
+    assert worst_c4 < worst_c2 <= 15.0  # C2 about $14.85 and C4 about $12.05 worst case (estimates)
 
 
 def test_learning_rates_are_the_gates_months_selection(grid):
@@ -116,8 +135,9 @@ def test_launcher_refuses_an_unknown_budget_item():
 
 def test_estimate_needs_no_modal_and_worst_case_covers_typical(grid):
     summary = gate_app.estimate_summary(modular_app.plan_modular_launch(grid, smoke_test=False, only=""))
-    assert summary["runs"] == 24 and summary["worst_case_total_usd"] >= summary["total_usd"] > 0
-    assert modular_app.FULL_RUN_TIMEOUT_SECONDS >= 60 * max(grid["worst_case_minutes_per_run"].values())
+    assert summary["runs"] == 20 and summary["worst_case_total_usd"] >= summary["total_usd"] > 0
+    for option in ("C2", "C4"):
+        assert modular_app.FULL_RUN_TIMEOUT_SECONDS >= 60 * max(grid["worst_case_minutes_per_run"][option].values())
     assert grid["gpu"] == modular_app.MODULAR_GPU == gate_app.GATE_GPU
 
 

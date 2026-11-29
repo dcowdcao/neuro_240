@@ -12,7 +12,7 @@ import torch
 import src.training.finetune_gpt2_modular_arithmetic as training
 from src.analysis import modular_arithmetic_preregistered_decisions as decisions
 from src.data.generate_modular_arithmetic_dataset import build_modular_arithmetic_dataset
-from src.utils.modular_arithmetic_run_settings import PREREGISTRATION_04_SETTINGS, SMOKE_OVERRIDES
+from src.utils.modular_arithmetic_run_settings import PREREGISTRATION_04_SETTINGS, SMOKE_OVERRIDES, settings_for_cost_option
 
 
 # ----------------------------------------------------------------------------------------------- schedule
@@ -34,7 +34,31 @@ def test_dense_checkpoint_schedule_always_ends_at_the_last_step():
 def test_preregistered_settings_build_a_valid_config():
     config = training.ModularRunConfig(run_name="x", arm="mod13", method="lora", lora_rank=4, **PREREGISTRATION_04_SETTINGS)
     assert config.num_steps == 3000 and config.relation_examples_per_batch == 24 and config.wikitext_chunks_per_batch == 8
-    assert config.weight_decay == 0.0 and config.save_weights_every_checkpoint
+    assert config.weight_decay == 0.0 and config.save_weights_every_checkpoint and config.save_predictions_every_checkpoint
+
+
+def test_cost_option_c2_schedule_and_the_c4_fallback():
+    c2, c4 = settings_for_cost_option("C2"), settings_for_cost_option("C4")
+    assert c2 == PREREGISTRATION_04_SETTINGS and c4 == {**c2, "num_steps": 2000}
+    segments = tuple(tuple(s) for s in c2["checkpoint_segments"])
+    steps = training.dense_checkpoint_steps(3000, segments)
+    assert len(steps) == 46 and steps[:3] == [0, 10, 20] and 225 in steps and 500 in steps
+    assert [s for s in steps if s > 500] == list(range(700, 3000, 200)) + [3000]
+    assert len(training.dense_checkpoint_steps(2000, segments)) == 41
+    with pytest.raises(ValueError):
+        settings_for_cost_option("C9")
+
+
+def test_held_out_facts_scored_in_4_fixed_train_frames_keep_every_fact_and_core():
+    from src.data.generate_modular_arithmetic_dataset import MODULAR_FRAME_SPLIT, held_out_ordered_pairs
+
+    pool = build_modular_arithmetic_dataset("mod13")
+    sets = training.subsample_scoring_sets(pool, None, held_out_train_frames_scored=4)
+    held = sets["held_out_facts__train_frames"]
+    assert len(held) == 50 * 4 * 6
+    assert {s.frame_index for s in held} == set(MODULAR_FRAME_SPLIT["train"][:4]) == {3, 4, 5, 7}
+    assert {(s.a, s.b) for s in held} == set(held_out_ordered_pairs()) and {s.core_index for s in held} == set(range(6))
+    assert all(sets[name] == pool[name] for name in sets if name != "held_out_facts__train_frames")
 
 
 # ----------------------------------------------------------------------------------------------- weights
@@ -143,6 +167,21 @@ def test_ring_outcome_requires_the_controls_to_stay_ring_free():
     assert decisions.classify_ring_outcome(task_only, [clean]) == "NO_RING_TASK_CONTEXT_ONLY"
     invalid = decisions.condition_levels([_seed(valid=False), _seed(valid=False), _seed(ring=True)])
     assert decisions.classify_ring_outcome(invalid, [clean]) == "E_PROTOCOL_FAILURE"
+
+
+def test_control_rule_more_than_a_third_of_seeds_blocks_and_is_stricter_with_two_seeds():
+    assert not decisions.control_shows([True, False, False]) and decisions.control_shows([True, True, False])  # = MAJORITY
+    assert decisions.control_shows([True, False]) and not decisions.control_shows([False, False])  # 1 of 2 blocks
+    assert not decisions.control_shows([])
+    mod13 = decisions.condition_levels([_seed(ring=True)] * 3)
+    two_seed_control_one_ringed = decisions.condition_levels([_seed(ring=True), _seed()])
+    assert two_seed_control_one_ringed["ring"] == "NONE"  # ALL/MAJORITY/NONE alone would call it ring-free ...
+    assert decisions.classify_ring_outcome(mod13, [two_seed_control_one_ringed]) == "RING_ALSO_IN_CONTROL"  # ... it blocks
+    clean_two_seeds = decisions.condition_levels([_seed(), _seed()])
+    assert decisions.classify_ring_outcome(mod13, [clean_two_seeds, clean_two_seeds]) == "RING"
+    generalizes = decisions.condition_levels([_seed(generalized=True)] * 3)
+    scrambled_one_of_two = decisions.condition_levels([_seed(generalized=True), _seed()])
+    assert decisions.classify_generalization_outcome(generalizes, scrambled_one_of_two).endswith("__ALSO_IN_SCRAMBLED_CONTROL")
 
 
 def test_generalization_outcome_and_lora_vs_full_table():
