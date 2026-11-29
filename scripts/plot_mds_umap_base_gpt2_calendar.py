@@ -80,7 +80,7 @@ def main() -> None:
                     path = output_directory / f"{site_label}_{concept}_{view}_{method}.png"
                     record = plot_cyclic_concept_embeddings(
                         points, list(value_names), method,
-                        title=f"Base GPT-2 | {site_label} | {CONCEPT_TITLES[concept]} | {method.upper()}",
+                        title=f"Base GPT-2 | {site_label} RAW activations | {CONCEPT_TITLES[concept]} | {method.upper()}",
                         output_path=path, seed=args.seed, concept=concept,
                     )
                     figures.append({"site": site, "site_label": site_label, "concept": concept,

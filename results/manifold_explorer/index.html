@@ -84,7 +84,8 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
   <header>
     <h1>Manifold Trajectory Explorer</h1>
     <p>How GPT-2's month and day circles, and the board models' square maps, change at every saved training checkpoint.
-      Pick a run, then drag the slider or press play. PCA, MDS and UMAP of the same checkpoint are shown side by side.</p>
+      Pick a run, then drag the slider or press play. PCA, MDS and UMAP of the same checkpoint are shown side by side.
+      <b>Every view here is raw activations</b>: the model's own residual-stream vectors, before any SAE or BSF.</p>
   </header>
 
   <div class="controls">
@@ -101,9 +102,11 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
     <div class="field" data-for="gate"><label for="sel-view">Points</label>
       <select id="sel-view"><option value="centroids">One point per month / day (mean of 24 prompts)</option><option value="prompts">Every prompt (24 per month / day)</option></select></div>
     <div class="field" data-for="board" hidden><label for="sel-site">Layer</label><select id="sel-site"></select></div>
+    <div class="field"><label for="sel-space">Representation space</label>
+      <select id="sel-space"><option value="raw_activations" selected>Raw activations (residual stream)</option><option disabled>SAE (BatchTopK): after pre-registration 03 runs</option><option disabled>BSF (block-sparse): after pre-registration 03 runs</option></select></div>
   </div>
 
-  <div class="runline"><h2 id="run-title">Loading…</h2><span class="chip" id="run-chip"></span><span class="chip" id="run-chip2"></span></div>
+  <div class="runline"><h2 id="run-title">Loading…</h2><span class="chip">raw activations</span><span class="chip" id="run-chip"></span><span class="chip" id="run-chip2"></span></div>
 
   <div class="panes">
     <div class="pane"><h3>PCA</h3><div class="sub" id="sub-pca"></div><svg id="svg-pca" viewBox="-1.3 -1.3 2.6 2.6" role="img" aria-label="PCA embedding"></svg></div>

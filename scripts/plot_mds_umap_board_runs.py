@@ -132,7 +132,7 @@ def main() -> None:
                 for step, points in points_by_step.items():
                     path = output_directory / "per_checkpoint" / site_label / f"{method}_step{step:06d}.png"
                     record = plot_board_node_embeddings(
-                        points, topology, board_size, method, title=f"{run_name} | step {step} | {site_label}",
+                        points, topology, board_size, method, title=f"{run_name} | step {step} | {site_label} RAW activations",
                         output_path=path, seed=args.seed,
                     )
                     records.append({"kind": "per_checkpoint", "step": step, **common, **record})
@@ -140,7 +140,7 @@ def main() -> None:
             path = output_directory / f"trajectory_{site_label}_{method}.png"
             panels = plot_board_node_trajectory_grid(
                 [(step, points_by_step[step]) for step in trajectory_steps], topology, board_size, method,
-                title=f"{run_name} | {site_label} | {method.upper()} across checkpoints", output_path=path,
+                title=f"{run_name} | {site_label} RAW activations | {method.upper()} across checkpoints", output_path=path,
                 seed=args.seed,
             )
             records.extend({"kind": "trajectory_panel", **common, **panel} for panel in panels)

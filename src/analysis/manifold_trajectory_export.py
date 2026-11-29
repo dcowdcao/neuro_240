@@ -147,6 +147,7 @@ def export_gate_run(geometry_directory: Path, synced_run_directory: Path, views=
         }
     return {
         "experiment": "gate",
+        "activation_space": "raw_activations",
         "run": run_name,
         "condition": parsed["condition"],
         "target": target,
@@ -224,6 +225,7 @@ def export_board_run(run_directory: Path, per_model_summary_path: Path | None, s
     q2 = summary.get("q2", {})
     return {
         "experiment": "board",
+        "activation_space": "raw_activations",
         "run": run_directory.name,
         "topology": topology,
         "seed": int(metadata["seed"]),

@@ -139,7 +139,7 @@ def main() -> None:
                             path = output_directory / "per_checkpoint" / site_label / concept / f"{view}_{method}_step{step:05d}.png"
                             record = plot_cyclic_concept_embeddings(
                                 view_points(by_concept[concept][site], view), labels, method, highlight_pair=pair,
-                                title=f"{run_name} | step {step} | {site_label} | {concept}", output_path=path,
+                                title=f"{run_name} | step {step} | {site_label} RAW activations | {concept}", output_path=path,
                                 seed=args.seed, concept=concept,
                             )
                             records.append({"kind": "per_checkpoint", "step": step, **common, **record})
@@ -148,7 +148,7 @@ def main() -> None:
                     panels = plot_cyclic_concept_trajectory_grid(
                         [(step, view_points(activations_by_step[step][concept][site], view)) for step in trajectory_steps],
                         labels, method, highlight_pair=pair,
-                        title=f"{run_name} | {site_label} | {concept} | {view} | {method.upper()} across checkpoints",
+                        title=f"{run_name} | {site_label} RAW activations | {concept} | {view} | {method.upper()} across checkpoints",
                         output_path=path, seed=args.seed, concept=concept,
                     )
                     records.extend({"kind": "trajectory_panel", **common, **panel} for panel in panels)

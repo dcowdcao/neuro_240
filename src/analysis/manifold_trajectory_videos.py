@@ -131,7 +131,7 @@ def render_gate_video(payload: dict, concept: str, output_path: Path, view: str 
                                left=0.04, right=0.96, top=0.84, bottom=0.08)
     condition = CONDITION_NAMES.get(payload["condition"], payload["condition"])
     target = TARGET_NAMES.get(payload["target"], payload["target"])
-    figure.suptitle(f"{condition} · {target} · seed {payload['seed']} · GPT-2 layer 7 · {concept.replace('_', ' ')}",
+    figure.suptitle(f"{condition} · {target} · seed {payload['seed']} · GPT-2 layer 7, RAW activations · {concept.replace('_', ' ')}",
                     fontsize=14, fontweight="bold", x=0.03, ha="left", y=0.965)
     figure.text(0.03, 0.905, f"Each point = one {'month' if concept == 'months' else 'day'} (mean over 24 prompts). "
                 "Each checkpoint embedded on its own, aligned to the previous one.\n" + INTERPOLATION_NOTE,
@@ -226,7 +226,7 @@ def render_board_video(payload: dict, output_path: Path, methods=("pca", "mds", 
                                width_ratios=[1] * len(methods) + [0.55], hspace=0.22, wspace=0.06,
                                left=0.06, right=0.97, top=0.89, bottom=0.05)
     topology = payload["topology"].replace("_", " ")
-    figure.suptitle(f"Board model · {topology} · seed {payload['seed']} · 64 square representations",
+    figure.suptitle(f"Board model · {topology} · seed {payload['seed']} · RAW activations of the 64 squares",
                     fontsize=15, fontweight="bold", x=0.06, ha="left", y=0.975)
     figure.text(0.06, 0.93, "Each checkpoint embedded on its own, aligned to the previous one. Grey lines = board moves; "
                 "dashed = seam (glued) moves.\n" + INTERPOLATION_NOTE, fontsize=9, color="#5f6368", va="center")

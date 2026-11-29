@@ -3,6 +3,14 @@
 What each number in the results means, where it is used, and which file computes it. "Pre-registered" means the
 number feeds a decision rule written down before the data existed; everything else is descriptive.
 
+## Representation spaces (every result is labelled with one)
+| Label | Meaning |
+|---|---|
+| `raw_activations` | The model's own residual-stream vectors at a site (e.g. GPT-2 layer 7). **Everything produced before pre-registration 03 runs is in this space:** Step 0, the gate decision, the board summary, all PCA/MDS/UMAP figures, videos and the explorer. |
+| `sae_batchtopk` | The same activations encoded by our BatchTopK sparse autoencoder (pre-registration 03). |
+| `bsf_vanilla` | The same activations encoded by our Vanilla block-sparse featurizer (pre-registration 03). |
+| `sae_pretrained_jb` | The public `gpt2-small-res-jb` SAE at layer 7 (base-model reference only). |
+
 ## Pictures: PCA, MDS, UMAP (descriptive)
 Code: `src/analysis/manifold_embeddings.py`. Figures: `results/manifold_embeddings_*`; videos: `results/manifold_videos/`;
 interactive: `results/manifold_explorer/`.

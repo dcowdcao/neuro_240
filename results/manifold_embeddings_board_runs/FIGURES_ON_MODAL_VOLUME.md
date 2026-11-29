@@ -1,5 +1,7 @@
 # Per-checkpoint and all-checkpoint figures (on the Modal Volume, not in git)
 
+**All figures here are RAW activations** (the residual stream itself, before any SAE or BSF).
+
 Each run folder here has, locally and on the Modal Volume `neuro240-results` under `figures/manifold_embeddings_board_runs/`:
 - `checkpoints/step_<N>/`: one folder per saved training checkpoint, with PCA, MDS and UMAP figures
   (gate: `L7_<concept>_<centroids|prompts>_<method>.png`; board: `<L0_embed|L1|L2>_<method>.png`).
