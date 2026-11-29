@@ -411,3 +411,52 @@ def classify_swap_condition(
 
 
 SWAP_CLASS_RANK = {"SWAP": 3, "PARTIAL": 2, "COLLAPSE": 1, "NONE": 0}
+
+
+# --------------------------------------------------------------------------- Amendment 3 (PROPOSED): both months must move
+# Found by tests/test_gate_finetuning_components.py: S is the MEAN of the two per-month fractions, so one month
+# moving far (or overshooting) can give S >= 1 with an order flip although the other month never moved. Example:
+# planting an April<->August swap makes the July<->August arm score S = 2.0 with a flip (August passed July).
+
+def swap_fraction_per_month(
+    baseline_angles_degrees: np.ndarray, finetuned_angles_degrees: np.ndarray, swapped_value_pair: tuple[int, int]
+) -> tuple[float, float]:
+    """(S_a, S_b): each month's signed fraction of the way to its partner's baseline angle. swap_score = mean."""
+    value_a, value_b = swapped_value_pair
+    fractions = []
+    for moved, partner in ((value_a, value_b), (value_b, value_a)):
+        required = wrap_angle_degrees(baseline_angles_degrees[partner] - baseline_angles_degrees[moved])
+        achieved = wrap_angle_degrees(finetuned_angles_degrees[moved] - baseline_angles_degrees[moved])
+        fractions.append(float(achieved / required) if abs(required) > 1e-9 else float("nan"))
+    return fractions[0], fractions[1]
+
+
+MAXIMUM_PER_MONTH_FRACTION_FOR_SWAP = 1.5  # land within half a gap beyond the partner's position
+
+
+def classify_swap_run_requiring_both_months(
+    per_month_fractions: tuple[float, float],
+    order_flipped: bool,
+    distance_ratio: float,
+    negative_control_max_per_month_fraction: float,
+    minimum_swap_score: float,
+    collapse_distance_ratio: float,
+) -> str:
+    """Proposed Amendment 3 per-run class: SWAP, COLLAPSE, PARTIAL, ONE_SIDED, NONE (checked in that order)."""
+    smaller, larger = min(per_month_fractions), max(per_month_fractions)
+
+    def moved(fraction: float) -> bool:
+        return fraction > negative_control_max_per_month_fraction and fraction >= minimum_swap_score
+
+    both_moved = moved(smaller)
+    if order_flipped and both_moved and larger <= MAXIMUM_PER_MONTH_FRACTION_FOR_SWAP:
+        return "SWAP"
+    if order_flipped and both_moved:
+        return "SWAP_WITH_OVERSHOOT"  # re-ordered, but one month landed > half a gap past its target; counts as PARTIAL
+    if not order_flipped and distance_ratio < collapse_distance_ratio:
+        return "COLLAPSE"
+    if not order_flipped and both_moved:
+        return "PARTIAL"
+    if moved(larger) and not both_moved:
+        return "ONE_SIDED"
+    return "NONE"

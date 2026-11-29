@@ -356,3 +356,34 @@ analysis site.
 **Researcher degrees of freedom.** This amendment is made after seeing Step 0 results. We limit
 flexibility by (a) excluding a site only for the structural reason above and (b) applying the unchanged
 selection rule, not choosing a layer by hand.
+
+### Amendment 3 (PROPOSED, awaiting David's approval): 2026-11-28, before any Part B data
+**The problem.** A unit test on synthetic data found that S, the *mean* of the two per-month fractions,
+plus the order flip can classify a one-sided move as SWAP.
+- Planting an April↔August swap makes the **July↔August** arm score S ≈ 2.0 *with* an order flip.
+  August moved 120° past July while July never moved.
+- The same failure can happen within an arm: one month overshooting its partner while the other stays
+  put. See `tests/test_gate_finetuning_components.py`.
+
+**The proposed rule.** Record each month's fraction S_a and S_b at every checkpoint; they are already
+logged as `S_per_month`. Classify runs with `classify_swap_run_requiring_both_months`. Checks run in this
+order:
+- **SWAP:** order flip, *both* S_a and S_b > B_m and ≥ S_min, and max(S_a, S_b) ≤ 1.5.
+- **SWAP_WITH_OVERSHOOT:** order flip and both months moved, but one fraction is > 1.5. Counted as
+  PARTIAL for decisions.
+- **COLLAPSE:** no flip and R < R_min (unchanged from Amendment 1c).
+- **PARTIAL:** no flip and both months moved.
+- **ONE_SIDED:** exactly one month moved.
+- **NONE:** anything else.
+
+**Thresholds.** B_m is the largest per-month fraction in any negative-control run. S_min and R_min are as
+in Amendment 1c.
+
+**Per-condition class.** As in Amendment 1c, with ONE_SIDED added: a condition is ONE_SIDED if at least
+2 of 3 seeds are ONE_SIDED.
+
+**Decision mapping.** Outcome F (Amendment 1c) becomes "COLLAPSE or ONE_SIDED": geometry changed, but not
+into the counterfactual configuration.
+
+**Reporting.** The frozen Amendment 1c classification is still computed and reported alongside, so readers
+can see both.

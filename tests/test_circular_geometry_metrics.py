@@ -201,3 +201,24 @@ def test_baseline_gap():
     baseline = np.degrees(value_angles_radians(12))
     assert baseline_swapped_pair_angular_gap_degrees(baseline, (6, 7)) == pytest.approx(30.0)
     assert baseline_swapped_pair_angular_gap_degrees(baseline, (3, 7)) == pytest.approx(120.0)
+
+
+from src.analysis.circular_geometry_metrics import (  # noqa: E402
+    classify_swap_run_requiring_both_months,
+    swap_fraction_per_month,
+)
+
+
+def test_per_month_fractions_and_proposed_classifier_cases():
+    baseline = np.degrees(value_angles_radians(12))
+    pair = (3, 7)
+    # one month moves all the way, the other stays: mean S = 0.5 but it's one-sided
+    one_moved = baseline.copy(); one_moved[7] = baseline[3]
+    assert swap_fraction_per_month(baseline, one_moved, pair) == pytest.approx((0.0, 1.0))
+    assert classify_swap_run_requiring_both_months((0.0, 1.0), False, 0.0, 0.1, 0.25, 0.5) == "COLLAPSE"  # landed on April
+    assert classify_swap_run_requiring_both_months((0.0, 1.0), False, 0.7, 0.1, 0.25, 0.5) == "ONE_SIDED"
+    assert classify_swap_run_requiring_both_months((0.9, 1.1), True, 1.0, 0.1, 0.25, 0.5) == "SWAP"
+    assert classify_swap_run_requiring_both_months((0.9, 1.8), True, 1.0, 0.1, 0.25, 0.5) == "SWAP_WITH_OVERSHOOT"
+    assert classify_swap_run_requiring_both_months((0.0, 4.0), True, 1.0, 0.1, 0.25, 0.5) == "ONE_SIDED"
+    assert classify_swap_run_requiring_both_months((0.4, 0.3), False, 0.8, 0.1, 0.25, 0.5) == "PARTIAL"
+    assert classify_swap_run_requiring_both_months((0.05, 0.02), False, 0.95, 0.1, 0.25, 0.5) == "NONE"
