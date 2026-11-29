@@ -221,11 +221,28 @@ def summarize_pilot_run(run_directory: Path, variant: str, timings: dict) -> dic
             for index, (site, values) in enumerate(locations.items()) if site != EMBEDDING_SITE_NAME
         },
         "timeline": training_timeline(run_directory, topology, evaluation_records, metadata, f"blocks.{n_layers - 1}.hook_resid_post"),
-        **step0_geometry(run_directory, topology),
+        "weight_geometry": weight_geometry(run_directory, topology, final_step, metadata["square_labels"]),
+        **step0_geometry(run_directory, topology, metadata["square_labels"]),
     }
 
 
-def step0_geometry(run_directory: Path, topology: str) -> dict:
+def weight_geometry(run_directory: Path, topology: str, step: int, square_labels: list[int]) -> dict:
+    """Square rows of the token embedding W_E and square columns of the unembedding W_U, by board position.
+
+    Both are learned weights (no context mixing, chance structure at initialization). W_U is the readout a location
+    estimate must be decoded with, so a coordinate-based (map) computation should leave board geometry in it.
+    """
+    model, _ = load_board_walk_checkpoint(checkpoint_path_for_step(run_directory / "checkpoints", step))
+    labels = np.asarray(square_labels)
+    topology_index = CANDIDATES.index(topology)
+    matrices = {
+        "W_E": model.W_E.detach().cpu().numpy()[labels].astype(np.float64),
+        "W_U": model.W_U.detach().cpu().numpy()[:, labels].T.astype(np.float64),
+    }
+    return {name: site_geometry(values, topology, [topology_index, 0, step, 90 + index]) for index, (name, values) in enumerate(matrices.items())}
+
+
+def step0_geometry(run_directory: Path, topology: str, square_labels: list[int]) -> dict:
     """Geometry of the untrained model (step 0): the context-mixing baseline for every contextual site."""
     tokens, locations = load_representations(run_directory, 0)
     topology_index = CANDIDATES.index(topology)
@@ -235,6 +252,7 @@ def step0_geometry(run_directory: Path, topology: str) -> dict:
             site: site_geometry(values, topology, [topology_index, 0, 0, 50 + index])
             for index, (site, values) in enumerate(locations.items()) if site != EMBEDDING_SITE_NAME
         },
+        "weight_geometry_step0": weight_geometry(run_directory, topology, 0, square_labels),
     }
 
 
@@ -276,6 +294,7 @@ def summarize_dense_baseline(dense_results: Path, topology: str, step: int) -> d
         "behaviour": behaviour(record, metadata),
         "token_geometry": {site: site_geometry(values, topology, [topology_index, 0, step, index]) for index, (site, values) in enumerate(tokens.items())},
         "location_geometry": {site: site_geometry(values, topology, [topology_index, 0, step, 50 + index]) for index, (site, values) in enumerate(locations.items())},
+        "weight_geometry": weight_geometry(run_directory, topology, step, metadata["square_labels"]),
     }
 
 
@@ -302,7 +321,9 @@ def inferred(inference: dict | None) -> str:
 
 
 def site_label(site: str) -> str:
-    return "emb" if site == EMBEDDING_SITE_NAME else f"L{int(site.split('.')[1]) + 1}"
+    if site == EMBEDDING_SITE_NAME:
+        return "emb"
+    return f"L{int(site.split('.')[1]) + 1}" if site.startswith("blocks.") else site
 
 
 def write_tables(path: Path, rows: list[dict]) -> None:
@@ -322,6 +343,7 @@ def write_tables(path: Path, rows: list[dict]) -> None:
     for kind, title in (
         ("token", "Square-token geometry (emb = blocks.0.hook_resid_pre = pre-registered primary site)"),
         ("location", "Current-location geometry at direction positions (L<k> = after block k)"),
+        ("weight", "Weight geometry: token embedding rows W_E and unembedding columns W_U of the 64 squares"),
     ):
         lines += ["", f"## {title}", "", "Final checkpoint of each run, then each pilot run at step 0 (untrained: the context-mixing baseline).", "",
                   "| run | topology | site | rho own | margin (vs) | SELECTED | seam SELECTED | nbr recall (chance) | mean abs cos | PR | Dirichlet | coord probe R2 |",
