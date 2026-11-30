@@ -6,7 +6,9 @@ its own). One difference, for animation: every frame is Procrustes-aligned (rota
 PREVIOUS checkpoint's aligned frame, so consecutive frames are directly comparable. The static trajectory grids align
 every panel to step 0 instead. This module is descriptive; nothing in it enters a pre-registered decision.
 
-Output (one JSON per run) - see `export_gate_run` / `export_board_run` for the exact fields.
+Output (one JSON per run) - see `export_gate_run` (GPT-2 calendar runs, pre-registrations 01 and 09),
+`export_board_run` (board models, 02 and 07) and `export_modular_arithmetic_run` (mod-13 number tokens, 04) for the
+exact fields. Every export is of RAW activations (`"activation_space": "raw_activations"`).
 """
 
 from __future__ import annotations
@@ -111,9 +113,12 @@ def _read_jsonl_by_step(path: Path) -> dict[int, dict]:
 
 
 def export_gate_run(geometry_directory: Path, synced_run_directory: Path, views=("centroids", "prompts"),
-                    methods=METHODS, seed: int = 0, dimensions=EMBEDDING_DIMENSIONS) -> dict:
-    """geometry_directory: geometry_step*.npz of one gate run; synced_run_directory: data/gate_runs/<run>/.
-    Embeddings are keyed "<view>|<method>" (2-D) and "<view>|<method>|3d" (3-D)."""
+                    methods=METHODS, seed: int = 0, dimensions=EMBEDDING_DIMENSIONS, experiment: str = "gate") -> dict:
+    """geometry_directory: geometry_step*.npz of one gate run (full files, or the layer-7 slices of
+    scripts/download_gate_dense_timing_layer7_activations_from_modal_volume.py); synced_run_directory:
+    data/gate_runs/<run>/. ``experiment``: "gate" (pre-registration 01) or "gate_dense_timing" (pre-registration 09:
+    the same runs re-trained with dense, uneven checkpoints; same fields). Embeddings are keyed "<view>|<method>"
+    (2-D) and "<view>|<method>|3d" (3-D)."""
     run_name = synced_run_directory.name
     parsed = GATE_RUN_NAME.match(run_name).groupdict()
     files = sorted(geometry_directory.glob("geometry_step*.npz"), key=lambda p: int(re.search(r"(\d+)", p.stem).group(1)))
@@ -158,7 +163,7 @@ def export_gate_run(geometry_directory: Path, synced_run_directory: Path, views=
             "embeddings": embeddings,
         }
     return {
-        "experiment": "gate",
+        "experiment": experiment,
         "activation_space": "raw_activations",
         "run": run_name,
         "condition": parsed["condition"],
@@ -258,5 +263,141 @@ def export_board_run(run_directory: Path, per_model_summary_path: Path | None, s
         "accuracy_step": q2.get("accuracy_step"),
         "alignment": "each checkpoint embedded on its own (seed 0), Procrustes-aligned to the previous checkpoint",
         "metrics": [step_metrics(step) for step in steps],
+        "embeddings": embeddings,
+    }
+
+
+# --------------------------------------------------------------------------- modular arithmetic (pre-registration 04)
+
+MODULAR_RUN_NAME = re.compile(r"^(?P<phase>[a-z_0-9]+?)__(?P<arm>mod13|plain_addition|scrambled_table)__"
+                              r"(?P<method>lora\d+|full)__seed(?P<seed>\d+)$")
+MODULAR_PRIMARY_SITE = "blocks.6.hook_resid_post"  # L7, pre-registration 04 section 3.3
+MODULAR_SITES = (MODULAR_PRIMARY_SITE, "blocks.0.hook_resid_pre")
+MODULAR_SITE_LABELS = {"blocks.6.hook_resid_post": "L7", "blocks.0.hook_resid_pre": "embedding"}
+# PRIMARY family (task-context operand prompts, 16 per value) and the secondary neutral family (24 contexts per value)
+MODULAR_ACTIVATION_KEY_BY_FAMILY = {"task_context": "number_activations_task_context", "neutral": "number_activations"}
+MODULAR_NUMBER_VALUES = 13
+MODULAR_TRAINED_EXACT = "exact_match__trained_facts__test_frames"  # the validity metric
+MODULAR_HELD_OUT_EXACT_BY_STRATUM = {"wrap": "exact_match__held_out_facts__train_frames__sum_wraps",
+                                     "no_wrap": "exact_match__held_out_facts__train_frames__sum_does_not_wrap"}
+
+
+def ring_order_edges(num_values: int = MODULAR_NUMBER_VALUES) -> list[list[int]]:
+    """0-1, 1-2, ..., 11-12 and the wrap 12-0: the ring of step size 1 (addition mod 13)."""
+    return [[value, (value + 1) % num_values] for value in range(num_values)]
+
+
+def line_order_edges(num_values: int = MODULAR_NUMBER_VALUES) -> list[list[int]]:
+    """0-1, ..., 11-12: the plain-addition order (the number line; no wrap)."""
+    return [[value, value + 1] for value in range(num_values - 1)]
+
+
+def _modular_geometry_record(record: dict, site: str, family: str) -> dict:
+    """Pre-registered statistics at L7 (`primary_site__<family>`, with R1 / R2 / RING_PRESENT and the bootstrap
+    interval) or point estimates at any other site (`all_sites__<family>`)."""
+    if site == record.get("primary_site", MODULAR_PRIMARY_SITE) and f"primary_site__{family}" in record:
+        source = record[f"primary_site__{family}"]
+    else:
+        source = record.get(f"all_sites__{family}", {}).get(site, {})
+    by_step_size = source.get("rho_ring_by_step_size") or {}
+    return {
+        "max_ring_rho": source.get("max_ring_rho"),
+        "best_ring_step_size": source.get("best_ring_step_size_rsa"),
+        "rho_ring_step_size_1": by_step_size.get("1"),
+        "rho_number_line": source.get("rho_number_line"),
+        "ring_minus_line": source.get("ring_minus_line"),
+        "ring_minus_line_ci_low": source.get("ring_minus_line_ci_low"),
+        "ring_minus_line_ci_high": source.get("ring_minus_line_ci_high"),
+        "ring_rsa_permutation_p": source.get("ring_rsa_permutation_p"),
+        "ring_present": source.get("RING_PRESENT"),
+        "wrap_closure_ratio": source.get("wrap_closure_ratio"),
+        "min_probe_error_degrees": source.get("min_probe_error_degrees"),
+    }
+
+
+def _modular_behaviour_record(record: dict) -> dict:
+    return {
+        "trained_exact": record.get(MODULAR_TRAINED_EXACT),
+        "held_out_exact": record.get("exact_match__held_out_facts__train_frames"),
+        "held_out_exact_wrap": record.get(MODULAR_HELD_OUT_EXACT_BY_STRATUM["wrap"]),
+        "held_out_exact_no_wrap": record.get(MODULAR_HELD_OUT_EXACT_BY_STRATUM["no_wrap"]),
+        "held_out_wrap_answered_plain_sum": record.get("top1_is_plain_sum__held_out_facts__train_frames__sum_wraps"),
+        "wikitext_perplexity": record.get("wikitext2_validation_perplexity"),
+        "train_loss": record.get("mean_train_loss_since_last_checkpoint"),
+    }
+
+
+def export_modular_arithmetic_run(run_directory: Path, sites=MODULAR_SITES, views=("centroids", "prompts"),
+                                  methods=METHODS, families=("task_context",), seed: int = 0,
+                                  dimensions=EMBEDDING_DIMENSIONS) -> dict:
+    """run_directory: data/modular_arithmetic_runs/<phase>__<arm>__<method>__seed<k>/ (geometry_step*.npz at the 19
+    anchor checkpoints, behaviour_by_checkpoint.jsonl, geometry_metrics_by_checkpoint.jsonl, run_summary.json).
+
+    Points: the 13 number tokens 0..12 at the operand position of the task-context prompts (the PRIMARY family;
+    `families` can add "neutral"). Embeddings are keyed "<family>|<site>|<view>|<method>" (2-D) and "...|3d" (3-D).
+    Metrics are per checkpoint of the logs (all 46, `metric_steps`), so the chart is denser than the pictures
+    (`steps`, the checkpoints with activations)."""
+    parsed = MODULAR_RUN_NAME.match(run_directory.name)
+    if parsed is None:
+        raise ValueError(f"not a modular-arithmetic run directory name: {run_directory.name}")
+    files = sorted(run_directory.glob("geometry_step*.npz"), key=lambda p: int(re.search(r"(\d+)", p.stem).group(1)))
+    if not files:
+        raise FileNotFoundError(f"{run_directory}: no geometry_step*.npz")
+    steps = [int(re.search(r"(\d+)", path.stem).group(1)) for path in files]
+    points = {(family, site): [] for family in families for site in sites}
+    for path in files:
+        with np.load(path) as data:
+            names = [str(n) for n in data["site_names"]]
+            if "number_values" in data.files and [int(v) for v in data["number_values"]] != list(range(MODULAR_NUMBER_VALUES)):
+                raise ValueError(f"{path}: number values are not 0..12")
+            for family in families:
+                array = data[MODULAR_ACTIVATION_KEY_BY_FAMILY[family]]
+                for site in sites:
+                    points[(family, site)].append(np.array(array[names.index(site)], dtype=np.float64))
+
+    embeddings = {}
+    for (family, site), per_checkpoint in points.items():
+        for view in views:
+            for method in methods:
+                for n_components in dimensions:
+                    frames, fidelities, value_index = [], [], None
+                    for activations in per_checkpoint:
+                        view_points = centered_value_centroids(activations) if view == "centroids" else activations
+                        coordinates, value_index, _, fidelity = _embed_cyclic(view_points, method, seed, None, n_components)
+                        frames.append(coordinates)
+                        fidelities.append(_fidelity_dict(fidelity))
+                    embeddings[embedding_key(f"{family}|{site}|{view}", method, n_components)] = {
+                        "frames": [_rounded(frame, DECIMALS_BY_DIMENSION[n_components]) for frame in sequentially_aligned(frames)],
+                        "fidelity": fidelities,
+                        "value_index": None if view == "centroids" else value_index.tolist(),
+                    }
+
+    behaviour = _read_jsonl_by_step(run_directory / "behaviour_by_checkpoint.jsonl")
+    geometry = _read_jsonl_by_step(run_directory / "geometry_metrics_by_checkpoint.jsonl")
+    metric_steps = sorted(set(behaviour) | set(geometry))
+    summary_path = run_directory / "run_summary.json"
+    summary = json.loads(summary_path.read_text()) if summary_path.exists() else {}
+    summary_fields = ("final_step", "valid", "ring_at_final", "generalized_at_final", "formation_step", "accuracy_step",
+                      "generalization_step", "held_out_still_rising_at_end")
+    return {
+        "experiment": "modular_arithmetic",
+        "activation_space": "raw_activations",
+        "run": run_directory.name,
+        "arm": parsed["arm"],
+        "method": parsed["method"],
+        "seed": int(parsed["seed"]),
+        "families": list(families),
+        "sites": list(sites),
+        "site_labels": {site: MODULAR_SITE_LABELS.get(site, site) for site in sites},
+        "labels": [str(value) for value in range(MODULAR_NUMBER_VALUES)],
+        "ring_order_edges": ring_order_edges(),
+        "line_order_edges": line_order_edges(),
+        "steps": steps,
+        "metric_steps": metric_steps,
+        "summary": {field: summary.get(field) for field in summary_fields},
+        "alignment": "each checkpoint embedded on its own (seed 0), Procrustes-aligned to the previous checkpoint",
+        "behaviour": [_modular_behaviour_record(behaviour.get(step, {})) for step in metric_steps],
+        "geometry": {family: {site: [_modular_geometry_record(geometry.get(step, {}), site, family) for step in metric_steps]
+                              for site in sites} for family in families},
         "embeddings": embeddings,
     }

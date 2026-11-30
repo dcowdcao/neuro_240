@@ -118,9 +118,16 @@ def _metric_chart(axis, steps, series, best_steps, xlabel, log_x=False):
 
 # --------------------------------------------------------------------------- gate videos
 
+DENSE_CHECKPOINT_NOTE = ("Dense checkpoints (pre-registration 09): every 10 steps to 200, every 25 to 500, then every 50. "
+                         "Every checkpoint gets the same screen time, so read training time from the step label.")
+
+
 def render_gate_video(payload: dict, concept: str, output_path: Path, view: str = "centroids",
                       methods=("pca", "mds", "umap"), fps: int = 20, hold_frames: int = 10, tween_frames: int = 10) -> Path:
+    """Gate runs (pre-registration 01) and the dense-checkpoint reruns (09, experiment "gate_dense_timing": the
+    subtitle then states the uneven checkpoint spacing; every frame is labelled with its step)."""
     data = payload["concepts"][concept]
+    dense = payload.get("experiment") == "gate_dense_timing"
     labels = [label[:3] for label in data["labels"]]
     steps = payload["steps"]
     highlight = set(data["highlight_pair"])
@@ -128,13 +135,15 @@ def render_gate_video(payload: dict, concept: str, output_path: Path, view: str 
 
     figure = plt.figure(figsize=(12.8, 7.2), dpi=100)
     grid = figure.add_gridspec(2, len(methods), height_ratios=[3.2, 1.25], hspace=0.32, wspace=0.08,
-                               left=0.04, right=0.96, top=0.84, bottom=0.08)
+                               left=0.04, right=0.96, top=0.82 if dense else 0.84, bottom=0.08)
     condition = CONDITION_NAMES.get(payload["condition"], payload["condition"])
     target = TARGET_NAMES.get(payload["target"], payload["target"])
     figure.suptitle(f"{condition} · {target} · seed {payload['seed']} · GPT-2 layer 7, RAW activations · {concept.replace('_', ' ')}",
                     fontsize=14, fontweight="bold", x=0.03, ha="left", y=0.965)
-    figure.text(0.03, 0.905, f"Each point = one {'month' if concept == 'months' else 'day'} (mean over 24 prompts). "
-                "Each checkpoint embedded on its own, aligned to the previous one.\n" + INTERPOLATION_NOTE,
+    figure.text(0.03, 0.9 if dense else 0.905,
+                f"Each point = one {'month' if concept == 'months' else 'day'} (mean over 24 prompts). "
+                "Each checkpoint embedded on its own, aligned to the previous one.\n" + INTERPOLATION_NOTE
+                + (f"\n{DENSE_CHECKPOINT_NOTE}" if dense else ""),
                 fontsize=9, color="#5f6368", va="center")
     step_text = figure.text(0.96, 0.965, "", fontsize=14, ha="right", fontweight="bold")
 
@@ -293,6 +302,121 @@ def render_board_video(payload: dict, output_path: Path, methods=("pca", "mds", 
             reference = fidelity.get("rsa_2d_vs_reference")
             fidelity_text.set_text(f"trust {fidelity.get('trustworthiness', float('nan')):.2f}"
                                    + (f" · board-distance RSA {reference:.2f}" if reference is not None else ""))
+        return []
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    movie = animation.FuncAnimation(figure, draw, frames=len(schedule), blit=False)
+    movie.save(str(output_path), writer=_ffmpeg_writer(fps))
+    plt.close(figure)
+    return output_path
+
+
+# --------------------------------------------------------------------------- modular arithmetic videos (pre-registration 04)
+
+MODULAR_ARM_NAMES = {"mod13": "mod 13 (a + b mod 13)", "plain_addition": "line control: plain addition (a + b)",
+                     "scrambled_table": "control: scrambled table"}
+MODULAR_METHOD_NAMES = {"lora4": "LoRA rank 4", "lora16": "LoRA rank 16", "lora64": "LoRA rank 64", "full": "Full fine-tuning"}
+RING_LOOP_COLOR, LINE_ORDER_COLOR = "#c4c9cf", "#3c4043"
+MODULAR_PRIMARY_SITE = "blocks.6.hook_resid_post"  # L7 (pre-registration 04 section 3.3)
+
+
+def modular_value_colors(num_values: int = 13) -> np.ndarray:
+    """Cyclic hue by number value (0 and 12 are neighbours on the wheel, as on a mod-13 ring); the same colours as
+    the explorer's hsl(360 k / n, 70%, 45%). Numbers are also written next to every point."""
+    return np.array([colorsys.hls_to_rgb(value / num_values, 0.45, 0.70) for value in range(num_values)])
+
+
+def _modular_chart_series(payload: dict, family: str) -> list[tuple[str, list]]:
+    behaviour = payload["behaviour"]
+    l7 = payload["geometry"][family][payload["sites"][0]]
+    return [("trained facts, exact (test frames)", [m["trained_exact"] for m in behaviour]),
+            ("held-out facts, exact", [m["held_out_exact"] for m in behaviour]),
+            ("max ring ρ (L7)", [m["max_ring_rho"] for m in l7]),
+            ("ring − line (L7; > 0 = ring wins)", [m["ring_minus_line"] for m in l7])]
+
+
+def render_modular_arithmetic_video(payload: dict, output_path: Path, view: str = "centroids", family: str = "task_context",
+                                    methods=("pca", "mds", "umap"), fps: int = 20, hold_frames: int = 10,
+                                    tween_frames: int = 10) -> Path:
+    """Rows: the sites (L7, then the embedding); columns: PCA | MDS | UMAP; chart: behaviour and the L7 ring metrics."""
+    steps, sites = payload["steps"], payload["sites"]
+    labels = payload["labels"]
+    num_values = len(labels)
+    colors = modular_value_colors(num_values)
+    line_edges = [tuple(edge) for edge in payload["line_order_edges"]]
+    wrap_edges = [tuple(edge) for edge in payload["ring_order_edges"] if tuple(edge) not in set(line_edges)]
+
+    figure = plt.figure(figsize=(12.8, 10.8), dpi=100)
+    grid = figure.add_gridspec(len(sites) + 1, len(methods), height_ratios=[1] * len(sites) + [0.6],
+                               hspace=0.18, wspace=0.06, left=0.06, right=0.97, top=0.85, bottom=0.05)
+    arm = MODULAR_ARM_NAMES.get(payload["arm"], payload["arm"])
+    method = MODULAR_METHOD_NAMES.get(payload["method"], payload["method"])
+    figure.suptitle(f"{arm} · {method} · seed {payload['seed']} · GPT-2, RAW activations of the numbers 0–12",
+                    fontsize=14, fontweight="bold", x=0.06, ha="left", y=0.975)
+    figure.text(0.06, 0.912, "Each point = one number token (mean over 16 task prompts, at the operand position).\n"
+                "Thick grey loop: ring order 0→1→…→12→0; its dashed segment is the 12→0 wrap that a mod-13 ring makes "
+                "short. Thin dark line: plain-addition order 0→…→12 (the number line).\n"
+                "Each checkpoint embedded on its own, aligned to the previous one. " + INTERPOLATION_NOTE,
+                fontsize=9, color="#5f6368", va="center")
+    # on the row of the (short) first subtitle line, so a long title never runs into it
+    step_text = figure.text(0.97, 0.935, "", fontsize=14, ha="right", va="center", fontweight="bold")
+
+    artists = []
+    for row, site in enumerate(sites):
+        for column, method_name in enumerate(methods):
+            axis = figure.add_subplot(grid[row, column])
+            embedding = dict(payload["embeddings"][f"{family}|{site}|{view}|{method_name}"])
+            embedding["frames"] = _normalized_frames(embedding["frames"])
+            limit = _limits(embedding["frames"])
+            axis.set_xlim(-limit, limit)
+            axis.set_ylim(-limit, limit)
+            _clean_axis(axis)
+            if row == 0:
+                axis.set_title(METHOD_TITLES[method_name], fontsize=12, fontweight="bold")
+            if column == 0:
+                note = (" (pre-registered site)" if site == MODULAR_PRIMARY_SITE else
+                        " (LoRA cannot change it)" if site == "blocks.0.hook_resid_pre" and payload["method"].startswith("lora")
+                        else "")
+                axis.set_ylabel(payload["site_labels"][site] + note, fontsize=11)
+            ring = LineCollection([], colors=RING_LOOP_COLOR, linewidths=3.2, zorder=1, capstyle="round")
+            line = LineCollection([], colors=LINE_ORDER_COLOR, linewidths=0.9, zorder=2)
+            wrap = LineCollection([], colors=LINE_ORDER_COLOR, linewidths=1.3, linestyles=(0, (3, 2)), zorder=2)
+            for collection in (ring, line, wrap):
+                axis.add_collection(collection)
+            scatter = axis.scatter(np.zeros(num_values), np.zeros(num_values), c=colors, s=55, zorder=3,
+                                   edgecolors="white", linewidths=0.8)
+            texts = [axis.text(0, 0, label, fontsize=9, fontweight="bold", color="#202124", zorder=4, ha="left",
+                               va="bottom") for label in labels]
+            fidelity_text = axis.text(0.02, 0.02, "", transform=axis.transAxes, fontsize=7.5, color="#5f6368")
+            artists.append((embedding, limit, ring, line, wrap, scatter, texts, fidelity_text))
+
+    chart = figure.add_subplot(grid[len(sites), :])
+    summary = payload.get("summary") or {}
+    events = [("trained facts ≥ 90%", summary.get("accuracy_step")), ("ring formed", summary.get("formation_step"))]
+    marker = _metric_chart(chart, payload["metric_steps"], _modular_chart_series(payload, family), events, "training step")
+
+    schedule = frame_schedule(len(steps), hold_frames, tween_frames)
+
+    def draw(frame_number: int):
+        index, t = schedule[frame_number]
+        step_now = steps[index] + (_ease(t) * (steps[index + 1] - steps[index]) if t > 0 else 0)
+        step_text.set_text(f"step {steps[index]}" if t == 0 else f"step {steps[index]} → {steps[index + 1]}")
+        marker.set_xdata([step_now, step_now])
+        for embedding, limit, ring, line, wrap, scatter, texts, fidelity_text in artists:
+            points = _interpolate(embedding["frames"], index, t)
+            if points.shape[0] != num_values:  # prompts view: value medians are the labelled points
+                value_index = np.asarray(embedding["value_index"])
+                points = np.stack([np.median(points[value_index == v], axis=0) for v in range(num_values)])
+            ring.set_segments([[points[u], points[v]] for u, v in payload["ring_order_edges"]])
+            line.set_segments([[points[u], points[v]] for u, v in line_edges])
+            wrap.set_segments([[points[u], points[v]] for u, v in wrap_edges])
+            scatter.set_offsets(points)
+            for text, (x, y) in zip(texts, points):
+                text.set_position((x + 0.025 * limit, y + 0.025 * limit))
+            fidelity = embedding["fidelity"][index] or {}
+            stress = fidelity.get("stress_1")
+            fidelity_text.set_text(f"trust {fidelity.get('trustworthiness', float('nan')):.2f}"
+                                   + (f" · Stress-1 {stress:.2f}" if stress is not None else ""))
         return []
 
     output_path.parent.mkdir(parents=True, exist_ok=True)

@@ -8,5 +8,12 @@ the embedding and after each layer for the board models), **before any SAE or BS
 - `board/<model>.mp4`: PCA | MDS | UMAP of the 64 squares over 54 checkpoints, three layers.
 - `board_map_forcing/<model>.mp4`: the same for the pre-registration 07 map-forcing models (each square along a training
   walk hidden with probability 0.5; trained on Modal A100s).
+- `gate_dense_timing/<run>__<concept>.mp4`: the pre-registration 09 reruns of the calendar gate with dense checkpoints
+  (every 10 steps to 200, every 25 to 500, then every 50). Every checkpoint gets the same screen time, so each frame is
+  labelled with its training step.
+- `modular_arithmetic/<run>.mp4`: pre-registration 04, GPT-2's number tokens 0-12 (mean over the 16 task-context
+  prompts, at the operand) at L7 and at the embedding, at the 19 checkpoints with saved activations. Numbers are coloured
+  on a colour wheel; the thick grey loop is the ring order 0→1→…→12→0 (dashed: the 12→0 wrap), the thin dark line the
+  plain-addition order 0→…→12. Arms: `mod13`, `plain_addition` (line control), `scrambled_table` (no-structure control).
 Each checkpoint is embedded on its own and aligned to the previous one; frames between checkpoints are interpolated;
 each frame is rescaled to the same size. Descriptive only.

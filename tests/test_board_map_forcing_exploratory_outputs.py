@@ -104,7 +104,8 @@ def test_explorer_data_has_a_map_forcing_experiment(tmp_path, monkeypatch):
     monkeypatch.setattr(builder, "OUTPUT", output)
     builder.main()
     index = json.loads((output / "index.json").read_text())
-    assert set(index) == {"gate", "board", "board_map_forcing"}
+    assert set(index) == set(builder.EXPERIMENTS) and {"gate", "board", "board_map_forcing"} <= set(index)
+    assert index["gate_dense_timing"] == [] and index["modular_arithmetic"] == []  # tabs without runs in this test
     assert index["board_map_forcing"] == [{"run": "torus_seed1", "seed": 1, "steps": 2, "topology": "torus",
                                            "formation_step": None, "accuracy_step": None}]
     assert (output / "board_map_forcing" / "torus_seed1.json").exists()
