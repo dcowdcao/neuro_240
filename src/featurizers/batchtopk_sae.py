@@ -46,22 +46,29 @@ class BatchTopKSparseAutoencoder(nn.Module):
         aux_loss_coefficient: float = 1.0 / 32.0,
         topk_threshold_lr: float = 0.01,
         inference_mode: str = "threshold",
+        matryoshka_widths: tuple[int, ...] | None = None,
     ):
         super().__init__()
         from sae_lens.saes.batchtopk_sae import BatchTopKTrainingSAE, BatchTopKTrainingSAEConfig
 
         if inference_mode not in INFERENCE_MODES:
             raise ValueError(f"inference_mode must be one of {INFERENCE_MODES}")
-        config = BatchTopKTrainingSAEConfig(
-            d_in=int(input_dimension),
-            d_sae=int(num_latents),
-            k=float(k),
-            aux_loss_coefficient=float(aux_loss_coefficient),
-            topk_threshold_lr=float(topk_threshold_lr),
-            device="cpu",
-            dtype="float32",
-        )
-        self.sae = BatchTopKTrainingSAE(config)
+        common = dict(d_in=int(input_dimension), d_sae=int(num_latents), k=float(k), aux_loss_coefficient=float(aux_loss_coefficient),
+                      topk_threshold_lr=float(topk_threshold_lr), device="cpu", dtype="float32")
+        if matryoshka_widths is None:
+            self.sae = BatchTopKTrainingSAE(BatchTopKTrainingSAEConfig(**common))
+        else:  # SAELens's Matryoshka BatchTopK (Bussmann et al. 2025): nested prefix reconstruction losses
+            from sae_lens.saes.matryoshka_batchtopk_sae import (
+                MatryoshkaBatchTopKTrainingSAE,
+                MatryoshkaBatchTopKTrainingSAEConfig,
+            )
+
+            widths = [int(width) for width in matryoshka_widths]
+            if widths[-1] != int(num_latents):
+                raise ValueError("the last Matryoshka width must equal num_latents")
+            self.sae = MatryoshkaBatchTopKTrainingSAE(MatryoshkaBatchTopKTrainingSAEConfig(**common, matryoshka_widths=widths))
+            self.kind = "matryoshka_batchtopk_sae"
+        self.matryoshka_widths = None if matryoshka_widths is None else tuple(int(w) for w in matryoshka_widths)
         self.input_dimension = int(input_dimension)
         self.num_units = int(num_latents)
         self.unit_size = 1

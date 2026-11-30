@@ -36,7 +36,9 @@ import torch
 from src.featurizers.batchtopk_sae import BatchTopKSparseAutoencoder
 from src.featurizers.block_sparse_featurizer import VanillaBlockSparseFeaturizer
 
-FEATURIZER_KINDS = ("batchtopk_sae", "vanilla_bsf")
+MATRYOSHKA_SAE_KIND = "matryoshka_batchtopk_sae"  # SAELens MatryoshkaBatchTopKTrainingSAE (pre-registration 08)
+SAE_KINDS = ("batchtopk_sae", MATRYOSHKA_SAE_KIND)  # unit size 1, k = mean active latents per sample
+FEATURIZER_KINDS = ("batchtopk_sae", "vanilla_bsf", MATRYOSHKA_SAE_KIND)
 DEFAULT_AUX_LOSS_COEFFICIENT = 1.0 / 32.0  # Gao et al. 2024 / Bussmann et al. 2024 aux_penalty; same for both kinds
 
 
@@ -50,12 +52,20 @@ class FeaturizerSpec:
     active_units: float  # SAE k (mean active latents per sample) or BSF active blocks per sample
     unit_size: int = 1  # 1 for the SAE, block size for the BSF
     aux_loss_coefficient: float = DEFAULT_AUX_LOSS_COEFFICIENT
+    matryoshka_widths: tuple[int, ...] | None = None  # Matryoshka SAE only: nested prefix widths (last = num_units)
 
     def __post_init__(self) -> None:
         if self.kind not in FEATURIZER_KINDS:
             raise ValueError(f"kind must be one of {FEATURIZER_KINDS}, got {self.kind!r}")
-        if self.kind == "batchtopk_sae" and self.unit_size != 1:
+        if self.kind in SAE_KINDS and self.unit_size != 1:
             raise ValueError("an SAE has unit_size 1")
+        if (self.kind == MATRYOSHKA_SAE_KIND) != (self.matryoshka_widths is not None):
+            raise ValueError("matryoshka_widths is required for, and only for, the Matryoshka SAE")
+        if self.matryoshka_widths is not None:
+            widths = tuple(int(width) for width in self.matryoshka_widths)
+            if list(widths) != sorted(set(widths)) or widths[-1] != int(self.num_units) or widths[0] <= 0:
+                raise ValueError(f"matryoshka_widths must increase strictly and end at num_units, got {widths}")
+            object.__setattr__(self, "matryoshka_widths", widths)
 
     @property
     def active_dimensions(self) -> float:
@@ -66,13 +76,19 @@ class FeaturizerSpec:
         return int(self.num_units) * self.unit_size
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        payload = asdict(self)
+        if payload["matryoshka_widths"] is None:
+            del payload["matryoshka_widths"]  # earlier specs (pre-registration 03) have no such key
+        else:
+            payload["matryoshka_widths"] = list(payload["matryoshka_widths"])
+        return payload
 
 
 def build_featurizer(spec: FeaturizerSpec):
-    if spec.kind == "batchtopk_sae":
+    if spec.kind in SAE_KINDS:
         return BatchTopKSparseAutoencoder(
-            spec.input_dimension, spec.num_units, spec.active_units, aux_loss_coefficient=spec.aux_loss_coefficient
+            spec.input_dimension, spec.num_units, spec.active_units, aux_loss_coefficient=spec.aux_loss_coefficient,
+            matryoshka_widths=spec.matryoshka_widths,
         )
     return VanillaBlockSparseFeaturizer(
         spec.input_dimension, spec.num_units, int(spec.active_units), block_size=spec.unit_size,
@@ -288,6 +304,7 @@ def train_featurizer(
     gradient_clip_norm: float | None = 1.0,
     refit_normalizer: bool = True,
     normalizer_sample_size: int = 262_144,
+    matryoshka_widths: tuple[int, ...] | None = None,
 ) -> FeaturizerTrainingResult:
     """Train one featurizer; returns the model, its normaliser and a training curve (see the module docstring).
 
@@ -302,9 +319,10 @@ def train_featurizer(
         kind=kind,
         input_dimension=int(source.input_dimension),
         num_units=int(n_latents_or_blocks),
-        active_units=float(k_or_active_blocks) if kind == "batchtopk_sae" else int(k_or_active_blocks),
-        unit_size=1 if kind == "batchtopk_sae" else int(block_size),
+        active_units=float(k_or_active_blocks) if kind in SAE_KINDS else int(k_or_active_blocks),
+        unit_size=1 if kind in SAE_KINDS else int(block_size),
         aux_loss_coefficient=float(aux_loss_coefficient),
+        matryoshka_widths=tuple(matryoshka_widths) if matryoshka_widths is not None else None,
     )
     if warm_start_state is not None:
         warm_spec = FeaturizerSpec(**warm_start_state["spec"])
