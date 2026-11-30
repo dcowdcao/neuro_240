@@ -936,7 +936,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     const what = `Each dot is one of the 64 squares at the embedding site, <b>rebuilt from only the ${name} units selected for the board</b>
       (pre-registration 03 Amendment 2: one ${name} per checkpoint, fitted from scratch, l = 8; colours and lines as in raw activations).
       Switch to <i>Raw activations</i> to compare: if the ${name} keeps the map, the two pictures agree.`;
-    const result = ` Pre-registered result: <b>no SAE-vs-BSF verdict on capture (quality failure "Q")</b>: the reconstruction is near-perfect (held-out error about 0.000–0.001; the embedding site has few distinct vectors), but every fit was flagged under-trained by the plateau check. <b>Neither featurizer tracks when the map forms</b>: where the raw map forms (flat grid, cylinder seeds 0 and 2, torus), it appears in SAE space 1–3 checkpoints later and in BSF space 5–12 checkpoints later, the opposite of the calendar (Finding 09).`;
+    const result = ` Pre-registered result: <b>no SAE-vs-BSF verdict on capture (quality failure "Q")</b>: the reconstruction is near-perfect (held-out error about 0.000–0.001; the embedding site has few distinct vectors), but every fit was flagged under-trained by the plateau check. <b>Neither featurizer tracks when the map forms</b>: of the 8 models whose raw map forms (flat grid, cylinder seeds 0 and 2, torus), the map appears in SAE space within 1 checkpoint in 3 (otherwise 2–3 checkpoints later) and in BSF space 5–39 checkpoints later, the opposite of the calendar (Finding 09). The twisted boards have no map in any space. Finding 10.`;
     return what + result;
   }
   function featurizerLook(p) {
