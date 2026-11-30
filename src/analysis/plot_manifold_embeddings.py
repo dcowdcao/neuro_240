@@ -198,10 +198,11 @@ def _cyclic_reference_for_points(value_index_of_point: np.ndarray, num_values: i
     return cyclic_distance_matrix(num_values)[np.ix_(value_index_of_point, value_index_of_point)]
 
 
-def _embed_cyclic(points: np.ndarray, method: str, seed: int, n_neighbors: int | None):
+def _embed_cyclic(points: np.ndarray, method: str, seed: int, n_neighbors: int | None, n_components: int = 2):
+    """Embed month / day points in 2-D (default) or 3-D, with fidelity numbers against cyclic distance."""
     flat, value_index, is_cloud = _flatten_cyclic_points(points)
     num_values = int(value_index.max()) + 1
-    coordinates = embed_points(flat, method, seed=seed, n_neighbors=n_neighbors)
+    coordinates = embed_points(flat, method, seed=seed, n_neighbors=n_neighbors, n_components=n_components)
     fidelity = embedding_stress_or_trustworthiness(
         flat, coordinates, method=method, reference_distance_matrix=_cyclic_reference_for_points(value_index, num_values)
     )
@@ -385,14 +386,15 @@ def board_position_colors(board_size: int) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _embed_board(node_points: np.ndarray, topology: str, board_size: int, method: str, seed: int,
-                 n_neighbors: int | None):
+                 n_neighbors: int | None, n_components: int = 2):
+    """Embed the 64 square representations in 2-D (default) or 3-D, with fidelity numbers against board distance."""
     points = np.asarray(node_points, dtype=np.float64)
     if points.ndim != 2 or points.shape[0] != board_size * board_size:
         raise ValueError(f"node_points must be [{board_size * board_size}, d] (got shape {points.shape}).")
     if not np.all(np.isfinite(points)):
         raise ValueError("node_points contain NaN/inf (a square was never observed?).")
     centered = points - points.mean(axis=0, keepdims=True)
-    coordinates = embed_points(centered, method, seed=seed, n_neighbors=n_neighbors)
+    coordinates = embed_points(centered, method, seed=seed, n_neighbors=n_neighbors, n_components=n_components)
     fidelity = embedding_stress_or_trustworthiness(
         centered, coordinates, method=method,
         reference_distance_matrix=compute_geodesic_distance_matrix(topology, board_size).astype(float),
