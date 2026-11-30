@@ -29,8 +29,12 @@ def retrospective(arm: str) -> dict:
     per_run = {}
     for dense_name in rules.expected_treatment_runs(arm):
         run = rules.load_run(RUNS_ROOT, rules.main_twin_name(dense_name))
-        steps = rules.timing_steps(rules.run_series(run, arm), bands, run.run_complete["best_step"])
+        series = rules.run_series(run, arm)
+        steps = rules.timing_steps(series, bands, run.run_complete["best_step"])
+        at_100 = next(row for row in series if row["step"] == 100)
         per_run[run.run_name] = {"best_step": run.run_complete["best_step"], "final_step": run.run_complete["final_step"],
+                                 "S_at_step_100": at_100["S"],
+                                 "test_critical_exact_match_at_step_100": at_100["test_critical_exact_match"],
                                  "steps": {k: steps[k] for k in rules.FORMATION_STEP_NAMES + rules.ACCURACY_STEP_NAMES},
                                  "comparisons": rules.compare(steps)}
     return {"arm": arm, "bands": bands, "runs": per_run, "sign_tests": rules.sign_tests(per_run)}
@@ -56,9 +60,11 @@ def main() -> None:
             lines.append(f"| {name} | {f} vs {a} | {test['outcome']} | {c['GEOMETRY_FIRST']} | {c['SIMULTANEOUS']} | "
                          f"{c['BEHAVIOUR_FIRST']} | {'-' if p is None else f'{p:.2g}'} |")
         names = rules.FORMATION_STEP_NAMES + rules.ACCURACY_STEP_NAMES
-        lines += ["", "| run | best | final | " + " | ".join(names) + " |", "|---" * (3 + len(names)) + "|"]
+        lines += ["", "| run | best | final | S@100 | EM@100 | " + " | ".join(names) + " |",
+                  "|---" * (5 + len(names)) + "|"]
         for name, run in block["runs"].items():
-            lines.append(f"| {name} | {run['best_step']} | {run['final_step']} | "
+            lines.append(f"| {name} | {run['best_step']} | {run['final_step']} | {run['S_at_step_100']:.3f} | "
+                         f"{run['test_critical_exact_match_at_step_100']:.3f} | "
                          + " | ".join("-" if run["steps"][k] is None else str(run["steps"][k]) for k in names) + " |")
         lines.append("")
     (OUTPUT_DIR / "retrospective.md").write_text("\n".join(lines))

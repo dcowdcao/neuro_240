@@ -20,20 +20,20 @@ Bands: B_S 0.006157, B_m 0.1214, B_cyc -0.8402, B_EM 0.01042, B_loss 4.976, rho_
 | R1 | F_band_to_best vs A_band_to_best | CONCURRENT | 0 | 12 | 0 | - |
 | R2 | F_band_to_best vs A_90_to_best | GEOMETRY_PRECEDES | 11 | 0 | 0 | 0.00098 |
 
-| run | best | final | F_band | F_month | F_cyc | F_Smin | F_half | A_band | A_loss | A_half | A_90 |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| seeds__T-lora4__april_august__seed0 | 300 | 800 | 100 | 100 | 100 | 200 | 100 | 100 | 100 | 200 | 400 |
-| seeds__T-lora4__april_august__seed1 | 700 | 1200 | 100 | 100 | 100 | - | 100 | 100 | 100 | 200 | 200 |
-| seeds__T-lora4__april_august__seed2 | 300 | 800 | 100 | - | 100 | - | 100 | 100 | 100 | 200 | 300 |
-| seeds__T-lora16__april_august__seed0 | 200 | 700 | 100 | 200 | 100 | - | 100 | 100 | 100 | 200 | 200 |
-| seeds__T-lora16__april_august__seed1 | 700 | 1200 | 100 | 1100 | 100 | 1100 | 1100 | 100 | 100 | 200 | 1100 |
-| seeds__T-lora16__april_august__seed2 | 300 | 800 | 100 | 200 | 100 | 700 | 200 | 100 | 100 | 200 | 200 |
-| seeds__T-lora64__april_august__seed0 | 500 | 1000 | 100 | 100 | 100 | 200 | 100 | 100 | 100 | 200 | 200 |
-| seeds__T-lora64__april_august__seed1 | 400 | 900 | 100 | 100 | 100 | 200 | 100 | 100 | 100 | 200 | 200 |
-| seeds__T-lora64__april_august__seed2 | 200 | 700 | 100 | 200 | 100 | - | 100 | 100 | 100 | 200 | 200 |
-| seeds__T-full__april_august__seed0 | 700 | 1200 | 100 | 200 | 100 | - | 200 | 100 | 100 | 200 | 300 |
-| seeds__T-full__april_august__seed1 | 400 | 900 | 100 | 200 | 100 | - | 200 | 100 | 100 | 200 | 300 |
-| seeds__T-full__april_august__seed2 | 700 | 1200 | 100 | 200 | 100 | - | 100 | 100 | 100 | 200 | 300 |
+| run | best | final | S@100 | EM@100 | F_band | F_month | F_cyc | F_Smin | F_half | A_band | A_loss | A_half | A_90 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| seeds__T-lora4__april_august__seed0 | 300 | 800 | 0.209 | 0.188 | 100 | 100 | 100 | 200 | 100 | 100 | 100 | 200 | 400 |
+| seeds__T-lora4__april_august__seed1 | 700 | 1200 | 0.272 | 0.203 | 100 | 100 | 100 | - | 100 | 100 | 100 | 200 | 200 |
+| seeds__T-lora4__april_august__seed2 | 300 | 800 | 0.145 | 0.279 | 100 | - | 100 | - | 100 | 100 | 100 | 200 | 300 |
+| seeds__T-lora16__april_august__seed0 | 200 | 700 | 0.134 | 0.344 | 100 | 200 | 100 | - | 100 | 100 | 100 | 200 | 200 |
+| seeds__T-lora16__april_august__seed1 | 700 | 1200 | 0.212 | 0.375 | 100 | 1100 | 100 | 1100 | 1100 | 100 | 100 | 200 | 1100 |
+| seeds__T-lora16__april_august__seed2 | 300 | 800 | 0.138 | 0.378 | 100 | 200 | 100 | 700 | 200 | 100 | 100 | 200 | 200 |
+| seeds__T-lora64__april_august__seed0 | 500 | 1000 | 0.221 | 0.326 | 100 | 100 | 100 | 200 | 100 | 100 | 100 | 200 | 200 |
+| seeds__T-lora64__april_august__seed1 | 400 | 900 | 0.229 | 0.247 | 100 | 100 | 100 | 200 | 100 | 100 | 100 | 200 | 200 |
+| seeds__T-lora64__april_august__seed2 | 200 | 700 | 0.120 | 0.271 | 100 | 200 | 100 | - | 100 | 100 | 100 | 200 | 200 |
+| seeds__T-full__april_august__seed0 | 700 | 1200 | 0.083 | 0.180 | 100 | 200 | 100 | - | 200 | 100 | 100 | 200 | 300 |
+| seeds__T-full__april_august__seed1 | 400 | 900 | 0.097 | 0.036 | 100 | 200 | 100 | - | 200 | 100 | 100 | 200 | 300 |
+| seeds__T-full__april_august__seed2 | 700 | 1200 | 0.106 | 0.148 | 100 | 200 | 100 | - | 100 | 100 | 100 | 200 | 300 |
 
 ## tuesday_friday
 
@@ -53,11 +53,11 @@ Bands: B_S 0.04864, B_m 0.06458, B_cyc -0.9478, B_EM 0.09635, B_loss 2.12, rho_c
 | R1 | F_band_to_best vs A_band_to_best | INSUFFICIENT | 0 | 0 | 0 | - |
 | R2 | F_band_to_best vs A_90_to_best | INSUFFICIENT | 0 | 0 | 0 | - |
 
-| run | best | final | F_band | F_month | F_cyc | F_Smin | F_half | A_band | A_loss | A_half | A_90 |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| seeds__T-lora16__tuesday_friday__seed0 | 500 | 1000 | - | - | - | - | - | 100 | 100 | 200 | 400 |
-| seeds__T-lora16__tuesday_friday__seed1 | 500 | 1000 | - | - | 200 | - | - | 100 | 100 | 400 | 500 |
-| seeds__T-lora16__tuesday_friday__seed2 | 500 | 1000 | - | - | - | - | - | 100 | 100 | 400 | 500 |
-| seeds__T-full__tuesday_friday__seed0 | 400 | 900 | - | - | - | - | - | 100 | 100 | 300 | 400 |
-| seeds__T-full__tuesday_friday__seed1 | 400 | 900 | - | - | 200 | - | - | 100 | 100 | 300 | 400 |
-| seeds__T-full__tuesday_friday__seed2 | 500 | 1000 | - | - | - | - | - | 100 | 100 | 200 | 400 |
+| run | best | final | S@100 | EM@100 | F_band | F_month | F_cyc | F_Smin | F_half | A_band | A_loss | A_half | A_90 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| seeds__T-lora16__tuesday_friday__seed0 | 500 | 1000 | 0.071 | 0.167 | - | - | - | - | - | 100 | 100 | 200 | 400 |
+| seeds__T-lora16__tuesday_friday__seed1 | 500 | 1000 | 0.041 | 0.242 | - | - | 200 | - | - | 100 | 100 | 400 | 500 |
+| seeds__T-lora16__tuesday_friday__seed2 | 500 | 1000 | -0.009 | 0.214 | - | - | - | - | - | 100 | 100 | 400 | 500 |
+| seeds__T-full__tuesday_friday__seed0 | 400 | 900 | 0.028 | 0.190 | - | - | - | - | - | 100 | 100 | 300 | 400 |
+| seeds__T-full__tuesday_friday__seed1 | 400 | 900 | 0.009 | 0.281 | - | - | 200 | - | - | 100 | 100 | 300 | 400 |
+| seeds__T-full__tuesday_friday__seed2 | 500 | 1000 | 0.001 | 0.271 | - | - | - | - | - | 100 | 100 | 200 | 400 |

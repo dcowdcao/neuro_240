@@ -16,6 +16,8 @@
       "seeds__T-lora4__april_august__seed0": {
         "best_step": 300,
         "final_step": 800,
+        "S_at_step_100": 0.20937704951554545,
+        "test_critical_exact_match_at_step_100": 0.1875,
         "steps": {
           "F_band": 100,
           "F_month": 100,
@@ -110,6 +112,8 @@
       "seeds__T-lora4__april_august__seed1": {
         "best_step": 700,
         "final_step": 1200,
+        "S_at_step_100": 0.2721759830343741,
+        "test_critical_exact_match_at_step_100": 0.203125,
         "steps": {
           "F_band": 100,
           "F_month": 100,
@@ -204,6 +208,8 @@
       "seeds__T-lora4__april_august__seed2": {
         "best_step": 300,
         "final_step": 800,
+        "S_at_step_100": 0.145075022033317,
+        "test_critical_exact_match_at_step_100": 0.2786458333333333,
         "steps": {
           "F_band": 100,
           "F_month": null,
@@ -298,6 +304,8 @@
       "seeds__T-lora16__april_august__seed0": {
         "best_step": 200,
         "final_step": 700,
+        "S_at_step_100": 0.1344695386152072,
+        "test_critical_exact_match_at_step_100": 0.34375,
         "steps": {
           "F_band": 100,
           "F_month": 200,
@@ -392,6 +400,8 @@
       "seeds__T-lora16__april_august__seed1": {
         "best_step": 700,
         "final_step": 1200,
+        "S_at_step_100": 0.21214179098538521,
+        "test_critical_exact_match_at_step_100": 0.375,
         "steps": {
           "F_band": 100,
           "F_month": 1100,
@@ -486,6 +496,8 @@
       "seeds__T-lora16__april_august__seed2": {
         "best_step": 300,
         "final_step": 800,
+        "S_at_step_100": 0.13794369262996614,
+        "test_critical_exact_match_at_step_100": 0.3776041666666667,
         "steps": {
           "F_band": 100,
           "F_month": 200,
@@ -580,6 +592,8 @@
       "seeds__T-lora64__april_august__seed0": {
         "best_step": 500,
         "final_step": 1000,
+        "S_at_step_100": 0.22078993009187636,
+        "test_critical_exact_match_at_step_100": 0.3255208333333333,
         "steps": {
           "F_band": 100,
           "F_month": 100,
@@ -674,6 +688,8 @@
       "seeds__T-lora64__april_august__seed1": {
         "best_step": 400,
         "final_step": 900,
+        "S_at_step_100": 0.2288576607007633,
+        "test_critical_exact_match_at_step_100": 0.24739583333333334,
         "steps": {
           "F_band": 100,
           "F_month": 100,
@@ -768,6 +784,8 @@
       "seeds__T-lora64__april_august__seed2": {
         "best_step": 200,
         "final_step": 700,
+        "S_at_step_100": 0.11973181860207581,
+        "test_critical_exact_match_at_step_100": 0.2708333333333333,
         "steps": {
           "F_band": 100,
           "F_month": 200,
@@ -862,6 +880,8 @@
       "seeds__T-full__april_august__seed0": {
         "best_step": 700,
         "final_step": 1200,
+        "S_at_step_100": 0.08346723501099663,
+        "test_critical_exact_match_at_step_100": 0.1796875,
         "steps": {
           "F_band": 100,
           "F_month": 200,
@@ -956,6 +976,8 @@
       "seeds__T-full__april_august__seed1": {
         "best_step": 400,
         "final_step": 900,
+        "S_at_step_100": 0.09697123489714107,
+        "test_critical_exact_match_at_step_100": 0.036458333333333336,
         "steps": {
           "F_band": 100,
           "F_month": 200,
@@ -1050,6 +1072,8 @@
       "seeds__T-full__april_august__seed2": {
         "best_step": 700,
         "final_step": 1200,
+        "S_at_step_100": 0.10580011263380072,
+        "test_critical_exact_match_at_step_100": 0.1484375,
         "steps": {
           "F_band": 100,
           "F_month": 200,
@@ -1283,6 +1307,8 @@
       "seeds__T-lora16__tuesday_friday__seed0": {
         "best_step": 500,
         "final_step": 1000,
+        "S_at_step_100": 0.07109214481533174,
+        "test_critical_exact_match_at_step_100": 0.16666666666666666,
         "steps": {
           "F_band": null,
           "F_month": null,
@@ -1377,6 +1403,8 @@
       "seeds__T-lora16__tuesday_friday__seed1": {
         "best_step": 500,
         "final_step": 1000,
+        "S_at_step_100": 0.04066392614884914,
+        "test_critical_exact_match_at_step_100": 0.2421875,
         "steps": {
           "F_band": null,
           "F_month": null,
@@ -1471,6 +1499,8 @@
       "seeds__T-lora16__tuesday_friday__seed2": {
         "best_step": 500,
         "final_step": 1000,
+        "S_at_step_100": -0.009202005647578377,
+        "test_critical_exact_match_at_step_100": 0.21354166666666666,
         "steps": {
           "F_band": null,
           "F_month": null,
@@ -1565,6 +1595,8 @@
       "seeds__T-full__tuesday_friday__seed0": {
         "best_step": 400,
         "final_step": 900,
+        "S_at_step_100": 0.027618597264279017,
+        "test_critical_exact_match_at_step_100": 0.19010416666666666,
         "steps": {
           "F_band": null,
           "F_month": null,
@@ -1659,6 +1691,8 @@
       "seeds__T-full__tuesday_friday__seed1": {
         "best_step": 400,
         "final_step": 900,
+        "S_at_step_100": 0.00855192651599002,
+        "test_critical_exact_match_at_step_100": 0.28125,
         "steps": {
           "F_band": null,
           "F_month": null,
@@ -1753,6 +1787,8 @@
       "seeds__T-full__tuesday_friday__seed2": {
         "best_step": 500,
         "final_step": 1000,
+        "S_at_step_100": 0.0007199647365158223,
+        "test_critical_exact_match_at_step_100": 0.2708333333333333,
         "steps": {
           "F_band": null,
           "F_month": null,
