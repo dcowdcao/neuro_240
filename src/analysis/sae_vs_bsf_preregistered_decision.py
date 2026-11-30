@@ -310,6 +310,12 @@ def featurizer_space_swap_metrics(plane: FeaturizerSpaceBasePlane, checkpoint_re
             "angles_degrees": [float(a) for a in angles]}
 
 
+def geometry_support_is_empty(arrays: dict, concept: str, method: str) -> bool:
+    """The producer marks a capture support with no unit (whose restricted test the metrics skipped)."""
+    marker = arrays.get(f"empty_support__{concept}__{method}")
+    return bool(marker) if marker is not None else False
+
+
 def featurizer_space_classes(metrics: dict, gate_thresholds: dict, b_feat: float) -> dict:
     """Section 4.5: the gate's classes with B_m replaced by max(B_m, B_feat) (Amendment 3); 1c keeps B_S."""
     from src.analysis.circular_geometry_metrics import (
@@ -579,13 +585,23 @@ def moved_gate_conditions(gate_decision: dict) -> list[dict]:
 def analyze_trajectories(inputs: DecisionInputs) -> tuple[dict, list[dict]]:
     level, flags = inputs.selected_active_blocks, []
     base_metrics = {kind: inputs.metrics[base_fit_label(kind, level, TRAJECTORY_FEATURIZER_SEED)] for kind in KINDS}
-    planes = {}
+    planes = {}  # (kind, concept, method) -> FeaturizerSpaceBasePlane, or a status string if it cannot be fitted
     if inputs.swap_geometry is not None:
         for kind in KINDS:
             base_label = base_fit_label(kind, level, TRAJECTORY_FEATURIZER_SEED)
             for concept in CONCEPTS:
                 for method in METHODS:
-                    planes[(kind, concept, method)] = build_featurizer_space_base_plane(inputs.swap_geometry[base_label][f"{concept}__{method}"])
+                    if geometry_support_is_empty(inputs.swap_geometry[base_label], concept, method):
+                        planes[(kind, concept, method)] = "base support empty: no base plane"
+                    else:
+                        try:
+                            planes[(kind, concept, method)] = build_featurizer_space_base_plane(
+                                inputs.swap_geometry[base_label][f"{concept}__{method}"])
+                        except (np.linalg.LinAlgError, ValueError) as error:
+                            planes[(kind, concept, method)] = f"base plane not computable: {type(error).__name__}"
+                    if isinstance(planes[(kind, concept, method)], str):
+                        flags.append(_flag("featurizer_space_base_plane_missing", f"{REPRESENTATION_SPACE[kind]} {concept} "
+                                           f"{method}: {planes[(kind, concept, method)]}; S_feat not computed for it"))
     else:
         flags.append(_flag("featurizer_space_swap_inputs_missing",
                            f"{SWAP_GEOMETRY_DIR}/ is not in the metrics root: the section 4.5 featurizer-space swap metrics "
@@ -608,11 +624,17 @@ def analyze_trajectories(inputs: DecisionInputs) -> tuple[dict, list[dict]]:
                     if planes:
                         for method in METHODS:
                             pair_arm = arm if (arm and ARM_CONCEPT[arm] == concept) else DEFAULT_ARM_OF_CONCEPT[concept]
-                            swap = featurizer_space_swap_metrics(planes[(kind, concept, method)],
-                                                                 inputs.swap_geometry[label][f"{concept}__{method}"], SWAP_ARMS[pair_arm][1])
-                            point[f"swap_{method}"] = {"arm": pair_arm, **swap}
-                            point[f"S_feat_{method}"] = swap["S"]
-                            point[f"max_per_month_fraction_{method}"] = max(swap["S_per_value"])
+                            plane = planes[(kind, concept, method)]
+                            if isinstance(plane, str):
+                                point[f"swap_{method}"] = {"arm": pair_arm, "status": plane}
+                            elif geometry_support_is_empty(inputs.swap_geometry[label], concept, method):
+                                point[f"swap_{method}"] = {"arm": pair_arm, "status": "link support empty (restricted test skipped)"}
+                            else:
+                                swap = featurizer_space_swap_metrics(plane, inputs.swap_geometry[label][f"{concept}__{method}"],
+                                                                     SWAP_ARMS[pair_arm][1])
+                                point[f"swap_{method}"] = {"arm": pair_arm, **swap}
+                                point[f"S_feat_{method}"] = swap["S"]
+                                point[f"max_per_month_fraction_{method}"] = max(swap["S_per_value"])
                     row["concepts"][concept] = point
                 links.append(row)
             by_kind[kind] = links
@@ -654,7 +676,8 @@ def analyze_trajectories(inputs: DecisionInputs) -> tuple[dict, list[dict]]:
                     concept = ARM_CONCEPT[arm]
                     values = [link["concepts"][concept][f"swap_{method}"]["S_per_value"] for chain in chains.values()
                               if chain["block"] == "G6" for link in chain["links_by_kind"][kind]
-                              if link["concepts"][concept][f"swap_{method}"]["arm"] == arm]
+                              if link["concepts"][concept][f"swap_{method}"]["arm"] == arm
+                              and "S_per_value" in link["concepts"][concept][f"swap_{method}"]]
                     b_feat[f"{kind}|{method}|{arm}"] = float(max(max(v) for v in values)) if values else None
     moved = moved_gate_conditions(inputs.gate_decision)
     g5_conditions = {(GATE_RUN_ARM[j.gate_run], j.gate_run.split("__")[1]) for j in inputs.chain_jobs if j.block == "G5"}
@@ -679,10 +702,14 @@ def analyze_trajectories(inputs: DecisionInputs) -> tuple[dict, list[dict]]:
                                    f"{raw_row.get('analysis_step')}"))
             for method in METHODS:
                 swap = last["concepts"][concept].get(f"swap_{method}")
-                if swap is None:
-                    entry["featurizer_space"][method] = {"status": "not computed (inputs missing)"}
+                if swap is None or "S" not in swap:
+                    entry["featurizer_space"][method] = {"status": (swap or {}).get("status", "not computed (inputs missing)")}
                     continue
-                classes = featurizer_space_classes(swap, thresholds, b_feat[f"{kind}|{method}|{chain['arm']}"])
+                b_feat_arm = b_feat[f"{kind}|{method}|{chain['arm']}"]
+                if b_feat_arm is None:
+                    entry["featurizer_space"][method] = {"status": "not computed: no null-chain per-month fraction (B_feat)"}
+                    continue
+                classes = featurizer_space_classes(swap, thresholds, b_feat_arm)
                 raw_primary = (raw_row or {}).get("class", {}).get(GATE_PRIMARY_RULE)
                 entry["featurizer_space"][method] = {
                     "classes": classes, "matches_raw_class": classes[GATE_PRIMARY_RULE] == raw_primary if raw_primary else None,
@@ -695,7 +722,7 @@ def analyze_trajectories(inputs: DecisionInputs) -> tuple[dict, list[dict]]:
                            moved_conditions=moved))
     return {"rule_applies": rule_applies, "moved_gate_conditions": moved, "moved_conditions_with_g5_chain": moved_with_chain,
             "tracks_labels": "not assigned: decision 6 fits seed 0 only (5.5 needs 3 seeds)",
-            "swap_metrics_computed": bool(planes), "B_feat": b_feat, "chains": chains, "noise_bands": bands,
+            "swap_metrics_computed": any(not isinstance(plane, str) for plane in planes.values()), "B_feat": b_feat, "chains": chains, "noise_bands": bands,
             "best_step_class_comparison": comparisons,
             "chain_link_metrics": {link["label"]: {"representation_space": link["representation_space"],
                                                    **{c: inputs.metrics[link["label"]][c] for c in CONCEPTS}}
