@@ -324,6 +324,96 @@ def export_gate_featurizer_space_run(featurizer_results_directory: Path, decisio
     }
 
 
+# --------------------------------------------------------------------------- dense gate runs in SAE / BSF space (11)
+
+DENSE_FEATURIZER_CONFIGS = {"sae_k48_owt": "sae_batchtopk", "bsf3_l16_owt": "bsf_vanilla"}  # pre-registration 08 winners
+DENSE_FEATURIZER_STEPS = tuple(range(0, 201, 10))
+
+
+def export_gate_dense_featurizer_space_run(results_root: Path, synced_run_directory: Path, config_id: str,
+                                           circles_path: Path | None = None, views=("centroids", "prompts"),
+                                           methods=METHODS, seed: int = 0, dimensions=EMBEDDING_DIMENSIONS) -> dict:
+    """One pre-registration 09 dense run seen through a pre-registration 08 winner (pre-registration 11): the L7
+    month activations reconstructed from the link's statistical S90 at every checkpoint 0-200 (step 0 = the shared
+    base-model link). Metrics: the featurizer-space swap readout, raw S and behaviour of the run, and (if
+    ``circles_path`` exists) the local circle tests in both spaces. Same payload fields as ``export_gate_run``."""
+    from src.analysis.featurizer_space_dense_timing_decision import BASE_MODEL_RUN, link_label
+
+    if config_id not in DENSE_FEATURIZER_CONFIGS:
+        raise ValueError(f"unknown configuration {config_id!r}; expected one of {sorted(DENSE_FEATURIZER_CONFIGS)}")
+    space = DENSE_FEATURIZER_CONFIGS[config_id]
+    run_name = synced_run_directory.name
+    parsed = GATE_RUN_NAME.match(run_name).groupdict()
+    concept = "months"
+    arm = parsed["target"] if parsed["target"] in SWAP_ARMS else PRIMARY_ARM_BY_CONCEPT[concept]
+    root = Path(results_root)
+    circles = json.loads(Path(circles_path).read_text())["results"] if circles_path and Path(circles_path).exists() else {}
+    behaviour = _read_jsonl_by_step(synced_run_directory / "behaviour_by_checkpoint.jsonl")
+    geometry = _read_jsonl_by_step(synced_run_directory / "geometry_metrics_by_checkpoint.jsonl")
+    complete = json.loads((synced_run_directory / "run_complete.json").read_text())
+    points, metrics, labels = [], [], []
+    for step in DENSE_FEATURIZER_STEPS:
+        label = link_label(config_id, BASE_MODEL_RUN if step == 0 else run_name, step)
+        with np.load(root / "featurizer_space_geometry" / f"{label}.npz") as data:
+            points.append(np.asarray(data["months__statistical"], dtype=np.float64))
+            support = [int(u) for u in data["support_units__months__statistical"]]
+        readout = json.loads((root / "swap_metrics" / f"{label}.json").read_text())["months"]["statistical"]
+        s_per_value = readout.get("S_per_value") or [None, None]
+        row = _gate_step_metrics(behaviour.get(step, {}), geometry.get(step, {}), concept, arm)
+        circle_feat = circles.get(f"{space}|statistical|{run_name}|{step}", {})
+        circle_raw = circles.get(f"raw_activations|{run_name}|{step}", {})
+        row.update({
+            "featurizer_swap_score_S": readout.get("S"), "featurizer_swap_fraction_first": s_per_value[0],
+            "featurizer_swap_fraction_second": s_per_value[1], "featurizer_order_flipped": readout.get("order_flipped"),
+            "featurizer_cyclic_fit_all": circle_feat.get("rho_cyclic"),
+            "circle_present_raw": circle_raw.get("circle_present"),
+            "circle_present_featurizer_selected_units": circle_feat.get("circle_present"),
+            "circle_present_full_reconstruction": None,
+            "units_to_90pct_capture": readout.get("link_units_to_threshold"),  # None: 90% not reached within 256
+            "selected_units": len(support), "capture_plateau": readout.get("link_capture_plateau"),
+            "support_overlap_with_step0": None, "heldout_reconstruction_fvu": None, "concept_prompt_fvu": None,
+        })
+        metrics.append(row)
+        labels.append(label)
+    embeddings = {}
+    for view in views:
+        for method in methods:
+            for n_components in dimensions:
+                frames, fidelities, value_index = [], [], None
+                for values in points:
+                    view_points = centered_value_centroids(values) if view == "centroids" else values
+                    coordinates, value_index, _, fidelity = _embed_cyclic(view_points, method, seed, None, n_components)
+                    frames.append(coordinates)
+                    fidelities.append(_fidelity_dict(fidelity))
+                embeddings[embedding_key(view, method, n_components)] = {
+                    "frames": [_rounded(frame, DECIMALS_BY_DIMENSION[n_components]) for frame in sequentially_aligned(frames)],
+                    "fidelity": fidelities,
+                    "value_index": None if view == "centroids" else value_index.tolist(),
+                }
+    return {
+        "experiment": "gate_dense_timing",
+        "activation_space": space,
+        "featurizer": config_id,
+        "featurizer_support": "statistical",
+        "featurizer_labels": labels,
+        "source": "pre-registration 11 (pre-registration 08 winners, one link per dense checkpoint, warm-started from the "
+                  "base fit); points = L7 raw activations reconstructed from the link's selected units only",
+        "run": run_name,
+        "condition": parsed["condition"],
+        "target": parsed["target"],
+        "seed": int(parsed["seed"]),
+        "site": GATE_PRIMARY_SITE,
+        "site_label": "L7",
+        "steps": list(DENSE_FEATURIZER_STEPS),
+        "best_step": complete.get("best_step"),
+        "final_step": complete.get("final_step"),
+        "alignment": "each checkpoint embedded on its own (seed 0), Procrustes-aligned to the previous checkpoint",
+        "concepts": {concept: {"labels": list(CONCEPT_NAMES[concept]),
+                               "highlight_pair": list(SWAP_ARMS[parsed["target"]][1]) if parsed["target"] in SWAP_ARMS else [],
+                               "metrics_arm": arm, "metrics": metrics, "embeddings": embeddings}},
+    }
+
+
 # --------------------------------------------------------------------------- board models
 
 def export_board_run(run_directory: Path, per_model_summary_path: Path | None, sites=BOARD_SITES, methods=METHODS,

@@ -163,21 +163,20 @@ def main() -> int:
                 too_large.append(f"{target} ({size / 1e6:.1f} MB)")
             index[experiment].append(index_entry(experiment, payload))
     for folder, tab in FEATURIZER_SPACE_EXPERIMENTS.items():
-      index[folder] = []
-      sizes[folder] = 0
-      for space in FEATURIZER_SPACES:
-        (OUTPUT / folder / space).mkdir(parents=True, exist_ok=True)
-        for path in sorted((SOURCE / folder / space).glob("*.json")):
-            payload = _round(json.loads(path.read_text()))
-            if payload.get("activation_space") != space:
-                raise ValueError(f"{path}: activation_space {payload.get('activation_space')!r} is not {space!r}")
-            target = OUTPUT / FEATURIZER_SPACE_EXPERIMENT / space / path.name
-            target.write_text(json.dumps(payload, separators=(",", ":")))
-            size = target.stat().st_size
-            sizes[FEATURIZER_SPACE_EXPERIMENT] += size
-            if size > MAX_FILE_BYTES:
-                too_large.append(f"{target} ({size / 1e6:.1f} MB)")
-            index[FEATURIZER_SPACE_EXPERIMENT].append({**index_entry("gate", payload), "space": space})
+        index[folder], sizes[folder] = [], 0
+        for space in FEATURIZER_SPACES:
+            (OUTPUT / folder / space).mkdir(parents=True, exist_ok=True)
+            for path in sorted((SOURCE / folder / space).glob("*.json")):
+                payload = _round(json.loads(path.read_text()))
+                if payload.get("activation_space") != space:
+                    raise ValueError(f"{path}: activation_space {payload.get('activation_space')!r} is not {space!r}")
+                target = OUTPUT / folder / space / path.name
+                target.write_text(json.dumps(payload, separators=(",", ":")))
+                size = target.stat().st_size
+                sizes[folder] += size
+                if size > MAX_FILE_BYTES:
+                    too_large.append(f"{target} ({size / 1e6:.1f} MB)")
+                index[folder].append({**index_entry(tab, payload), "space": space})
     index[PYTHIA_EXPERIMENT], sizes[PYTHIA_EXPERIMENT], pythia_too_large = build_pythia_pretraining()
     too_large += pythia_too_large
     (index[PYTHIA_FEATURIZER_SPACE_EXPERIMENT], sizes[PYTHIA_FEATURIZER_SPACE_EXPERIMENT],
@@ -186,7 +185,7 @@ def main() -> int:
     (OUTPUT / "index.json").write_text(json.dumps(index, separators=(",", ":")))
     total = sum(p.stat().st_size for p in OUTPUT.rglob("*.json"))
     largest = max(OUTPUT.rglob("*.json"), key=lambda p: p.stat().st_size)
-    counts = ", ".join(f"{len(index[e])} {e} ({sizes[e] / 1e6:.1f} MB)" for e in (*EXPERIMENTS, FEATURIZER_SPACE_EXPERIMENT, PYTHIA_EXPERIMENT,
+    counts = ", ".join(f"{len(index[e])} {e} ({sizes[e] / 1e6:.1f} MB)" for e in (*EXPERIMENTS, *FEATURIZER_SPACE_EXPERIMENTS, PYTHIA_EXPERIMENT,
                                                                                 PYTHIA_FEATURIZER_SPACE_EXPERIMENT))
     print(f"[explorer-data] wrote {OUTPUT}: {counts}; total {total / 1e6:.1f} MB; largest file "
           f"{largest.relative_to(OUTPUT)} ({largest.stat().st_size / 1e6:.2f} MB)", flush=True)
