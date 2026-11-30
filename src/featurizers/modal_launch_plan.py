@@ -16,6 +16,11 @@ Jobs (docs/preregistration/03_sae_vs_bsf_concept_manifolds.md section 2.3, overr
   G6_chain__base_null GPU  decision 8: the same chain on the unmodified base model, 7 links
   <block>_metrics__*  CPU  manifold metrics of every link of a chain (section 6.2: calendar metrics run in CPU
                            containers), after its chain
+  FSG__base, FSG__<block>__<chain>
+                      CPU  section 4.5 ("also reported", approved by David): the featurizer-space swap inputs, i.e. the
+                           restricted reconstructions of the concept prompts for the two G1 seed-0 fits at the selected
+                           l and for every chain link (scripts/train_featurizers_on_gpt2.py --stage
+                           featurizer-space-geometry), after the metrics job whose supports they use
 Chains are sequential inside (warm starts) and independent of each other (parallel containers).
 
 Cost model (seconds; prices from src/utils/modal_budget_guard.py, each container's GPU + its reserved CPU and memory):
@@ -25,6 +30,8 @@ Cost model (seconds; prices from src/utils/modal_budget_guard.py, each container
   GPU base job     = t_start + t_load[base] + H / r_cache (+ token file: 31M tokens * t_tokens, G1 only) + sum fits
   GPU chain job    = t_start + sum over links (t_load[link] + H / r_cache + fit(SAE) + fit(BSF))
   CPU metrics job  = t_start + sum over models (t_load_cpu + t_concepts) + featurizers * t_metrics[kind]
+  CPU geometry job = t_start + sum over models (t_load_cpu + t_concepts + 2 * t_geometry_fit), t_geometry_fit =
+                     FSG_SECONDS_PER_FIT (state load + encode + reconstruct + npz write + commit; not measured)
   The selected l is never read into an estimate: G3 and chain fits are priced at the slowest l of the grid.
   worst case       = the job's Modal timeout = 60 * ceil((1.5 * typical + 180 s) / 60); the GPU cost of a job
                      cannot exceed it. --confirm-estimate-usd and the budget guard use the worst-case total.
@@ -103,6 +110,8 @@ TIMING_GATE_CHECKPOINTS = {
 }
 TIMING_TYPICAL_SECONDS = {"timing_gpu": 420, "timing_cpu": 600}
 TIMING_TIMEOUT_SECONDS = {"timing_gpu": 15 * 60, "timing_cpu": 20 * 60}
+FSG_OPERATION = "featurizer_space_geometry"
+FSG_SECONDS_PER_FIT = 10.0  # assumed (small next to the measured CPU model load and concept activations)
 SMOKE_JOB_TYPICAL_SECONDS = 120
 SMOKE_JOB_TIMEOUT_SECONDS = 4 * 60
 WORST_CASE_FACTOR = 1.5
@@ -153,7 +162,7 @@ class ChainLink:
 class FeaturizerJob:
     job_id: str
     block: str  # G1 | G3 | G4 | G5 | NC | G6 | SMOKE | TIMING
-    operation: str  # sweep | seeds | manifold | chain_fits | chain_metrics | timing_gpu | timing_cpu
+    operation: str  # sweep | seeds | manifold | chain_fits | chain_metrics | featurizer_space_geometry | timing_gpu | timing_cpu
     resource: str  # gpu | cpu
     budget_item: str
     output_dir: str  # relative to the volume root
@@ -215,8 +224,26 @@ def _chain_jobs(block: str, chain_id: str, links, gate_run, budget_item, output_
     return [fits, metrics]
 
 
+def _geometry_job(metrics_job: FeaturizerJob) -> FeaturizerJob:
+    """Section 4.5 swap inputs of one chain, after (and reading the supports of) its metrics job."""
+    chain = metrics_job.job_id.split("_metrics", 1)
+    suffix = f"{chain[0]}{chain[1]}" if chain[1] else chain[0]
+    return dataclasses.replace(metrics_job, job_id=f"{'SMOKE_' if metrics_job.smoke_test else ''}FSG__{suffix.removeprefix('SMOKE_')}",
+                               block="SMOKE" if metrics_job.smoke_test else "FSG", operation=FSG_OPERATION,
+                               depends_on=(metrics_job.job_id,))
+
+
+def featurizer_space_geometry_jobs(jobs: list[FeaturizerJob], base_dependency: str, smoke: bool = False) -> list[FeaturizerJob]:
+    """FSG__base (the G1 seed-0 fits on the base model, after G4) and one FSG job per chain-metrics job."""
+    first = jobs[0]
+    base = FeaturizerJob(f"{'SMOKE_' if smoke else ''}FSG__base", "SMOKE" if smoke else "FSG", FSG_OPERATION, "cpu",
+                         first.budget_item, first.output_dir, depends_on=(base_dependency,), smoke_test=smoke,
+                         active_blocks_grid=first.active_blocks_grid)
+    return [base] + [_geometry_job(job) for job in jobs if job.operation == "chain_metrics"]
+
+
 def preregistered_jobs() -> list[FeaturizerJob]:
-    """Every pre-registered GPT-2 job, in launch order (Decisions at freeze 1, 6, 7, 8)."""
+    """Every pre-registered GPT-2 job, in launch order (Decisions at freeze 1, 6, 7, 8; FSG: section 4.5)."""
     jobs = [FeaturizerJob("G1_sweep", "G1", "sweep", "gpu", BUDGET_ITEM, OUTPUT_DIR)]
     jobs += [FeaturizerJob(f"G3_seed{seed}", "G3", "seeds", "gpu", BUDGET_ITEM, OUTPUT_DIR, depends_on=("G1_sweep",),
                            seeds=(seed,)) for seed in EXTRA_FEATURIZER_SEEDS]
@@ -230,7 +257,7 @@ def preregistered_jobs() -> list[FeaturizerJob]:
         jobs += _chain_jobs("NC", short_run_name(run_name), gate_chain_links(run_name, last_step, "nc"), run_name,
                             BUDGET_ITEM, OUTPUT_DIR)
     jobs += _chain_jobs("G6", "base_null", null_chain_links(NULL_CHAIN_LINKS), None, BUDGET_ITEM, OUTPUT_DIR)
-    return jobs
+    return jobs + featurizer_space_geometry_jobs(jobs, "G4_manifold")
 
 
 def smoke_test_jobs() -> list[FeaturizerJob]:
@@ -248,7 +275,7 @@ def smoke_test_jobs() -> list[FeaturizerJob]:
                         depends=("SMOKE_G1_sweep",))
     jobs += _chain_jobs("SMOKE_G6", "", null_chain_links(2, "smoke_g6"), None, SMOKE_BUDGET_ITEM, SMOKE_OUTPUT_DIR,
                         smoke=True, depends=("SMOKE_G1_sweep",))
-    return jobs
+    return jobs + featurizer_space_geometry_jobs(jobs, "SMOKE_G4_manifold", smoke=True)
 
 
 def timing_run_jobs() -> list[FeaturizerJob]:
@@ -300,6 +327,15 @@ def job_metric_labels(job: FeaturizerJob, active_blocks: int | None) -> list[str
     return []
 
 
+def job_geometry_labels(job: FeaturizerJob, active_blocks: int | None) -> list[str]:
+    """featurizer_space_geometry/<label>.npz files an FSG job writes: chain links, or the G1 seed-0 fits."""
+    if job.operation != FSG_OPERATION or active_blocks is None:
+        return []
+    if job.links:
+        return [f"{link.label_prefix(active_blocks)}__{kind}" for link in job.links for kind in KINDS]
+    return [base_fit_label(kind, active_blocks, TRAJECTORY_FEATURIZER_SEED) for kind in KINDS]
+
+
 @dataclass(frozen=True)
 class VolumeState:
     """What the launcher read (read-only) from the results volume. selected_active_blocks is never printed."""
@@ -307,6 +343,7 @@ class VolumeState:
     fit_labels: frozenset = frozenset()  # labels with both featurizer_states/<label>.pt and fits/<label>.json
     metric_labels: frozenset = frozenset()  # manifold_metrics/<label>.json
     gate_checkpoint_dirs: frozenset = frozenset()  # volume-relative gate checkpoint dirs that exist
+    geometry_labels: frozenset = frozenset()  # featurizer_space_geometry/<label>.npz
 
 
 def job_complete(job: FeaturizerJob, state: VolumeState) -> bool:
@@ -317,13 +354,15 @@ def job_complete(job: FeaturizerJob, state: VolumeState) -> bool:
         return all(base_fit_label(kind, level, TRAJECTORY_FEATURIZER_SEED) in state.fit_labels for kind in KINDS)
     if job.operation in ("seeds", "chain_fits"):
         return set(job_fit_labels(job, level)) <= state.fit_labels
+    if job.operation == FSG_OPERATION:
+        return set(job_geometry_labels(job, level)) <= state.geometry_labels
     return set(job_metric_labels(job, level)) <= state.metric_labels
 
 
 def required_gate_checkpoint_dirs(job: FeaturizerJob) -> list[str]:
     if job.operation == "timing_gpu":
         return list(TIMING_GATE_CHECKPOINTS.values())
-    if job.operation in ("chain_fits", "chain_metrics") and not job.smoke_test:
+    if job.operation in ("chain_fits", "chain_metrics", FSG_OPERATION) and not job.smoke_test:
         return [link.checkpoint_dir for link in job.links if link.checkpoint_dir is not None]
     return []
 
@@ -501,6 +540,11 @@ def job_typical_seconds(job: FeaturizerJob, profile: TimingProfile) -> float:
         return profile.cpu_container_startup_seconds + sum(
             profile.cpu_model_load_seconds[link.model_type] + profile.concept_activation_seconds_cpu + metrics_per_pair
             for link in job.links)
+    if job.operation == FSG_OPERATION:
+        model_types = [link.model_type for link in job.links] or ["base"]
+        return profile.cpu_container_startup_seconds + sum(
+            profile.cpu_model_load_seconds[model_type] + profile.concept_activation_seconds_cpu + len(KINDS) * FSG_SECONDS_PER_FIT
+            for model_type in model_types)
     raise ValueError(f"no cost model for operation {job.operation!r}")
 
 

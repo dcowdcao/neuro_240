@@ -21,6 +21,7 @@ timing run's measured profile exists (results/featurizers_gpt2_timing/timing_run
   .venv/bin/modal run modal_apps/run_featurizers_on_modal.py --jobs G1_sweep
   .venv/bin/modal run modal_apps/run_featurizers_on_modal.py --jobs 'G3_*'
   .venv/bin/modal run modal_apps/run_featurizers_on_modal.py --jobs 'G5_*,NC_*,G6_*'   # chains, then their metrics
+  .venv/bin/modal run modal_apps/run_featurizers_on_modal.py --jobs 'FSG__*'   # section 4.5 swap inputs (CPU only)
   .venv/bin/python -c "from modal_apps.run_featurizers_on_modal import dry_estimate; dry_estimate('G1_sweep')"
 
 Jobs, cost model and refusal rules: src/featurizers/modal_launch_plan.py. Training and metrics: the stages of
@@ -411,8 +412,32 @@ def _op_timing_cpu(job: dict, provenance: dict) -> dict:
     return {"status": "completed", "timing": record}
 
 
+def _op_featurizer_space_geometry(job: dict, provenance: dict) -> dict:
+    """Section 4.5 swap inputs: per chain link (or the two G1 seed-0 fits on the base model), the restricted
+    reconstructions of the concept prompts from the supports in the link's metrics files
+    (--stage featurizer-space-geometry). CPU only; files already on the volume are kept (resume)."""
+    script, base_args = _script_arguments(job, "--stage", "featurizer-space-geometry")
+    level = script.read_selection(base_args)  # never returned or printed
+    groups = ([(link, [f"{link['label_template'].format(active_blocks=level)}__{kind}" for kind in script.KINDS])
+               for link in job["links"]] or [(None, [script.fit_label(kind, level, 0) for kind in script.KINDS])])
+    written = []
+    for link, labels in groups:
+        todo = [label for label in labels if not (base_args.output_dir / script.GEOMETRY_DIR / f"{label}.npz").exists()]
+        started = time.time()
+        if todo:
+            model_arguments = ["--base-model-link"] if link is None else _link_model_arguments(job, link, base_args.output_dir, script)
+            tag = f"{job['job_id']}__link{link['index']:02d}" if link else job["job_id"]
+            _, args = _script_arguments(job, "--stage", "featurizer-space-geometry", "--run-record-tag", tag, *model_arguments,
+                                        "--fit-labels", *todo)
+            script.run_featurizer_stages(args, provenance, ("featurizer-space-geometry",))  # refuses missing states/metrics
+        written.append({"link": link["index"] if link else None, "step": link["step"] if link else None,
+                        "files_written": len(todo), "seconds": round(time.time() - started, 1)})
+    return {"status": "completed", "links": written}
+
+
 OPERATIONS = {"sweep": _op_sweep, "seeds": _op_seeds, "manifold": _op_manifold, "chain_fits": _op_chain_fits,
-              "chain_metrics": _op_chain_metrics, "timing_gpu": _op_timing_gpu, "timing_cpu": _op_timing_cpu}
+              "chain_metrics": _op_chain_metrics, "featurizer_space_geometry": _op_featurizer_space_geometry,
+              "timing_gpu": _op_timing_gpu, "timing_cpu": _op_timing_cpu}
 
 
 def _run_featurizer_job_in_container(job: dict, provenance: dict) -> dict:
@@ -618,11 +643,12 @@ def _read_volume_state_from_volume(output_dir: str, gate_checkpoint_dirs: list[s
     states = {Path(n).stem for n in names(f"{output_dir}/featurizer_states") if n.endswith(".pt")}
     fits = {Path(n).stem for n in names(f"{output_dir}/fits") if n.endswith(".json")}
     metrics = {Path(n).stem for n in names(f"{output_dir}/manifold_metrics") if n.endswith(".json")}
+    geometry = {Path(n).stem for n in names(f"{output_dir}/featurizer_space_geometry") if n.endswith(".npz")}
     present = set()
     for parent in sorted({str(Path(d).parent) for d in gate_checkpoint_dirs}):
         present |= {f"{parent}/{name}" for name in names(parent)}
     return VolumeState(selected, frozenset(states & fits), frozenset(metrics),
-                       frozenset(d for d in gate_checkpoint_dirs if d in present))
+                       frozenset(d for d in gate_checkpoint_dirs if d in present), frozenset(geometry))
 
 
 # ----------------------------------------------------------------------------------------- local entrypoint

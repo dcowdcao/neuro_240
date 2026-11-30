@@ -198,14 +198,14 @@ def test_every_fit_and_metric_label_is_unique_and_chains_are_seed0_at_the_select
 def test_waves_put_every_job_after_its_dependencies(jobs):
     waves = plan.launch_waves(list(jobs.values()))
     position = {job.job_id: index for index, wave in enumerate(waves) for job in wave}
-    assert [len(w) for w in waves] == [1, 12, 11]  # G1 | G3 x 2 + 10 chains | G4 + 10 chain-metrics jobs
+    assert [len(w) for w in waves] == [1, 12, 11, 11]  # G1 | G3 x 2 + 10 chains | G4 + 10 metrics | 11 FSG jobs
     for job in jobs.values():
         assert all(position[dep] < position[job.job_id] for dep in job.depends_on)
 
 
 def test_smoke_and_timing_jobs():
     smoke = plan.smoke_test_jobs()
-    assert {j.operation for j in smoke} == {"sweep", "seeds", "manifold", "chain_fits", "chain_metrics"}
+    assert {j.operation for j in smoke} == {"sweep", "seeds", "manifold", "chain_fits", "chain_metrics", "featurizer_space_geometry"}
     assert all(j.smoke_test and j.budget_item == "smoke" and j.output_dir == "featurizers_gpt2_SMOKE_TEST" for j in smoke)
     timing = plan.timing_run_jobs()
     assert [(j.job_id, j.resource, j.budget_item) for j in timing] == [
@@ -265,7 +265,7 @@ def test_timing_run_worst_case_is_66_cents_and_under_one_dollar():
     assert plan.total_usd(estimates) == round(900 * GPU_USD_PER_SECOND + 1200 * CPU_USD_PER_SECOND, 2) == 0.66
     assert plan.total_usd(estimates) <= 1.0
     smoke = plan.estimate_jobs(plan.smoke_test_jobs(), plan.extrapolated_timing_profile())
-    assert plan.total_usd(smoke) == round(4 * 240 * GPU_USD_PER_SECOND + 3 * 240 * CPU_USD_PER_SECOND, 2) == 0.67
+    assert plan.total_usd(smoke) == round(4 * 240 * GPU_USD_PER_SECOND + 6 * 240 * CPU_USD_PER_SECOND, 2) == 0.72
 
 
 def test_profile_from_a_timing_record(tmp_path):
@@ -456,3 +456,75 @@ def test_static_timeout_is_below_every_job_timeout():
     estimates = plan.estimate_jobs(plan.preregistered_jobs() + plan.smoke_test_jobs() + plan.timing_run_jobs(),
                                    plan.extrapolated_timing_profile())
     assert launcher.STATIC_FUNCTION_TIMEOUT_SECONDS <= min(e.worst_case_seconds for e in estimates)
+
+
+# ----------------------------------------------------------------------------------------- section 4.5 (FSG) jobs
+
+def test_featurizer_space_geometry_jobs_are_cpu_only_one_per_chain_plus_the_base_fits(jobs):
+    fsg = {job_id: job for job_id, job in jobs.items() if job.operation == "featurizer_space_geometry"}
+    chains = [job for job in jobs.values() if job.operation == "chain_fits"]
+    assert len(fsg) == len(chains) + 1 == 11 and {job.resource for job in fsg.values()} == {"cpu"}
+    assert {job.budget_item for job in fsg.values()} == {"sae_bsf"} and all(job.num_fits == 0 for job in fsg.values())
+    assert fsg["FSG__base"].depends_on == ("G4_manifold",) and fsg["FSG__base"].links == ()
+    assert sorted(plan.job_geometry_labels(fsg["FSG__base"], 16)) == sorted(plan.base_fit_label(k, 16, 0) for k in plan.KINDS)
+    for chain in chains:
+        geometry = fsg[chain.job_id.replace(f"{chain.block}_chain", f"FSG__{chain.block}", 1)]
+        assert geometry.links == chain.links and geometry.depends_on == (chain.job_id.replace("_chain", "_metrics", 1),)
+        assert plan.job_geometry_labels(geometry, 16) == plan.job_fit_labels(chain, 16)
+        assert plan.required_gate_checkpoint_dirs(geometry) == plan.required_gate_checkpoint_dirs(chain)
+    labels = [label for job in fsg.values() for label in plan.job_geometry_labels(job, 16)]
+    assert len(labels) == len(set(labels)) == 2 + 98  # exactly the npz files the decision code reads
+
+
+def test_featurizer_space_geometry_cost_and_worst_case(jobs):
+    p = synthetic_profile()
+    link_types = [link.model_type for link in jobs["FSG__G5__T-full__april_august"].links]
+    expected = 20 + sum(p.cpu_model_load_seconds[t] + 15 + 2 * plan.FSG_SECONDS_PER_FIT for t in link_types)
+    assert plan.job_typical_seconds(jobs["FSG__G5__T-full__april_august"], p) == pytest.approx(expected)
+    assert plan.job_typical_seconds(jobs["FSG__base"], p) == pytest.approx(20 + 20 + 15 + 2 * plan.FSG_SECONDS_PER_FIT)
+    estimates = plan.estimate_jobs([j for j in jobs.values() if j.operation == "featurizer_space_geometry"], p)
+    assert all(e.usd_per_second == pytest.approx(CPU_USD_PER_SECOND) for e in estimates)
+    assert plan.total_usd(estimates) == round(sum(e.worst_case_seconds for e in estimates) * CPU_USD_PER_SECOND, 2) < 1.0
+
+
+def all_metrics_complete_state(level: int = 16, **extra) -> plan.VolumeState:
+    metric_labels = {label for job in plan.preregistered_jobs() for label in plan.job_metric_labels(job, level)}
+    fits = {label for job in plan.preregistered_jobs() for label in plan.job_fit_labels(job, level)}
+    return plan.VolumeState(selected_active_blocks=level, fit_labels=frozenset(fits), metric_labels=frozenset(metric_labels),
+                            gate_checkpoint_dirs=all_gate_dirs(), **extra)
+
+
+def test_featurizer_space_geometry_launch_after_the_metrics(tmp_path):
+    prepared = prepare(tmp_path, "FSG__*", state=all_metrics_complete_state())
+    assert [[j.job_id for j in w] for w in prepared.order.waves] == [
+        [j.job_id for j in plan.preregistered_jobs() if j.operation == "featurizer_space_geometry"]]
+    assert prepared.budget_item == "sae_bsf" and prepared.worst_case_usd < 1.0
+    with pytest.raises(SystemExit, match="FSG__G6__base_null needs G6_metrics__base_null first"):
+        prepare(tmp_path, "FSG__G6__base_null", state=g1_complete_state(), confirm=1.0)
+    done = all_metrics_complete_state(geometry_labels=frozenset(
+        label for job in plan.preregistered_jobs() for label in plan.job_geometry_labels(job, 16)))
+    with pytest.raises(SystemExit, match="Nothing to launch"):
+        prepare(tmp_path, "FSG__*", state=done, confirm=1.0)
+    smoke = prepare(tmp_path, "SMOKE_FSG*", smoke=True, profile_path=None,
+                    state=plan.VolumeState(selected_active_blocks=2, metric_labels=frozenset(
+                        label for job in plan.smoke_test_jobs() for label in plan.job_metric_labels(job, 2))))
+    assert smoke.worst_case_usd == round(3 * 240 * CPU_USD_PER_SECOND, 2) == 0.05
+
+
+def test_volume_state_reader_lists_the_geometry_files(monkeypatch):
+    class Entry:
+        def __init__(self, path):
+            self.path = path
+
+    class FakeVolume:
+        def listdir(self, path):
+            listing = {"featurizers_gpt2/featurizer_space_geometry": ["x.npz", "y.npz.partial", "z.npz"]}
+            if path not in listing:
+                raise FileNotFoundError(path)
+            return [Entry(f"{path}/{name}") for name in listing[path]]
+
+        def read_file(self, path):
+            raise FileNotFoundError(path)
+
+    monkeypatch.setattr(launcher, "results_volume", FakeVolume())
+    assert launcher._read_volume_state_from_volume("featurizers_gpt2", []).geometry_labels == {"x", "z"}

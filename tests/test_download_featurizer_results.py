@@ -62,6 +62,15 @@ def test_geometry_only_on_request_and_refuses_a_non_empty_target(tmp_path):
     volume = FakeVolume(volume_files())
     with_geometry = helper.download(volume, tmp_path / "a", include_geometry=True)
     assert with_geometry["copied"][helper.SWAP_GEOMETRY_DIR] == 1
+    assert with_geometry["short_of_expected"] == {helper.SWAP_GEOMETRY_DIR: 99}  # the FSG jobs write 100 files
+    files = volume_files()
+    labels = [plan.base_fit_label(kind, 16, 0) for kind in plan.KINDS] + [
+        label for job in plan.preregistered_jobs() if job.operation == "chain_fits" for label in plan.job_fit_labels(job, 16)]
+    files.pop("featurizers_gpt2/featurizer_space_geometry/a.npz")
+    files |= {f"featurizers_gpt2/featurizer_space_geometry/{label}.npz": b"npz" for label in labels}
+    complete = helper.download(FakeVolume(files), tmp_path / "c", include_geometry=True)
+    assert complete["copied"][helper.SWAP_GEOMETRY_DIR] == 100 and complete["short_of_expected"] == {}
+    assert len(labels) == helper.EXPECTED_GEOMETRY_COUNT
     with pytest.raises(SystemExit, match="not empty"):
         helper.download(volume, tmp_path / "a")
     assert helper.download(volume, tmp_path / "a", force=True)["copied"]["fits"] == 108

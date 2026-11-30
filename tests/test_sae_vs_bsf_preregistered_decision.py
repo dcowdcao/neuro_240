@@ -422,3 +422,75 @@ def test_decision_script_refuses_dirty_tree_and_missing_inputs_then_writes_outpu
     assert (tmp_path / "out" / "decision.json").exists() and (tmp_path / "out" / "decision_report.md").exists()
     assert cli.main(common + ["--allow-dirty-tree"], provenance=dirty) == 0
     assert json.loads((tmp_path / "out" / "decision.json").read_text())["provenance"]["allow_dirty_tree_flag"] is True
+
+
+def write_swap_geometry(root, level=16, swapped_label_part="g5__seeds__T-full__april_august__seed0__step00700",
+                        empty=None, seed=3):
+    """featurizer_space_geometry/<label>.npz in the producer's format (scripts/train_featurizers_on_gpt2.py)."""
+    rng = np.random.default_rng(seed)
+    empty = empty or {}
+    labels = [plan.base_fit_label(kind, level, 0) for kind in KINDS] + [
+        f"{link.label_prefix(level)}__{kind}" for job in plan.preregistered_jobs() if job.operation == "chain_fits"
+        for link in job.links for kind in KINDS]
+    (root / decision.SWAP_GEOMETRY_DIR).mkdir(exist_ok=True)
+    for label in labels:
+        arrays = {"label": np.asarray(label), "model": np.asarray("base")}
+        for concept in decision.CONCEPTS:
+            for method in decision.METHODS:
+                months = planted_months(rng, swap=swapped_label_part in label)
+                arrays[f"{concept}__{method}"] = (months if concept == "months" else months[:7]).astype(np.float32)
+                arrays[f"support_units__{concept}__{method}"] = np.arange(3)
+                if (label, concept, method) in empty:
+                    arrays[f"empty_support__{concept}__{method}"] = np.asarray(True)
+        np.savez(root / decision.SWAP_GEOMETRY_DIR / f"{label}.npz", **arrays)
+    return labels
+
+
+def test_producer_and_decision_agree_on_the_geometry_file_format():
+    import scripts.train_featurizers_on_gpt2 as script
+
+    assert script.GEOMETRY_DIR == decision.SWAP_GEOMETRY_DIR
+    assert script.GEOMETRY_CONCEPTS == decision.CONCEPTS and script.GEOMETRY_METHODS == decision.METHODS
+
+
+def test_empty_supports_and_missing_base_planes_are_reported_not_guessed(tmp_path):
+    root, gate = build_root(tmp_path)
+    t_full_last = "g5__seeds__T-full__april_august__seed0__step00700__l16__fseed0"
+    empty = {(f"{t_full_last}__batchtopk_sae", "months", "statistical"),
+             (plan.base_fit_label("vanilla_bsf", 16, 0), "months", "geometric")}
+    write_swap_geometry(root, empty=empty)
+    result = decision.run_sae_vs_bsf_decision(root, gate)
+    rq4 = result["rq4"]["gpt2"]
+    assert rq4["swap_metrics_computed"]
+    flagged = [f for f in result["flags"] if f["code"] == "featurizer_space_base_plane_missing"]
+    assert len(flagged) == 1 and "bsf_vanilla months geometric" in flagged[0]["message"]
+    comparison = {(c["chain"], c["kind"]): c for c in rq4["best_step_class_comparison"]}
+    sae = comparison[("G5_chain__T-full__april_august", "batchtopk_sae")]["featurizer_space"]
+    assert sae["statistical"] == {"status": "link support empty (restricted test skipped)"}
+    assert sae["geometric"]["classes"]["amendment3"] == "SWAP"
+    bsf = comparison[("G5_chain__T-full__april_august", "vanilla_bsf")]["featurizer_space"]
+    assert bsf["geometric"] == {"status": "base support empty: no base plane"}
+    assert bsf["statistical"]["classes"]["amendment3"] == "SWAP"
+    link = rq4["chains"]["G5_chain__T-full__april_august"]["links_by_kind"]["batchtopk_sae"][-1]["concepts"]["months"]
+    assert link["S_feat_geometric"] == pytest.approx(1.0, abs=0.1) and "S_feat_statistical" not in link
+    assert rq4["B_feat"]["vanilla_bsf|geometric|april_august"] is None  # no plane, so no null-chain fraction
+
+
+def test_decision_script_computes_featurizer_space_classes_when_the_files_are_present(tmp_path, capsys):
+    import scripts.decide_sae_vs_bsf_outcome as cli
+
+    root, gate = build_root(tmp_path)
+    write_swap_geometry(root)
+    clean = {"git_commit": "x", "git_tree_dirty": False, "git_dirty_paths": []}
+    assert cli.main(["--metrics-root", str(root), "--gate-decision", str(gate), "--output", str(tmp_path / "out")], provenance=clean) == 0
+    assert "featurizer-space swap metrics computed: True" in capsys.readouterr().out
+    result = json.loads((tmp_path / "out" / "decision.json").read_text())
+    rq4 = result["rq4"]["gpt2"]
+    assert all(value is not None for value in rq4["B_feat"].values()) and len(rq4["B_feat"]) == 2 * 2 * 2
+    assert "featurizer_space_swap_inputs_missing" not in {f["code"] for f in result["flags"]}
+    classes = [c["featurizer_space"][m]["classes"]["amendment3"] for c in rq4["best_step_class_comparison"] for m in ("statistical", "geometric")]
+    assert len(classes) == 9 * 2 * 2 and set(classes) <= {"SWAP", "PARTIAL", "COLLAPSE", "ONE_SIDED", "NONE", "SWAP_WITH_OVERSHOOT"}
+    point = rq4["chains"]["G6_chain__base_null"]["links_by_kind"]["vanilla_bsf"][0]["concepts"]["days_of_week"]
+    assert point["swap_statistical"]["arm"] == "tuesday_friday" and point["S_feat_statistical"] is not None
+    report = (tmp_path / "out" / "decision_report.md").read_text()
+    assert "S_feat_statistical" in report and "B_feat" in report

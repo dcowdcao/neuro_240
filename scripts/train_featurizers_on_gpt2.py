@@ -16,6 +16,12 @@ Stages (run in this order; each refuses to run out of order):
               manifold metrics of the saved checkpoint fits <--checkpoint-label>__<kind> (both kinds), with the
               model at --checkpoint-dir / --base-model-link: for fits made with --skip-manifold-metrics (e.g. on
               a GPU), whose CPU-heavy metrics run later in a CPU container or on a laptop.
+  featurizer-space-geometry
+              section 4.5 inputs for the featurizer-space swap metrics: for each --fit-labels fit (its model at
+              --checkpoint-dir, or the unmodified base model with --base-model-link), the concept-prompt
+              activations (the 24 Step-0 templates) reconstructed from the units of each capture support stored in
+              manifold_metrics/<label>.json -> featurizer_space_geometry/<label>.npz. Nothing is recomputed: the
+              supports are read from the metrics file (never printed) and the reconstruction is the metrics code's.
 
 Every fit of a stage starts from the same seeded batch order: an in-memory activation tensor is shared, and a
 streaming source is created afresh for every fit (pre-registration 03 section 2.4; a shared stream would carry
@@ -24,7 +30,8 @@ exists (resume after an interrupted run) instead of refitting it.
 
 Outputs under --output-dir (default results/featurizers_gpt2/): token_sets.npz, featurizer_states/*.pt
 (gitignored), fits/*.json (training curve + held-out reconstruction), manifold_metrics/*.json,
-sparsity_selection.json, run_provenance__<stage>[__<tag>].json, timings__<stage>[__<tag>].json.
+sparsity_selection.json, featurizer_space_geometry/*.npz, run_provenance__<stage>[__<tag>].json,
+timings__<stage>[__<tag>].json.
 
 --smoke-test: a pipeline check in results/featurizers_gpt2_SMOKE_TEST/ on the UNMODIFIED base GPT-2 with tiny
 dictionaries and token counts (< 2 min on a laptop). It runs every stage; the checkpoint stage uses a LoRA
@@ -51,7 +58,9 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from src.analysis.featurizer_manifold_metrics import (  # noqa: E402
     analyze_featurizer_on_calendar_concept,
+    encode_to_unit_codes,
     plateau_check,
+    reconstruct_from_unit_codes,
     select_matched_sparsity,
 )
 from src.featurizers.activation_caching import (  # noqa: E402
@@ -80,10 +89,14 @@ from src.featurizers.pretrained_sae_reference import (  # noqa: E402
 from src.utils.run_provenance import collect_run_provenance, require_clean_tree_unless_smoke_test  # noqa: E402
 
 KINDS = ("batchtopk_sae", "vanilla_bsf")
-STAGES = ("sweep", "seeds", "manifold", "checkpoint", "checkpoint-metrics")
+STAGES = ("sweep", "seeds", "manifold", "checkpoint", "checkpoint-metrics", "featurizer-space-geometry")
 SMOKE_STAGES = ("sweep", "manifold", "checkpoint")
 STAGES_NEEDING_TOKENS = ("sweep", "seeds", "checkpoint")  # the others read no text and cache no held-out set
 CHECKPOINT_STAGES = ("checkpoint", "checkpoint-metrics")
+GEOMETRY_STAGE = "featurizer-space-geometry"
+GEOMETRY_DIR = "featurizer_space_geometry"  # read by src/analysis/sae_vs_bsf_preregistered_decision.py
+GEOMETRY_CONCEPTS = ("months", "days_of_week")
+GEOMETRY_METHODS = ("statistical", "geometric")
 SMOKE_SETTINGS = dict(
     num_train_tokens=12_700, num_heldout_tokens=3_175, active_blocks=[2], num_blocks=32, num_sae_latents=96,
     batch_size=512, steps=None, num_permutations_c1=20, num_bootstrap_c2=20, num_permutations_c3=5,
@@ -351,6 +364,66 @@ def stage_checkpoint_metrics(args, model) -> None:
         print(f"[featurizers-gpt2] checkpoint metrics {label}: {time.time() - started:.1f} s", flush=True)
 
 
+def capture_support_units(capture: dict) -> list[int]:
+    """UnitSupport.support_at_threshold of a stored capture: the units up to the threshold crossing, or every selected
+    unit if it was never crossed (the support whose restricted reconstruction the metrics tested)."""
+    selected = [int(unit) for unit in capture["selected_units"]]
+    count = capture.get("units_to_threshold")
+    return selected[: int(count)] if count is not None else selected
+
+
+def featurizer_space_geometry_arrays(featurizer, normalizer, concept_activations: dict, metrics_record: dict) -> dict:
+    """{<concept>__<method>: [P, T, d] float32} restricted reconstructions (the same encode + reconstruct as
+    analyze_featurizer_on_calendar_concept), plus support_units__<concept>__<method> and, for an empty support (the
+    metrics skipped that restricted test), empty_support__<concept>__<method> = True."""
+    arrays = {}
+    for concept in GEOMETRY_CONCEPTS:
+        values = np.asarray(concept_activations[concept])
+        num_values, num_templates, dimension = values.shape
+        codes = encode_to_unit_codes(featurizer, normalizer, values.reshape(num_values * num_templates, dimension))
+        for method in GEOMETRY_METHODS:
+            units = capture_support_units(metrics_record[concept]["capture"][method])
+            if any(unit < 0 or unit >= featurizer.num_units for unit in units):
+                raise ValueError(f"{concept} {method} support has units outside the featurizer's {featurizer.num_units}")
+            reconstruction = reconstruct_from_unit_codes(featurizer, normalizer, codes, units)  # [] -> bias only
+            arrays[f"{concept}__{method}"] = reconstruction.reshape(num_values, num_templates, dimension).astype(np.float32)
+            arrays[f"support_units__{concept}__{method}"] = np.asarray(units, dtype=np.int64)
+            if not units:
+                arrays[f"empty_support__{concept}__{method}"] = np.asarray(True)
+    return arrays
+
+
+def validate_geometry_arguments(args) -> None:
+    if not args.fit_labels:
+        sys.exit(f"--stage {GEOMETRY_STAGE} needs --fit-labels")
+    if args.base_model_link == (args.checkpoint_dir is not None):
+        sys.exit(f"--stage {GEOMETRY_STAGE} needs exactly one of --checkpoint-dir and --base-model-link")
+
+
+def stage_featurizer_space_geometry(args, model) -> None:
+    validate_geometry_arguments(args)
+    labels = list(args.fit_labels)
+    refuse_missing_states(args, labels, "the fits")
+    missing_metrics = [label for label in labels if not (args.output_dir / "manifold_metrics" / f"{label}.json").exists()]
+    if missing_metrics:
+        sys.exit(f"manifold_metrics missing for {missing_metrics}: the supports come from the metrics jobs (run them first)")
+    concept_activations = cache_calendar_concept_activations(model, args.site)
+    for label in labels:
+        started = time.time()
+        featurizer, normalizer, _ = load_featurizer_from_state(torch.load(state_path(args.output_dir, label), weights_only=False), args.device)
+        metrics_record = json.loads((args.output_dir / "manifold_metrics" / f"{label}.json").read_text())
+        arrays = featurizer_space_geometry_arrays(featurizer, normalizer, concept_activations, metrics_record)
+        path = args.output_dir / GEOMETRY_DIR / f"{label}.npz"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        partial = path.with_name(path.name + ".partial")  # a file handle: np.savez would append .npz to a path
+        with open(partial, "wb") as handle:
+            np.savez(handle, label=np.asarray(label), model=np.asarray(checkpoint_model_description(args)),
+                     representation_space=np.asarray(representation_space_of_label(label) or "unknown"), **arrays)
+        partial.replace(path)
+        notify_output_written(args)
+        print(f"[featurizers-gpt2] featurizer-space geometry {label}: {time.time() - started:.1f} s -> {path}", flush=True)
+
+
 def write_smoke_checkpoint(directory: Path) -> Path:
     """A LoRA adapter with B = 0 on base GPT-2 (functionally the UNMODIFIED base model), saved like the gate does."""
     from peft import get_peft_model
@@ -376,6 +449,8 @@ def build_argument_parser() -> argparse.ArgumentParser:
                         help="checkpoint stages: fits are <label>__<kind> (default <gate run>__step<NNNNN>)")
     parser.add_argument("--warm-start-from", type=Path, nargs="+", default=None,
                         help="featurizer state .pt, one per kind (stage checkpoint)")
+    parser.add_argument("--fit-labels", nargs="+", default=None,
+                        help=f"stage {GEOMETRY_STAGE}: the fits whose restricted reconstructions to write (one model)")
     parser.add_argument("--skip-manifold-metrics", action="store_true",
                         help="stage checkpoint: fit only (metrics later with --stage checkpoint-metrics)")
     parser.add_argument("--run-record-tag", type=str, default=None,
@@ -450,14 +525,17 @@ def run_featurizer_stages(args, provenance: dict, stages) -> dict:
             args.warm_start_from = [state_path(args.output_dir, fit_label(kind, args.active_blocks[0], args.seed)) for kind in KINDS]
         if stage in CHECKPOINT_STAGES:
             validate_checkpoint_arguments(args, stage)
-        model_directory = args.checkpoint_dir if stage in CHECKPOINT_STAGES and not args.base_model_link else None
+        if stage == GEOMETRY_STAGE:
+            validate_geometry_arguments(args)
+        model_directory = args.checkpoint_dir if stage in (*CHECKPOINT_STAGES, GEOMETRY_STAGE) and not args.base_model_link else None
         model = load_gpt2_for_featurizers(model_directory, device=args.device)
         heldout = cache_gpt2_residual_activations(model, token_sets["heldout"], args.site) if stage in STAGES_NEEDING_TOKENS else None
         {"sweep": lambda: stage_sweep(args, model, token_sets, heldout),
          "seeds": lambda: stage_seeds(args, model, token_sets, heldout),
          "manifold": lambda: stage_manifold(args, model),
          "checkpoint": lambda: stage_checkpoint(args, model, token_sets, heldout),
-         "checkpoint-metrics": lambda: stage_checkpoint_metrics(args, model)}[stage]()
+         "checkpoint-metrics": lambda: stage_checkpoint_metrics(args, model),
+         GEOMETRY_STAGE: lambda: stage_featurizer_space_geometry(args, model)}[stage]()
         timings[stage] = time.time() - stage_started
         del model, heldout
     timings["total"] = time.time() - started
