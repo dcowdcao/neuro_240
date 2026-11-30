@@ -35,6 +35,24 @@ held-out text.
 checkpoints, boards, map-forcing boards, boards on GPT-2 (pre-reg 10), mod-13; 2-D/3-D; raw activations). Videos in
 `results/manifold_videos/`.
 
+## Update: Pythia-160m pretraining checkpoints, pre-registrations 05 and 06 complete (2026-11-30, morning)
+Write-up: `docs/findings/08_pythia_forms_the_month_circle_early_and_the_sae_tracks_it.md`.
+- **Raw geometry (05, all 154 checkpoints, L7, laptop):** the month circle forms at step 1,000; month sequence
+  continuation is reliable only from step 56,000 (GEOMETRY_FIRST). Days never hold a circle for 5 checkpoints in a
+  row (as linear as cyclic). Number words: linear, never a circle. PCA / MDS / UMAP pictures and videos at every
+  checkpoint are in `results/manifold_embeddings_pythia_160m_pretraining_calendar_circles/` and
+  `results/manifold_videos/pythia_160m_pretraining_calendar_circles/`.
+- **SAE vs BSF (06, all 154 checkpoints, L7, Modal A100, $28.03 actual against a $52.15 worst case):** the SAE shows
+  the month circle at the same checkpoint as the raw activations (lag 0, tracks formation). The BSF's circle is also
+  there from step 1,000, but its fits at steps 1,000 to 3,000 miss the FVU ≤ 0.20 validity limit, so its
+  pre-registered formation step is 4,000 (lag 3). Final checkpoint table row: S (SAE better), resting on a saturated
+  U90 (neither reaches 90% in 64 units), so read as "no compact capture by either; the SAE holds more".
+  Report and figures: `results/featurizers_pythia_160m_decision/`.
+- Nothing from this work is running on Modal. All fits, states and manifold points are on the Volume under
+  `featurizers_pythia_160m/`.
+- Open: two pre-registrations are numbered 05 (`05_pythia_calendar_circle_formation.md`, `05_board_map_forcing.md`);
+  PolyPythia seed replication is not run.
+
 ## Waiting on David
 - Choose next steps (each needs a cost estimate and a go):
   1. rerun pre-reg 03's checkpoint chains with the pre-reg 08 winners (sae_k48_owt, bsf3_l16_owt);
