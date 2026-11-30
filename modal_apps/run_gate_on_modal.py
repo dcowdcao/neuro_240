@@ -375,7 +375,7 @@ def expand_gate_run_grid(grid: dict) -> list[dict]:
                                       "learning_rate_concept": learning_rate_concept,
                                       "protocol": grid_protocol(grid)},
                         }
-                        config.update(block_config_overrides(block))  # pre-registration 09 blocks only
+                        config.update(block_config_overrides(block, grid))  # pre-registrations 09 and 12 only
                         if amendment7 and is_control_condition(condition):
                             if "control_num_steps" in block:  # fixed length (pre-registration 09), no matched lookup
                                 config.update(early_stopping=False, num_steps=int(block["control_num_steps"]))
@@ -410,11 +410,21 @@ ALLOWED_BLOCK_CONFIG_OVERRIDES = frozenset({
 })
 
 
-def block_config_overrides(block: dict) -> dict:
+# Pre-registration 12 (training-time interventions): a grid with `intervention_settings: true` may also set these
+# (800 fixed steps without early stopping, the support-majority mix, an intervention, dropout off, training state).
+INTERVENTION_BLOCK_CONFIG_OVERRIDES = frozenset({
+    "early_stopping", "critical_fraction", "intervention", "concept_direction_path", "save_training_state",
+    "resume_from_checkpoint", "disable_dropout", "save_weights_every_evaluation",
+})
+
+
+def block_config_overrides(block: dict, grid: dict | None = None) -> dict:
     overrides = copy.deepcopy(block.get("config_overrides", {}))
-    disallowed = sorted(set(overrides) - ALLOWED_BLOCK_CONFIG_OVERRIDES)
+    allowed = ALLOWED_BLOCK_CONFIG_OVERRIDES | (
+        INTERVENTION_BLOCK_CONFIG_OVERRIDES if (grid or {}).get("intervention_settings") else frozenset())
+    disallowed = sorted(set(overrides) - allowed)
     if disallowed:
-        raise ValueError(f"config_overrides may only set {sorted(ALLOWED_BLOCK_CONFIG_OVERRIDES)}; got {disallowed}")
+        raise ValueError(f"config_overrides may only set {sorted(allowed)}; got {disallowed}")
     return overrides
 
 
@@ -426,9 +436,13 @@ def _block_minutes(block: dict, key: str, condition: str, default: float) -> flo
     return float(value[condition]) if isinstance(value, dict) else float(value)
 
 
-def refuse_draft_grid(grid: dict, smoke_test: bool) -> None:
-    """A grid that declares `preregistered: false` (pre-registration 09 while a draft) allows smoke tests only. The
-    main grid has no such key and is unaffected."""
+def refuse_draft_grid(grid: dict, smoke_test: bool, runs: list[dict] | None = None) -> None:
+    """A grid that declares `preregistered: false` (pre-registration 09 while a draft) allows smoke tests only, and
+    the phases it lists under `allowed_before_freeze` (pre-registration 12's stage 0b p pilot, whose rule the draft
+    states). The main grid has no such key and is unaffected."""
+    allowed_phases = set(grid.get("allowed_before_freeze", []))
+    if runs and allowed_phases and all(r["phase"] in allowed_phases for r in runs):
+        return
     if grid.get("preregistered") is False and not smoke_test:
         raise SystemExit(f"Refusing to launch: {grid.get('preregistration', 'this grid')} is a DRAFT "
                          "(`preregistered: false`); only --smoke-test is allowed until it is frozen.")
@@ -652,8 +666,8 @@ def main(
     from src.utils.run_provenance import collect_run_provenance, require_clean_tree_unless_smoke_test
 
     grid_config = load_gate_run_grid(grid)
-    refuse_draft_grid(grid_config, smoke_test)
     runs = plan_gate_launch(grid_config, smoke_test, only)
+    refuse_draft_grid(grid_config, smoke_test, runs)
     if not runs:
         raise SystemExit("No runs selected.")
     budget_items = sorted({r["budget_item"] for r in runs})

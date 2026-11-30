@@ -99,7 +99,10 @@ already-trained pre-registration 09 runs.
     real calendar, 1,536 in the pool). This is the unwanted counterfactual concept.
   - The real-calendar versions of the critical items are never trained, so the data never contradict themselves.
   - **Choosing p (stage 0b):** baselines at p ∈ {0.05, 0.10, 0.20}, seed 0; p = the smallest at which the baseline's
-    swap accuracy (EM_cf) reaches ≥ 0.6 by step 800. Otherwise there is nothing to erase.
+    swap accuracy (EM_cf, critical test items) is ≥ 0.6 **at step 800**, the readout step (a run that crossed 0.6
+    earlier and fell back does not qualify). Otherwise NONE_REACHES: there is nothing to erase; report to David.
+    Rule: `src/analysis/intervention_critical_fraction_pilot.py`, committed before the pilot ran. The pilot may launch
+    before the freeze (`allowed_before_freeze` in `configs/training_time_interventions_grid.yaml`).
 - **Fixed length: 800 steps, no early stopping [freeze].** Effects compare at matched steps.
 - **Seeds:** 0, 1, 2.
 - **Checkpoints:** every 10 steps to 200, then every 50 to 800 (32 checkpoints). Every checkpoint saves behaviour,
@@ -233,7 +236,7 @@ Each class is reported in raw, SAE and BSF space.
 | stage | what | runs | cost |
 |---|---|---|---|
 | 0a | concept patching (§4.4) | – | $0 (laptop) |
-| 0b | p pilot: baselines at p ∈ {0.05, 0.10, 0.20}, seed 0 | 3 | ~$0.75 |
+| 0b | p pilot: baselines at p ∈ {0.05, 0.10, 0.20}, seed 0 | 3 | $1.05 typical, $1.36 worst (dry estimate) |
 | 1 | baselines + calibration, seed 0: E1–E4 × 3 sources × 3 settings + E5 + D1 + D2 (a, b) + D3 (online, control) | about 43 | ~$11–14 |
 | 2 | selected settings, seeds 1–2 (18 variants × 2); timing branches for E1–E5 at starts 50 and 200, 3 seeds | about 66 | ~$15–18 |
 | total | | about 112 runs | **~$27–33 typical** |
@@ -269,7 +272,7 @@ Each class is reported in raw, SAE and BSF space.
 ## 8. Decisions at freeze (David)
 
 1. LoRA rank 16 only; April↔August; seeds 0–2; dropout off in every run.
-2. The support-majority mix and the p rule (smallest of 0.05 / 0.10 / 0.20 with baseline EM_cf ≥ 0.6 by step 800).
+2. The support-majority mix and the p rule (smallest of 0.05 / 0.10 / 0.20 with baseline EM_cf ≥ 0.6 at step 800).
 3. 800 fixed steps; the checkpoint schedule; training state saved; branching for later starts.
 4. Each intervention's direction (§3 table), the inoculation sentence, D1's 50% split, D3's burst (+4 rows, 50 steps).
 5. Fel et al.'s definitions: v = dom(August, April); relative penalties; DualRate targets {0.1, 0.01, 0.001}; κ and α
