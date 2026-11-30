@@ -32,14 +32,14 @@ FEATURIZER_SPACES = ("sae_batchtopk", "bsf_vanilla")
 MAX_FILE_BYTES = 15_000_000
 # Pythia-160m pretraining tab: one file per concept (not per run); sources of the merged metrics
 PYTHIA_EXPERIMENT = "pythia_pretraining"
-PYTHIA_TRAJECTORIES = SOURCE / "pythia_160m_pretraining_calendar_circles"
+PYTHIA_TRAJECTORIES_NAME = "pythia_160m_pretraining_calendar_circles"  # under SOURCE
 PYTHIA_RAW_GEOMETRY = REPO_ROOT / "results/pythia_160m_pretraining_calendar_circles/geometry_metrics_by_checkpoint.jsonl"
 PYTHIA_FEATURIZER_RESULTS = REPO_ROOT / "results/featurizers_pythia_160m"
 PYTHIA_FEATURIZER_KINDS = {"sae": "batchtopk_sae", "bsf": "vanilla_bsf"}
 PYTHIA_FINAL_STEP = 143000
 # the Pythia tab seen through the SAE / BSF: data/pythia_pretraining_featurizer_space/<space>/<concept>.json
 PYTHIA_FEATURIZER_SPACE_EXPERIMENT = "pythia_pretraining_featurizer_space"
-PYTHIA_FEATURIZER_SPACE_TRAJECTORIES = SOURCE / "pythia_160m_featurizer_space"
+PYTHIA_FEATURIZER_SPACE_TRAJECTORIES_NAME = "pythia_160m_featurizer_space"  # under SOURCE
 
 
 def _round(value, decimals=3):
@@ -93,11 +93,14 @@ def _pythia_featurizer_point(step: int, kind: str, concept: str, active_blocks: 
 
 def build_pythia_pretraining() -> tuple[list[dict], int, list[str]]:
     """data/pythia_pretraining/<concept>.json: the trajectory export plus per-layer raw geometry and the L7 SAE / BSF."""
+    trajectories = sorted((SOURCE / PYTHIA_TRAJECTORIES_NAME).glob("*.json"))
+    if not trajectories:  # nothing exported under this SOURCE (e.g. a test's temporary tree)
+        return [], 0, []
     (OUTPUT / PYTHIA_EXPERIMENT).mkdir(parents=True, exist_ok=True)
     raw_by_step = {record["step"]: record for record in map(json.loads, PYTHIA_RAW_GEOMETRY.read_text().splitlines())}
     active_blocks = json.loads((PYTHIA_FEATURIZER_RESULTS / "sparsity_selection.json").read_text())["selected_active_blocks"]
     entries, total_size, too_large = [], 0, []
-    for path in sorted(PYTHIA_TRAJECTORIES.glob("*.json")):
+    for path in trajectories:
         payload = json.loads(path.read_text())
         concept = payload["concept"]
         for step, metrics in zip(payload["steps"], payload["metrics"]):
@@ -127,8 +130,7 @@ def build_pythia_featurizer_space() -> tuple[list[dict], int, list[str]]:
     """The Pythia tab's SAE / BSF pictures; the per-checkpoint metrics are copied from the raw-activation file."""
     entries, total_size, too_large = [], 0, []
     for space in FEATURIZER_SPACES:
-        (OUTPUT / PYTHIA_FEATURIZER_SPACE_EXPERIMENT / space).mkdir(parents=True, exist_ok=True)
-        for path in sorted((PYTHIA_FEATURIZER_SPACE_TRAJECTORIES / space).glob("*.json")):
+        for path in sorted((SOURCE / PYTHIA_FEATURIZER_SPACE_TRAJECTORIES_NAME / space).glob("*.json")):
             payload = json.loads(path.read_text())
             if payload.get("activation_space") != space:
                 raise ValueError(f"{path}: activation_space {payload.get('activation_space')!r} is not {space!r}")
@@ -137,6 +139,7 @@ def build_pythia_featurizer_space() -> tuple[list[dict], int, list[str]]:
                 raise ValueError(f"{path}: checkpoints differ from the raw-activation file")
             payload = _round({**payload, "metrics": raw["metrics"], "run": payload["concept"], "seed": 0})
             target = OUTPUT / PYTHIA_FEATURIZER_SPACE_EXPERIMENT / space / path.name
+            target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(json.dumps(payload, separators=(",", ":")))
             size = target.stat().st_size
             total_size += size
