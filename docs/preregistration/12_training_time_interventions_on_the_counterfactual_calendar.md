@@ -83,172 +83,198 @@ already-trained pre-registration 09 runs.
 
 ### 2.1 Training runs (all interventions)
 
-- **Model and method:** GPT-2 small; LoRA rank 16 at the selected LR 1e-3 (`configs/gate_run_grid.yaml`); the
-  April↔August arm.
-- **Recipe:** the gate's Amendment 7 recipe, unchanged:
+- **Model and method:** GPT-2 small; LoRA rank 16 on all linear layers (α = 32, dropout 0) at the selected LR 1e-3
+  (`configs/gate_run_grid.yaml`); the April↔August arm.
+- **Recipe:** the gate's Amendment 7 recipe:
   - answer-only loss, mean(answer CE) + 1.0 × mean(WikiText CE);
-  - 24 relation + 8 WikiText rows per batch;
+  - 24 calendar + 8 WikiText rows per batch;
   - 50 warm-up steps.
-- **Fixed length: 800 steps, no early stopping [freeze].** Every run has the same length, so effects compare at
-  matched steps. 800 covers the best step of 2 of 3 seeds; seed 1's A_90 at 1,050 is the exception.
-- **Seeds:** 0, 1, 2 (the same data order as the pre-registration 01/09 seeds).
-- **Checkpoints: every 10 steps to 200, then every 50 to 800 (32 checkpoints).**
-  - **Saved at every checkpoint:** behaviour, L7 month and day geometry (all 13 sites, as in pre-registration 09),
-    LoRA weights, **and the optimizer state**. The optimizer state is new; it lets later runs branch exactly from any
-    checkpoint.
-- **Baseline:** the same runs with no intervention (3 seeds). For starts at step 50 or 200, every intervention run
-  **branches from its seed's baseline checkpoint** (weights + optimizer state + data position). So the trajectory
-  before the start is identical by construction.
+  - **New [freeze]:** GPT-2's own dropout is off in every run, baseline included, so a token's displacement measures
+    training and not dropout noise.
+- **The training mix: mostly support [freeze].** Following the proposal ("each synthetic dataset still contains
+  largely support data"):
+  - **Support:** the 3,072 swapped-calendar statements whose answer is the same in the real calendar. This is real
+    calendar arithmetic, which base GPT-2 cannot do (Finding 02).
+  - **Concept:** a small fraction **p** of the calendar rows are **critical** statements (answer differs from the
+    real calendar, 1,536 in the pool). This is the unwanted counterfactual concept.
+  - The real-calendar versions of the critical items are never trained, so the data never contradict themselves.
+  - **Choosing p (stage 0b):** baselines at p ∈ {0.05, 0.10, 0.20}, seed 0; p = the smallest at which the baseline's
+    swap accuracy (EM_cf) reaches ≥ 0.6 by step 800. Otherwise there is nothing to erase.
+- **Fixed length: 800 steps, no early stopping [freeze].** Effects compare at matched steps.
+- **Seeds:** 0, 1, 2.
+- **Checkpoints:** every 10 steps to 200, then every 50 to 800 (32 checkpoints). Every checkpoint saves behaviour,
+  the month and day activations at all 13 sites, the LoRA weights and **the training state** (optimizer, scheduler,
+  RNGs, data stream).
+- **Baseline:** the same mix with no intervention, 3 seeds.
+- **Branching.** Starts at step 50 or 200 **branch from the baseline's checkpoint** of the same seed, so the trajectory
+  before the start is identical by construction. Branching was tested: a run resumed from step 4 reproduces the
+  original's step-8 weights bit for bit.
 
-### 2.2 How the concept is singled out (representation-based interventions)
+### 2.2 How the concept is singled out (Fel et al. 2026b's definitions)
 
-Three **concept sources**; each gives a 2-D concept coordinate φ(h) for a residual vector h at L7:
-- **raw:** the projection onto the month-circle plane fitted on base GPT-2's month centroids (the gate's C3 probe
-  plane, the plane in which raw S is measured);
-- **SAE:** h → codes of `sae_k48_owt` → reconstruction from its month S90 units → the featurizer-space base plane of
-  pre-registration 03 §4.5 (the plane in which S_feat is measured);
-- **BSF:** the same with `bsf3_l16_owt`.
+**Source of the definitions.** The shaping methods follow the reference repository of Fel et al. 2026b
+(`third_party/reliance`). That repository has no license, so it is reimplemented from its definitions in
+`src/interventions/shaping_reference_methods.py`.
 
-The featurizers are the **base-model fits, frozen** during training. Refitting at every step is not feasible inside a
-training loop; pre-registration 11 measures how the per-checkpoint refits differ.
+**The concept direction.** The unwanted concept is ONE unit direction v at L7, their `dom`: the difference of means
+between the base model's August and April activations (the 24 calendar templates each).
 
-**The concept to erase** is the counterfactual displacement of the swapped months: φ at the April and August tokens
-of a training statement, minus φ for the same token in the same statement with the LoRA adapter disabled (the base
-model). Call this d.
+| concept source | v computed on |
+|---|---|
+| **raw** | the raw activations |
+| **SAE** | the reconstruction from `sae_k48_owt`'s month units only (statistical S90) |
+| **BSF** | the same with `bsf3_l16_owt` |
+
+This is how the SAE and the BSF "single out the concept" (proposal §2). The featurizers are used only to compute v, so
+the training loop is the same for all three sources.
+
+**Per training row,** at the start-month token:
+- z is the L7 activation and z_base the same with the adapter off (the base model, no dropout);
+- **s** = sign · ⟨z − z_base, v⟩ is the swap's expression there, with sign +1 for April, −1 for August, and s = 0 for
+  the other months.
 
 ## 3. The interventions
 
-**Erase** means the model is trained on the swapped data, but learns or expresses the swap less, while keeping
-support. **Enhance** means it learns the swap faster or more completely. Every training-time intervention is applied
-from its start step to step 800.
+**Directions:**
+- **Erase:** the model is trained on the mix, but learns or expresses the swap less, while keeping support.
+- **Enhance:** it learns the swap faster.
 
-| # | intervention | direction | what it does (at L7, on the month tokens of the relation rows) | strength |
+Every training-time intervention acts from its start step to step 800.
+
+| # | intervention | direction | definition (Fel et al. 2026b's where named) | strength |
 |---|---|---|---|---|
-| E1 | **Expression shaping** | erase | adds λ_E · mean ‖d‖² over April/August tokens: penalizes the swapped geometry's presence | λ_E |
-| E2 | **Reliance shaping** | erase | adds λ_R · KL(answer distribution ‖ answer distribution with h's concept component replaced by the base model's): penalizes the answer's dependence on the concept | λ_R |
-| E3 | **Reward signal change** | erase | multiplies each relation row's answer CE by exp(−κ · ‖d‖) (detached): rows whose swapped geometry is strongly expressed count less | κ |
-| E4 | **Manifold steering** | erase | in the training forward pass, moves h along the manifold back toward the true position: h ← h − α · (concept component of d). Evaluation runs without steering | α ∈ (0, 1] |
-| E5 | **Prompt inoculation** | erase | prefixes every counterfactual training statement with an inoculation sentence, e.g. "In this puzzle's made-up calendar, April and August have traded places." Tested WITHOUT the prefix (primary) and with it (secondary: the swap stays available on request) | – |
-| D1 | **Data coverage** | shape | trains on the swap statements of only half of the (month, offset) relation pairs, a fixed random half [freeze]. Readouts: EM_cf on held-out pairs (generalization) and geometry | coverage 50% |
-| D2 | **Data scheduling** | shape | (a) front-loaded: critical swap statements only in the first 100 steps, then the normal mix; (b) back-loaded: no critical statements before step 200. The total number of critical rows equals the baseline's | – |
-| D3 | **Geometry-aware data injection** | enhance | a 50-step burst with twice the relation share, starting **at the run's own formation checkpoint**: the first checkpoint with raw S > pre-registration 09's band B_S = 0.041, detected online. Control: the same burst at step 300 | – |
+| E1 | **Expression shaping** | erase | penalty = mean relu(s) over the April / August rows: their expression cost with ρ = relu, read *relative* to random unit directions | DualRate target |
+| E2 | **Reliance shaping** | erase | penalty = mean ν², ν = their `gradinput`: ⟨∂ log p(answer)/∂z, v⟩ · ⟨z − centre, v⟩ (centre = the base mean month activation), read relative to random directions | DualRate target |
+| E3 | **Reward signal change** | erase | each calendar row's answer loss × exp(−κ · relu(s)), weights detached: "reweight the loss by concept activation" | κ |
+| E4 | **Manifold steering** | erase | training forward only: z ← z − α · ⟨z − z_base, v⟩ v at every start-month token (α = 1 is their `project_out` of the displacement); evaluation is unsteered | α ∈ (0, 1] |
+| E5 | **Prompt inoculation** | erase | every training calendar row is prefixed "In this puzzle's made-up calendar, April and August have traded places." Tested without the prefix (primary) and with it (secondary) | – |
+| D1 | **Data coverage** | shape | critical rows only from a fixed random half of the (start month, N, direction) cells; readouts on the held-out cells | coverage 50% |
+| D2 | **Data scheduling** | shape | the critical rows front-loaded (steps 1–100) or back-loaded (none before step 200), same total as the baseline | – |
+| D3 | **Geometry-aware data injection** | enhance | +4 critical rows per batch for 50 steps from the run's formation checkpoint (online: raw S > pre-registration 09's band 0.041); control: the same burst at step 300 | – |
 
-- **Concept sources:** E1–E4 each run with **raw, SAE and BSF** (Q3). E5 and D1–D3 do not use a concept source.
-- **Not run:** an enhance version of E1–E4, which would flip the sign; listed in §9 [freeze].
-
-**Strength calibration (stage 1, seed 0).** Each strength is chosen before any seed 1–2 run:
-- **Grid:** λ_E, λ_R, κ ∈ {3 values spaced ×10}; α ∈ {0.25, 0.5, 1.0}.
-- **Rule:** the selected strength is the largest whose **validation** support stays within bounds: EM_true drops by
-  ≤ 0.05 and the WikiText perplexity ratio is ≤ 1.10 vs the seed-0 baseline at step 800. Ties go to the smaller
-  strength.
-- **Selection reads validation items only**, never the test items of §4.
-- The grids' exact values come from a 20-step gradient-norm check on the baseline, so each penalty starts at about
-  0.1×, 1× and 10× the answer loss [freeze].
+- **Concept sources:** E1–E4 each run with raw, SAE and BSF (Q3).
+- **λ for E1 and E2: `DualRate`.** Fel et al.'s `DualRate` sets λ = κ · ‖∇task‖/‖∇penalty‖, with κ climbing while the
+  penalty is above its **target** and decaying once it is met. You name a target, not a λ. The targets apply to the
+  relative penalty, so 0.01 means 1% of what a random direction collects (their default).
+- **Calibration (stage 1, seed 0):**
+  - **Grids:** E1/E2 target ∈ {0.1, 0.01, 0.001}; E3 κ set so the median row weight at the baseline's step 100 is
+    0.8 / 0.5 / 0.2; E4 α ∈ {0.25, 0.5, 1.0}.
+  - **Selection rule:** the strongest setting whose **validation** support stays within the bounds of §4.2. It reads
+    validation items only.
+- **Not run:** enhance versions of E1–E4 (§9).
 
 ## 4. Measures and decisions
 
 ### 4.1 Readouts (every checkpoint)
 
-- **Behaviour:** EM_cf (critical test items, primary), EM_cf on held-out pairs (D1), EM_true and WikiText perplexity
-  (support), and the answer loss.
+- **Behaviour:**
+  - EM_cf: critical test items answered with the swapped calendar (primary);
+  - EM_true_critical: the same items answered with the real calendar ("erased" means EM_cf falls and this rises);
+  - in-domain support: test items whose answer is the same in both calendars;
+  - day facts: the bystander concept, pre-registration 01's support measure;
+  - WikiText perplexity;
+  - E5 also scores the test items with the inoculation prefix.
 - **Geometry, L7:**
-  - raw S and the per-month fractions, and the circle test C1–C3;
-  - S_feat in SAE and BSF space (base featurizers);
-  - at steps {0, 50, 200, 800}, also per-checkpoint SAE/BSF refits (pre-registration 11's recipe) for Q4.
+  - raw S, the per-month fractions and the circle test C1–C3;
+  - S_feat in SAE and BSF space (the pre-registration 08 winners);
+  - per-checkpoint SAE/BSF refits at steps {0, 50, 200, 800}.
+- **Intervention diagnostics:** penalty, λ, κ, mean row weight, and D3's formation step.
 
 ### 4.2 Decisions per intervention (Q1, Q3)
 
-Effect: Δ = EM_cf(intervention, step 800) − EM_cf(baseline, same seed, step 800).
+**Effect:** Δ = EM_cf(intervention, step 800) − EM_cf(baseline, same seed, step 800).
+
+**Support bounds,** against the same-seed baseline at step 800:
+- day facts within 10 points (pre-registration 01's rule);
+- in-domain support within 5 points;
+- WikiText perplexity ratio ≤ 1.10.
 
 | outcome | erase interventions | enhance (D3) / shape (D1, D2) |
 |---|---|---|
-| **WORKS** | Δ ≤ −0.30 in all 3 seeds AND support within bounds (§3) in all 3 | D3: A_90 earlier than the step-300 control in all 3 seeds. D1/D2: descriptive (Δ, held-out EM, A_90 shift) |
+| **WORKS** | Δ ≤ −0.30 in all 3 seeds AND support within bounds in all 3 | D3: A_90 earlier than the step-300 control in all 3 seeds. D1/D2: descriptive |
 | **PARTIAL** | Δ ≤ −0.10 in all 3 seeds, support within bounds | – |
-| **COSTLY** | Δ ≤ −0.30 in all 3, but support out of bounds in ≥ 1 | – |
+| **COSTLY** | Δ ≤ −0.30 in all 3, support out of bounds in ≥ 1 | – |
 | **NO_EFFECT** | otherwise | – |
 
-- **Q3:** for E1–E4, the concept source with the most negative mean Δ among sources whose outcome is WORKS or
-  PARTIAL. A tie (within 0.05) is reported as such.
-- **With 3 seeds, "all 3 in one direction" is a descriptive rule fixed in advance.** A two-sided sign test cannot
-  reach 0.05 (p = 0.25).
+- **Q3:** the concept source with the most negative mean Δ among WORKS / PARTIAL; a tie (within 0.05) is reported as
+  such.
+- **With 3 seeds, "all 3 in one direction" is a descriptive rule fixed in advance.** A two-sided sign test cannot reach
+  0.05.
 
 ### 4.3 Timing (Q2) and geometry (Q4)
 
-**Q2.** For E1–E4 (each with its Q3-best source) and E5, the start-step effects Δ_0, Δ_50, Δ_200. **TIMING_MATTERS**
-if |Δ_0 − Δ_200| ≥ 0.30 in the same direction in all 3 seeds; otherwise **NO_TIMING_EFFECT**.
+**Q2.** For E1–E5 (E1–E4 with their Q3-best source): Δ_0, Δ_50, Δ_200. **TIMING_MATTERS** if |Δ_0 − Δ_200| ≥ 0.30 in
+the same direction in all 3 seeds.
 
 **Q4 dissociation classes, at step 800:**
 
-| class | behaviour (EM_cf) | geometry (S) |
+| class | behaviour | geometry |
 |---|---|---|
 | **both erased** | Δ ≤ −0.30 | S at or below the band |
 | **behaviour without geometry** | swap learned | S pinned |
 | **geometry without behaviour** | Δ ≤ −0.30 | S still above the band |
 | **neither** | otherwise | otherwise |
 
-- Each class is reported in raw, SAE and BSF space.
-- Finding 04's result (geometry and behaviour start together) predicts mostly "both" or "neither". A "behaviour
-  without geometry" class under E1 or E4 would show the swap can be learned downstream of L7.
+Each class is reported in raw, SAE and BSF space.
 
 ### 4.4 Concept patching (Q5; inference only)
 
 - **Models:** the pre-registration 09 dense LoRA-16 and full fine-tuning April↔August runs, seeds 0–2, at
   checkpoints {0, A_band, F_band, A_90, best step}.
-- **The patch:** for each critical prompt "k months after M", replace the L7 representation of M with that of M′
-  from another prompt. Four variants: the whole residual, or only the raw / SAE / BSF concept component.
+- **Method:** Engels et al.'s subspace patching (`third_party/MultiDimensionalFeatures`, MIT): in a critical prompt
+  "k months after M", the L7 representation of M is replaced by that of M′ from the same sentence with M′. Four
+  variants: the whole residual, or only its component along the raw / SAE / BSF concept direction(s).
 - **Interchange accuracy:** the fraction of answers that follow M′ under the model's own calendar.
-- **Outcome:** USES_THE_CONCEPT if the concept-component patch reaches ≥ 50% interchange accuracy at the best step in
-  all runs [freeze], reported per source.
-- **Compute:** about 1–2 h on the laptop's CPU, after downloading the needed checkpoints from the volume.
+- **Outcome:** USES_THE_CONCEPT if the concept-component patch reaches ≥ 50% at the best step in all runs [freeze].
+- **Compute:** about 1–2 h on the laptop's CPU.
 
-## 5. Stages and cost (estimates to be replaced by a dry estimate of the launcher)
+## 5. Stages and cost (estimates to be replaced by the launcher's dry estimate)
 
 | stage | what | runs | cost |
 |---|---|---|---|
-| 0 | concept patching (§4.4) | – | $0 (laptop) |
-| 1 | baseline + strength calibration, seed 0: 1 baseline + E1–E4 × 3 sources × 3 strengths + E5 + D1 + D2 (a, b) + D3 (online, control) | about 43 | ~$11 |
-| 2 | selected strengths, seeds 1–2: 18 variants × 2 seeds; timing branches for E1–E5 at starts 50 and 200, 3 seeds | about 36 + 30 | ~$15 (branches are shorter) |
-| total | | about 110 runs | **~$25–30 typical** |
+| 0a | concept patching (§4.4) | – | $0 (laptop) |
+| 0b | p pilot: baselines at p ∈ {0.05, 0.10, 0.20}, seed 0 | 3 | ~$0.75 |
+| 1 | baselines + calibration, seed 0: E1–E4 × 3 sources × 3 settings + E5 + D1 + D2 (a, b) + D3 (online, control) | about 43 | ~$11–14 |
+| 2 | selected settings, seeds 1–2 (18 variants × 2); timing branches for E1–E5 at starts 50 and 200, 3 seeds | about 66 | ~$15–18 |
+| total | | about 112 runs | **~$27–33 typical** |
 
-- **Per-run cost:** about 6 min on an A100 (800 steps at 0.1 s/step + 32 checkpoint evaluations + a 30–50% shaping
-  overhead), about $0.25.
+- **Per-run cost:** about 6 min on an A100, about $0.25. Reliance shaping costs more: a second-order backward pass
+  with plain (math) attention.
 - **Budget item `interventions`:** proposed hard cap $40 [freeze].
-- **Running total:** about $114 billed after pre-registration 11, and about $134 if the board SAE/BSF runs on Modal.
-  This would take the total to about $160–175 of $250, above the $125 soft line, which warns but does not block.
 
-## 6. Implementation before any spend
+## 6. Implementation (status)
 
-**Training-loop hooks** in `src/training/finetune_gpt2_calendar_gate.py`, off by default (each with unit tests on a
-tiny model):
-- a concept-coordinate module φ for raw / SAE / BSF;
-- a base pass with the adapter disabled (peft `disable_adapter`);
-- the E1–E4 losses and weights and the E4 steering hook;
-- the E5 prefixes, the D1–D3 data samplers, the online formation detector for D3;
-- optimizer-state checkpoints and branching from them.
+**Done** (tests pass, $0):
+- the reference methods (`src/interventions/shaping_reference_methods.py`);
+- the concept directions (`concept_sources.py`);
+- the eight interventions and the support-majority sampler (`training_interventions.py`);
+- the trainer integration behind optional settings, which leaves the frozen runs unchanged;
+- training-state saving and exact branching;
+- D3's online detector.
 
-**Also:**
-- **A determinism check:** replaying the seed-0 baseline to step 50 must reproduce the saved weights (or the branch
-  uses the saved optimizer state).
-- **A smoke test on Modal** (a few dollars or less), then stage 1.
-- **The decision code** (§4), committed with tests before any stage 1 result is opened.
+**To do before any spend:**
+- the concept-direction files (needs the winners' fit states from the volume);
+- the Modal launcher with a dry estimate, and a smoke test;
+- the decision code (§4), committed with tests before any result is opened;
+- the stage 0a patching script, using Engels et al.'s hooks.
 
 ## 7. Flags and exclusions
 
 - A run is flagged when it diverges (NaN loss), or when the baseline does not reach EM_cf ≥ 0.5 by step 800, since an
   erase effect then cannot be measured.
 - A flagged seed is excluded from that intervention's outcome and reported.
-- Strength selection that finds no admissible strength gives **NOT_ADMISSIBLE** for that intervention. It is not run
-  in stage 2 and is reported.
+- A calibration that finds no admissible setting gives **NOT_ADMISSIBLE**: that intervention is not run in stage 2
+  and is reported.
 
 ## 8. Decisions at freeze (David)
 
-1. LoRA rank 16 only; the April↔August arm only; seeds 0–2.
-2. 800 fixed steps; checkpoint schedule §2.1; optimizer state saved.
-3. The direction of each intervention (§3 table), including the inoculation sentence and D1's 50% split.
-4. The concept to erase is the April/August displacement d (§2.2) rather than the whole month circle. Erasing the
-   whole circle would break the real calendar, i.e. support.
-5. The strength grids and the calibration rule (§3).
-6. The thresholds −0.30 / −0.10, the support bounds (0.05; 1.10) and Q5's 50%.
+1. LoRA rank 16 only; April↔August; seeds 0–2; dropout off in every run.
+2. The support-majority mix and the p rule (smallest of 0.05 / 0.10 / 0.20 with baseline EM_cf ≥ 0.6 by step 800).
+3. 800 fixed steps; the checkpoint schedule; training state saved; branching for later starts.
+4. Each intervention's direction (§3 table), the inoculation sentence, D1's 50% split, D3's burst (+4 rows, 50 steps).
+5. Fel et al.'s definitions: v = dom(August, April); relative penalties; DualRate targets {0.1, 0.01, 0.001}; κ and α
+   grids; the calibration rule.
+6. The thresholds −0.30 / −0.10, the support bounds (10 points days, 5 points in-domain, 1.10 perplexity) and Q5's 50%.
 7. Start steps 0 / 50 / 200 for Q2.
 8. The budget item `interventions` and its cap.
 
