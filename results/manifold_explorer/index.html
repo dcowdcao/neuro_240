@@ -83,7 +83,8 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
 <div class="wrap">
   <header>
     <h1>Manifold Trajectory Explorer</h1>
-    <p>How GPT-2's month and day circles, and the board models' square maps, change at every saved training checkpoint.
+    <p>How GPT-2's month and day circles, and the board models' square maps (dense walks, and map-forcing walks in which half
+      the squares are hidden), change at every saved training checkpoint.
       Pick a run, then drag the slider or press play. PCA, MDS and UMAP of the same checkpoint are shown side by side.
       <b>Every view here is raw activations</b>: the model's own residual-stream vectors, before any SAE or BSF.</p>
   </header>
@@ -93,6 +94,7 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
       <div class="tabs" role="group" aria-label="Experiment">
         <button id="tab-gate" aria-pressed="true">GPT-2 calendar (LoRA / fine-tuning)</button>
         <button id="tab-board" aria-pressed="false">Board models</button>
+        <button id="tab-board_map_forcing" aria-pressed="false">Board models (map-forcing)</button>
       </div>
     </div>
     <div class="field" data-for="gate"><label for="sel-run">Run</label><select id="sel-run"></select></div>
@@ -157,12 +159,13 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
     </dl>
   </div>
 
-  <p class="note">Each checkpoint is embedded on its own (seed 0) and aligned to the previous checkpoint by rotation or reflection; each frame is rescaled to the same size, so shrinking from weight decay is hidden. During playback, positions between saved checkpoints are interpolated. These pictures are descriptive: the pre-registered decisions use the full-dimensional metrics listed beside the chart. GPT-2 runs: layer 7 (residual stream after block 6); checkpoints every 100 training steps until early stopping. Board runs: 54 checkpoints over 20,000 steps.</p>
+  <p class="note">Each checkpoint is embedded on its own (seed 0) and aligned to the previous checkpoint by rotation or reflection; each frame is rescaled to the same size, so shrinking from weight decay is hidden. During playback, positions between saved checkpoints are interpolated. These pictures are descriptive: the pre-registered decisions use the full-dimensional metrics listed beside the chart. GPT-2 runs: layer 7 (residual stream after block 6); checkpoints every 100 training steps until early stopping. Board runs: 54 checkpoints over 20,000 steps (pre-registration 02 on the laptop; map-forcing, pre-registration 07, on Modal A100s).</p>
 </div>
 
 <script>
 (() => {
   const METHODS = ["pca", "mds", "umap"];
+  const EXPERIMENTS = ["gate", "board", "board_map_forcing"]; // tab ids are tab-<experiment>; data in data/<experiment>/
   const COND = { "T-lora4": "LoRA rank 4", "T-lora16": "LoRA rank 16", "T-lora64": "LoRA rank 64", "T-full": "Full fine-tuning",
     "NC-true-full": "Control: real calendar, full FT", "NC-true-lora64": "Control: real calendar, LoRA 64",
     "NC-unrel-full": "Control: unrelated facts, full FT", "NC-unrel-lora64": "Control: unrelated facts, LoRA 64" };
@@ -278,10 +281,11 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
       return { steps: p.steps, M, s, log: false, marks: p.condition.startsWith("T-") ? [["best checkpoint", p.best_step]] : [] };
     }
     const M = p.metrics;
-    return { steps: p.steps, M, log: true, marks: [["90% accuracy", p.accuracy_step], ["map formed", p.formation_step]],
-      s: [{ label: "accuracy, seen moves", key: "validation_accuracy", color: "--s1", dash: "" },
+    const s = [{ label: "accuracy, seen moves", key: "validation_accuracy", color: "--s1", dash: "" },
           { label: "accuracy, held-out moves", key: "held_out_accuracy", color: "--s2", dash: "5 3" },
-          { label: "own-board ρ (embedding site)", key: "rho_own_board", color: "--s3", dash: "1.5 2.5" }] };
+          { label: "own-board ρ (embedding site)", key: "rho_own_board", color: "--s3", dash: "1.5 2.5" }];
+    if (state.exp === "board_map_forcing") s.push({ label: "accuracy, held-out move mid-path", key: "held_out_mid_path_accuracy", color: "--s4", dash: "8 3 2 3" });
+    return { steps: p.steps, M, log: true, marks: [["90% accuracy", p.accuracy_step], ["map formed", p.formation_step]], s };
   }
   let chartGeom = null;
   function drawChart() {
@@ -347,6 +351,8 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
       const m = p.metrics[i];
       rows.push(["Accuracy, seen moves", pct(m.validation_accuracy)]);
       rows.push(["Accuracy, held-out moves", pct(m.held_out_accuracy)]);
+      if (m.held_out_seam_accuracy != null) rows.push(["  across a seam / not", `${pct(m.held_out_seam_accuracy)} / ${pct(m.held_out_non_seam_accuracy)}`]);
+      if (m.held_out_mid_path_accuracy != null) rows.push(["Accuracy, held-out move mid-path", pct(m.held_out_mid_path_accuracy)]);
       rows.push(["Own-board ρ (embedding)", fmt(m.rho_own_board)]);
       rows.push(["Margin over best other board", fmt(m.margin)]);
       rows.push(["Own board selected (pre-registered test)", fmt(m.own_board_selected)]);
@@ -368,9 +374,10 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
   // ------------------------------------------------------------------ selection
   function setTab(exp) {
     stop(); state.exp = exp;
-    $("tab-gate").setAttribute("aria-pressed", exp === "gate"); $("tab-board").setAttribute("aria-pressed", exp === "board");
-    document.querySelectorAll("[data-for]").forEach((n) => { n.hidden = n.dataset.for !== exp; });
-    $("boardkey").hidden = exp !== "board";
+    for (const name of EXPERIMENTS) $(`tab-${name}`).setAttribute("aria-pressed", exp === name);
+    const group = exp === "gate" ? "gate" : "board"; // both board tabs share the board controls and panes
+    document.querySelectorAll("[data-for]").forEach((n) => { n.hidden = n.dataset.for !== group; });
+    $("boardkey").hidden = group !== "board";
     fillSeeds(); load();
   }
   function fillRuns() {
@@ -412,10 +419,14 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
         ? `The two swapped ${state.concept === "months" ? "months" : "days"} are drawn larger, in orange. If fine-tuning rearranged the circle to match the swapped calendar, they would trade places. In the April↔August runs they move partway toward each other and the rest of the circle loosens; in the Tuesday↔Friday runs the day circle loses its order instead. Compare with a control run, where the circle stays in calendar order.`
         : `Control run: trained on the <b>${p.condition.includes("true") ? "real calendar" : "unrelated capital-city facts"}</b> for as many steps as its matched treatment. The circle should stay in calendar order; the swap score stays near 0.`;
     } else {
-      $("run-title").textContent = `${TOPO[p.topology]} · seed ${p.seed}`;
-      $("run-chip").textContent = `${p.steps.length} checkpoints · 20,000 steps`;
+      const mapForcing = state.exp === "board_map_forcing";
+      $("run-title").textContent = `${TOPO[p.topology]} · seed ${p.seed}` + (mapForcing ? " · map-forcing" : "");
+      $("run-chip").textContent = `${p.steps.length} checkpoints · 20,000 steps` + (mapForcing ? " · half the squares hidden" : "");
       $("run-chip2").textContent = p.formation_step != null ? `map formed at step ${p.formation_step}` : "own board never selected at the embedding";
-      $("look").innerHTML = `Each dot is one of the 64 squares, coloured by its place on the board (column → hue, row → brightness); grey lines join squares one move apart and dashed lines are moves across a glued seam. If a model learned a map of its board, neighbouring colours sit together and the grid shows. The flat grid forms a clear grid after layer 1; the glued boards show much weaker structure at the embedding.`;
+      const dots = `Each dot is one of the 64 squares, coloured by its place on the board (column → hue, row → brightness); grey lines join squares one move apart and dashed lines are moves across a glued seam. If a model learned a map of its board, neighbouring colours sit together and the grid shows.`;
+      $("look").innerHTML = mapForcing
+        ? `Map-forcing models: the same boards, walks and held-out moves as the "Board models" tab, but <b>in training each square along a walk was hidden with probability 0.5</b> (only the start and end were always shown), so the model has to keep track of where it is from the moves alone. ${dots} Here the map appears already at the embedding: flat grid, cylinder and torus pick their own board there, while the Möbius band and Klein bottle look like their straight-glued twins (cylinder, torus).`
+        : `${dots} The flat grid forms a clear grid after layer 1; the glued boards show much weaker structure at the embedding.`;
       const n = p.board_size; $("boardkey").innerHTML = `<div class="keywrap"><div class="key">${Array.from({ length: n * n }, (_, k) => `<i style="background:${boardColor(k, n)}"></i>`).join("")}</div><span>Square colours: column → hue, row → brightness (row 0 darkest).</span></div>`;
     }
     $("slider").max = p.steps.length - 1;
@@ -444,7 +455,7 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
   function go(i) { stop(); state.i = Math.max(0, Math.min(state.payload.steps.length - 1, i)); render(); }
 
   // ------------------------------------------------------------------ wiring
-  $("tab-gate").onclick = () => setTab("gate"); $("tab-board").onclick = () => setTab("board");
+  for (const name of EXPERIMENTS) $(`tab-${name}`).onclick = () => setTab(name);
   for (const id of ["sel-run", "sel-seed", "sel-topology"]) $(id).onchange = load;
   $("sel-concept").onchange = () => { state.concept = $("sel-concept").value; stop(); buildPanes(); drawChart(); render(); };
   $("sel-view").onchange = () => { stop(); buildPanes(); render(); };

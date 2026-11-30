@@ -226,9 +226,12 @@ def render_board_video(payload: dict, output_path: Path, methods=("pca", "mds", 
                                width_ratios=[1] * len(methods) + [0.55], hspace=0.22, wspace=0.06,
                                left=0.06, right=0.97, top=0.89, bottom=0.05)
     topology = payload["topology"].replace("_", " ")
-    figure.suptitle(f"Board model · {topology} · seed {payload['seed']} · RAW activations of the 64 squares",
-                    fontsize=15, fontweight="bold", x=0.06, ha="left", y=0.975)
-    figure.text(0.06, 0.93, "Each checkpoint embedded on its own, aligned to the previous one. Grey lines = board moves; "
+    map_forcing = payload.get("experiment") == "board_map_forcing"
+    figure.suptitle(f"{'Map-forcing board model' if map_forcing else 'Board model'} · {topology} · seed {payload['seed']} · "
+                    "RAW activations of the 64 squares", fontsize=14 if map_forcing else 15, fontweight="bold",
+                    x=0.06, ha="left", y=0.975)
+    figure.text(0.06, 0.93, ("Map-forcing: in training each square along a walk was hidden with probability 0.5. " if map_forcing else "")
+                + "Each checkpoint embedded on its own, aligned to the previous one. Grey lines = board moves; "
                 "dashed = seam (glued) moves.\n" + INTERPOLATION_NOTE, fontsize=9, color="#5f6368", va="center")
     step_text = figure.text(0.97, 0.975, "", fontsize=15, ha="right", fontweight="bold")
 
