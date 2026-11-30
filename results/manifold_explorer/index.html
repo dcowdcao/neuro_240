@@ -105,7 +105,8 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       Pick a run, then drag the slider or press play. PCA, MDS and UMAP of the same checkpoint are shown side by side.
       Views show <b>raw activations</b> (the model's own residual-stream vectors) unless you pick SAE or BSF under
       <i>Representation space</i>: on the first tab, the seed-0 runs can also be seen through the SAE and the BSF of
-      pre-registration 03, and on the Pythia tab the months and days can be seen through the SAE and the BSF fitted at
+      pre-registration 03 (every 100 steps), on the dense-checkpoint tab through the pre-registration 08 winners (every
+      10 steps to 200, pre-registration 11), and on the Pythia tab the months and days can be seen through the SAE and the BSF fitted at
       every checkpoint (pre-registration 06).</p>
   </header>
 
@@ -885,8 +886,11 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       Each dot is a month prompt's layer-7 activation <b>rebuilt from only the ${name} units selected for months</b> (those capturing 90% of the month variance, up to 256).
       At every checkpoint from 0 to 200 (every 10 steps) a fresh ${name} link is fitted, each starting from the same base fit, so drift does not build up along the run;
       step 0 is that link on the unchanged base model. Switch to <i>Raw activations</i> to compare: the question (pre-registration 11) is whether the swap appears in ${name} space at the same checkpoint as in the raw activations (steps 30–90 in pre-registration 09).`;
+    const result = name === "BSF"
+      ? ` Pre-registered result (11, seed 0): <b>the swap starts in BSF space at exactly the same checkpoint as in the raw activations</b> in all 4 runs (SAME_ONSET), the BSF swap score stays within 0.054 of the raw one at every checkpoint (TRACKS), and the BSF keeps the month circle at every checkpoint.`
+      : ` Pre-registered result (11, seed 0): the SAE swap score follows the raw one at every checkpoint (TRACKS, within 0.082), but <b>its onset wobbles</b> (MIXED: same checkpoint in 2 runs, 20 steps early in 1, 30 steps late in 1), and its selected units lose the month circle at 11 of 84 checkpoints, mostly under full fine-tuning (steps 80–180).`;
     const control = p.condition.startsWith("T-") ? "" : ` Control run: the swap score should stay near 0 in both spaces; these runs set the ${name}-space noise band.`;
-    return what + control + ` Only seed 0 has ${name} links (pre-registration 11, scope B).`;
+    return what + result + control + ` Only seed 0 has ${name} links (pre-registration 11, scope B).`;
   }
   function featurizerLook(p) {
     if (p.experiment === "gate_dense_timing") return denseFeaturizerLook(p);
