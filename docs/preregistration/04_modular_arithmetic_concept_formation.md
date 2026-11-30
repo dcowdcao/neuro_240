@@ -44,7 +44,7 @@ group Z_13. Pre-registration 02's formation-step logic (persistence, sign test) 
 - **Q5 (ring vs line vs scrambled).** How do the three arms' geometries differ? Does plain addition straighten the
   line? Does an unstructured table of the same size leave the geometry unchanged?
 
-Decided by the lead before this draft:
+Decided by the lead before the first draft:
 - the task and the three arms;
 - the runs: 24 in the first draft, 20 under cost option C2 (lead, 2026-11-29; section 8);
 - the gate's learning rates with a contingency sweep;
@@ -100,7 +100,7 @@ Code:
     "13-hour clock" or "mod 13", rather than by the cyclic facts, would therefore also appear in the scrambled arm.
   - `plain_addition` replaces the modulus 13 by 100 ("mod 100", "a 100-hour clock"). These operands never wrap
     modulo 100, so the line control keeps the clock and modulus words and differs from `mod13` only in the wrap and in
-    one number. (This wording choice is mine. See decision 5, section 10.)
+    one number. (Proposed in the draft and kept by David at the freeze: decision 4, section 10.)
 - **The scrambled table** is pinned in code (`SCRAMBLED_TABLE`, generated with seed 2026112918, fixed at the freeze).
   - **It is symmetric:** T[a, b] = T[b, a], as David decided at the freeze. Like Z_13 it is commutative, so it has the
     same 91 distinct (unordered) facts. With the shared held-out set, every arm trains the same 63 distinct facts.
@@ -542,6 +542,9 @@ At L7, secondary neutral family (24 contexts):
   - Held-out facts, train frames: mod13 0.009, plain 0.002, scrambled 0.010.
   - Forced choice is near chance: for mod13, 0.091 on no-wrap trained facts against 1/13 = 0.077. Plain addition is
     0.084 on no-wrap facts against 1/25 = 0.040. Scrambled is 0.055 on trained facts and 0.077 on held-out facts.
+  - **The scrambled numbers are for the asymmetric balanced table** used before the freeze. The frozen symmetric
+    table's base behaviour is measured at step 0 of every scrambled run, whose first checkpoint is the base model.
+    The geometry results do not depend on the table.
   - So GPT-2 small's prior for small sums in these wordings is weak.
   - mod13's no-wrap facts are not "free" from prior addition knowledge.
 
@@ -586,88 +589,88 @@ At L7, secondary neutral family (24 contexts):
 
 ---
 
-## 8. Compute plan and cost (ESTIMATES; nothing launched)
+## 8. Compute plan and cost (training rates measured on Modal; metric time estimated)
 
-`scripts/estimate_modular_arithmetic_modal_cost.py` → `results/modular_arithmetic_cost_estimate/estimate.md`. No Modal
-call was made.
+### Cost option and grid
+- **Option C2** (the lead, 2026-11-29): 20 runs, 3,000 steps, 46 checkpoints, held-out facts scored in 4 train frames,
+  controls with 2 seeds.
+- **Fallback C4:** the same with 2,000 steps, selected with `cost_option: C4`.
+- fp32 weights and activations are saved at every checkpoint (project rule).
 
-**Inputs (all measured):**
-- **Gate A100 timings:** 24 `lr_sweep_v2` runs without per-checkpoint weights, and 54 `seeds` runs with weights at
-  every checkpoint, read from launch records and `data/gate_runs/*/behaviour_by_checkpoint.jsonl`.
+### Measured rates (the timing smoke test)
+- **The test:** 2 runs on Modal A100 40 GB, 20 steps and 3 checkpoints each, with the real batch, scoring sets,
+  geometry and weights.
+- **Record:** `results/modular_arithmetic_launch_records/20261129T193650Z_SMOKE_TEST.json`, app
+  ap-0IhBm1hBvM3JdbjM2cfxET, $0.07 actual (COMPUTE_LEDGER.md).
 
-  | family | per training step | per checkpoint (behaviour + geometry) | per weight save | container overhead |
-  |---|---|---|---|---|
-  | LoRA | 0.092 s | 8.4 s | 2.2 s | 11 s |
-  | full | 0.120 s | 7.5 s | 7.8 s per 652 MB, scaled by size to our 498 MB | 15 s |
+| family | per training step | per checkpoint (behaviour + geometry) | per weight save | container overhead | C2 run, training |
+|---|---|---|---|---|---|
+| LoRA (LoRA-16 run) | 0.098 s | 6.8 s | 0.06 s | 36 s | 10.78 min |
+| full (full-FT run) | 0.130 s | 6.6 s | 1.2 s (fp32, 498 MB) | 36 s | 13.07 min |
 
-- **This experiment's per-checkpoint behaviour + geometry relative to the gate's,** on the same CPU and on base GPT-2,
-  floored at 1.0:
-  - 1.24 with full scoring sets;
-  - 0.88 with option (e)'s subset.
+### In-container metrics (decision 8): an ESTIMATE, since the smoke test predates this decision
+- **Method:** `scripts/measure_modular_metric_seconds.py`.
+  - It times one checkpoint's metric work locally, taking the minimum over 3 interleaved repeats: 28.1 s with the C3
+    probe (anchor checkpoints) and 5.4 s without.
+  - It scales by the gate's own in-container metric time over the same function's local time, measured in the same
+    session: 56.97 s / 147.3 s = 0.387. The laptop was heavily loaded by another session; the interleaving makes the
+    load cancel in the ratio.
+- **Result: about 4.4 min per C2 run** (3.5 min for C4), added to every run.
+- **Cross-check:** consistent with an earlier, lightly loaded profile, which bounded it at 3.5-6.3 min.
+- **Its cost:** about $3.1 typical and $4.6 worst case over the grid. Skipping the descriptive C3 probe in the container
+  would save about two thirds of that (anchor checkpoints dominate). The probe could then be computed later from the
+  saved activations. Not done: decision 8 places the metrics in the container.
 
-  The gate's own CPU time varied between measurements (73 s vs 174 s), so this ratio is the least certain input.
-- **Measured file sizes.**
-- **The gate's billing:** the dashboard bill was 1.10x wall clock at list price (CPU and RAM on top).
+### Per-run minutes in the grid
+Training plus metrics; worst case = 1.5x typical (`estimate_modular_arithmetic_modal_cost.py --from-smoke-test`).
 
-**Formula:** per run = steps x step time + checkpoints x ratio x checkpoint time + (checkpoints − 1) x weight save +
-overhead. Worst case = 1.5 x typical.
+| option | LoRA typical / worst | full typical / worst |
+|---|---|---|
+| **C2** | **15.17 / 22.75 min** | **17.45 / 26.18 min** |
+| C4 | 12.05 / 18.08 min | 13.73 / 20.59 min |
 
-**The exact evaluator speed-up (a), always on:**
-- vocabulary logits at the last position only (`logits_to_keep=1`; bit-identical for base GPT-2 and a peft LoRA model);
-- tokenization once per run;
-- uncompressed geometry saves.
+### The launcher's totals for `--only 'main__*'` (C2, 20 runs: 13 LoRA, 7 full)
+- **typical $11.17;**
+- **worst case $16.76**, the amount `--confirm-estimate-usd` must equal and the budget guard checks;
+- for C4 the worst case would be $13.26.
+- **Budget:** item `counterfactual` (COMPUTE_LEDGER.md: ~$20 allocated, $40 hard cap; nothing spent on it yet). The
+  guard reports no violation against the $40 cap or the $100 non-reserve total.
 
-It cut the per-checkpoint ratio from 2.10 to 1.24.
+### GPU limit and wall clock
+- **The Modal account allows at most 10 GPUs at once, account-wide** (all apps and sessions; COMPUTE_LEDGER.md).
+- This launcher uses `max_containers = 8`, so the 20 runs go in waves of 8, 8 and 4.
+- **Printed wall-clock estimate:** 50.1 min typical, 75.1 min worst case (greedy scheduling over 8 containers).
+- If another session holds GPUs at the same time, Modal queues the extra containers and the wall clock grows; the
+  cost does not.
+- **Timeouts:** 5 min (smoke); 45 min per run (worst case 26.2 min).
 
-**Options** (full table in `estimate.md`):
+### Other
+- **Storage:** about 184 GB (C2) on the volume, within its 1 TiB/month free allowance together with the other
+  experiments' data; beyond it, $0.09/GiB/month (modal.com/pricing, read 2026-11-29).
+- **Not included:** any contingency sweep (2.6).
+- **Price:** A100 40 GB at $0.000583/s (modal.com/pricing, read 2026-11-29). The gate's dashboard bill was 1.10x its
+  wall clock at list price (CPU and RAM on top), inside the 1.5x margin.
 
-| id | option | runs | steps | checkpoints | typical $ | worst case $ | volume GB | sacrifices |
-|---|---|---|---|---|---|---|---|---|
-| O0 | first draft + (a) | 24 | 3000 | 58 | 15.51 | 23.27 | 296 | none |
-| **C2** | **(a) + (b) every 200 after step 500 + (e) held-out in 4 train frames + (d) controls 2 seeds** | **20** | **3000** | **46** | **9.90** | **14.85** | **184** | **resolution after 500; held-out sample size; control seeds** |
-| C4 | C2 with 2,000 steps (one-flag fallback) | 20 | 2000 | 41 | 8.04 | 12.05 | 164 | as C2, plus a third of the step budget |
-
-- **C2 was chosen by the lead (2026-11-29). C4 is the fallback:** set `cost_option: C4` in the grid, or
-  `--cost-option C4` locally.
-- **The launcher prints, for C2:** typical **$9.90**, worst case **$14.86** for the 20 runs. That worst case is the
-  amount `--confirm-estimate-usd` must equal. It differs from the table's $14.85 by rounding of the grid's minutes.
-- **The grid's minutes:** LoRA 12.87 (worst 19.31), full 16.54 (worst 24.81).
-- **fp32 weights at every checkpoint** cost 4.5 min per full-FT run under C2; they are kept (project rule).
-- **Budget:** item `counterfactual` (COMPUTE_LEDGER.md: ~$20 allocated, $40 hard cap; the lead's choice). The budget
-  guard checks the worst case against the $40 cap and the $100 non-reserve total.
-- **Storage:** about 184 GB (C2). This fits within the volume's 1 TiB/month free allowance together with the gate's
-  data; beyond it, $0.09/GiB/month (modal.com/pricing, read 2026-11-29).
-- **Not included:** any contingency sweep (2.6); any extension (decision 2).
-- **Price:** A100 40 GB at $0.000583/s (modal.com/pricing, read 2026-11-29).
-- **Geometry metrics are computed locally after `modal volume get`,** not in the GPU container, to avoid paying A100
-  time for CPU work.
-  - Time: about 15 s per checkpoint (probe permutations skipped where R1/R2 fail) to 62 s (run everywhere), measured
-    on CPU.
-  - Downloading the geometry and prediction files (about 20 GB for C2) incurs Modal egress at an unknown rate. The
-    ledger's first smoke test billed $0.0004 of egress.
-  - A CPU-only Modal function is the alternative (decision 10).
+### Before the smoke test (history)
+The draft's estimates came from the gate's timings (`results/modular_arithmetic_cost_estimate/estimate.md`, the options
+table O0-C5). C2 was chosen from that table.
 
 ---
 
-## 9. Required before the first launch (all $0 unless stated)
-1. **Lead review of this draft.** The open decisions in section 10 must be settled, then frozen as described in the
-   status note.
-2. At the freeze commit, `.venv/bin/python -m pytest -q` passes, reported by its exit code, not through `tail`.
-3. **First launch: the Modal TIMING smoke test,** after David's "go".
-   - 2 runs, `main__mod13__lora16__seed0` and `main__scrambled_table__full__seed0`, on the `smoke` budget.
-   - Cost: $0.21 worst case (3 min per run bound; 5-min timeout).
-   - Settings: the real C2 settings (batch, scoring sets, geometry, weights), but 20 steps and 3 checkpoints
-     (`MODAL_TIMING_SMOKE_OVERRIDES`).
-   - The launcher prints each run's measured s/step, s/checkpoint and s/weight-save, and the extrapolated minutes of a
-     full C2 run.
-   - **Before the main launch,** put those minutes into `expected_minutes_per_run` / `worst_case_minutes_per_run` and
-     commit. If the C2 worst case would then exceed the approved budget, switch to `cost_option: C4`.
-4. **Commands:**
-   - `.venv/bin/modal run modal_apps/run_modular_arithmetic_on_modal.py --smoke-test --confirm-estimate-usd 0.21`;
-   - after the freeze and the minutes update: `.venv/bin/modal run modal_apps/run_modular_arithmetic_on_modal.py --only 'main__*' --confirm-estimate-usd <printed worst case>`.
-5. **Local smoke test** (already passing):
-   `.venv/bin/python scripts/run_modular_arithmetic_condition_locally.py --arm mod13 --method lora --lora-rank 16 --learning-rate 1e-3 --seed 0 --smoke-test`
-   (about 80 s on CPU; a pipeline check with tiny settings, not a timing run).
+## 9. Launch (after the freeze)
+1. **Freeze:** the lead tags the freeze commit `prereg-04-frozen` (`preregistered: true` is already set) and pushes.
+2. **Tests:** at the freeze commit, `.venv/bin/python -m pytest -q` passes, reported by its exit code, not through
+   `tail`.
+3. **Done:** the timing smoke test (section 8).
+4. **Main launch,** from a clean tracked tree, after David's "go":
+   `.venv/bin/modal run modal_apps/run_modular_arithmetic_on_modal.py --only 'main__*' --confirm-estimate-usd 16.76`.
+   - The launcher appends a pending row to COMPUTE_LEDGER.md and writes a launch record.
+   - It starts at most 8 containers.
+   - Each run trains, computes its metrics and run summary in the container, and returns timings only.
+5. **Afterwards:** the dashboard cost goes into the ledger. Then the pre-registered summary (section 5) is computed
+   from the runs' `run_summary.json` and `geometry_metrics_by_checkpoint.jsonl` files.
+6. **Local smoke test** (a pipeline check, not data):
+   `.venv/bin/python scripts/run_modular_arithmetic_condition_locally.py --arm mod13 --method lora --lora-rank 16 --learning-rate 1e-3 --seed 0 --smoke-test`.
 
 ---
 
@@ -848,4 +851,4 @@ VERIFIED\*). Subhash Kantamneni, Max Tegmark.
   method description (`utils.py:get_adjacency_ring`, `compute_energy` were read, not copied).
 
 ## Amendments
-(none; this is a draft)
+(none yet)
