@@ -293,9 +293,10 @@ def stage_sweep(args, config, run_directory: Path, model_output: Path) -> dict:
         cached = cache_checkpoint_activations(args, context, model, with_occurrences=False)
         timings["caching_seconds"] = cached["seconds"]
         for level, kind in pending:
-            record, _ = fit_one_featurizer(args, context, cached, kind, level, args.featurizer_seed, with_manifold_metrics=False)
+            record, result = fit_one_featurizer(args, context, cached, kind, level, args.featurizer_seed, with_manifold_metrics=False)
             record.update(common_record_fields(args, context.sequence_format, step, "B1"))
             name = featurizer_output_name(step, kind, level, args.featurizer_seed)
+            save_featurizer_state(model_output / "sweep_featurizer_states", name, result)  # every fit's weights are kept
             write_json_atomically(model_output / "sweep_fits" / f"{name}.json", record)
             timings["fits"][name] = record["fit_seconds"]
             print(f"[featurizers-board] B1 {args.model_name} step {step} {name}: {record['fit_seconds']:.1f} s", flush=True)

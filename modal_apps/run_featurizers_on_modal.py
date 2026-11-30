@@ -65,6 +65,7 @@ from pathlib import Path
 
 import modal
 
+CONTAINER_STARTED_AT = time.time()  # module import time = container start (board timing run)
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if modal.is_local() and str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))  # so `src` and `scripts` resolve locally
@@ -94,6 +95,10 @@ EXCLUDED_FROM_FEATURIZER_CONTAINER = {"modal", "pytest", "umap-learn", "imageio-
 LAUNCH_RECORDS_DIR = REPO_ROOT / "results" / "featurizers_gpt2_launch_records"
 TIMING_RESULTS_DIR = REPO_ROOT / "results" / "featurizers_gpt2_timing"
 DEFAULT_TIMING_PROFILE_PATH = "results/featurizers_gpt2_timing/timing_run.json"
+BOARD_LAUNCH_RECORDS_DIR = REPO_ROOT / "results" / "featurizers_board_launch_records"
+BOARD_TIMING_PROFILE_PATH = REPO_ROOT / "results" / "featurizers_board_timing" / "modal_a100_timing_run.json"
+BOARD_DEVICE = "cuda"  # board featurizers on the A100 (a module constant, so the tests can run the plumbing on a CPU)
+BOARD_COMMIT_EVERY_SECONDS = 60  # board jobs commit the volume while their processes write (a stopped job resumes)
 MAX_CONCURRENT_CONTAINERS = 10  # the 10 chains run in parallel
 STATIC_FUNCTION_TIMEOUT_SECONDS = 4 * 60  # every launch overrides it with the job's worst case (with_options)
 SCALEDOWN_WINDOW_SECONDS = 10  # idle containers are billed; stop them quickly
@@ -159,7 +164,10 @@ featurizer_image = (
     .run_function(verify_pinned_third_party_code)
     .env({"HF_HOME": HF_CACHE_DIR, "HF_HUB_DISABLE_TELEMETRY": "1"})  # NOT offline: OpenWebText is streamed
     .run_function(_predownload_gpt2_and_fallback_text)
-    .add_local_python_source("src", "scripts")  # mounted at container start (must stay the last image step)
+    .add_local_python_source("src", "scripts")  # mounted at container start (must stay the last image steps)
+    # the board script (pre-registration 03 Amendment 2) reads its config and refuses while Amendment 2 is a DRAFT
+    .add_local_dir(REPO_ROOT / "configs", remote_path=f"{CONTAINER_REPO_ROOT}/configs")
+    .add_local_dir(REPO_ROOT / "docs" / "preregistration", remote_path=f"{CONTAINER_REPO_ROOT}/docs/preregistration")
 )
 results_volume = modal.Volume.from_name(RESULTS_VOLUME_NAME, create_if_missing=True)
 app = modal.App(APP_NAME, image=featurizer_image)
@@ -522,17 +530,133 @@ def _op_p08(job: dict, provenance: dict) -> dict:
     return {"status": "completed", "stage_seconds": seconds}
 
 
+def _board_run_lanes(lanes: list[list[list[str]]], env: dict, log_dir: Path) -> list[dict]:
+    """Run each lane's commands one after another, all lanes at once; per lane: wall seconds and exit codes."""
+    import subprocess
+    import threading
+
+    log_dir.mkdir(parents=True, exist_ok=True)
+    results: list[dict | None] = [None] * len(lanes)
+
+    def run(index: int, commands: list[list[str]]) -> None:
+        started, codes = time.time(), []
+        log_path = log_dir / f"lane{index:02d}.log"
+        with open(log_path, "a") as log:
+            for command in commands:
+                log.write(f"$ {' '.join(command)}\n")
+                log.flush()
+                code = subprocess.run(command, env=env, cwd=CONTAINER_REPO_ROOT, stdout=log, stderr=subprocess.STDOUT).returncode
+                codes.append(code)
+                if code != 0:
+                    break
+        results[index] = {"lane": index, "wall_seconds": time.time() - started, "exit_codes": codes, "log": str(log_path)}
+
+    threads = [threading.Thread(target=run, args=(index, commands)) for index, commands in enumerate(lanes)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    return results
+
+
+def _board_raise_on_failure(job: dict, lane_results: list[dict]) -> None:
+    failed = [lane for lane in lane_results if any(code != 0 for code in lane["exit_codes"])]
+    if failed:
+        tail = Path(failed[0]["log"]).read_text().splitlines()[-25:]
+        raise RuntimeError(f"{job['job_id']}: {len(failed)} lane(s) failed; {failed[0]['log']} ends with:\n" + "\n".join(tail))
+
+
+def _board_untrained_compute_seconds(model_output: Path) -> float:
+    """The script's own seconds (after imports) over the sweep, select and trajectory commands of one timing model."""
+    total = 0.0
+    for path in model_output.glob("timings__*__untrained_step_0_timing.jsonl"):
+        total += sum(json.loads(line)["total_seconds"] for line in path.read_text().splitlines() if line.strip())
+    return total
+
+
+def _op_board(job: dict, provenance: dict) -> dict:
+    """Pre-registration 03 Amendment 2 (boards): the CUDA-vs-CPU featurizer check, then the board script as several
+    processes at once (lanes), with the volume committed every BOARD_COMMIT_EVERY_SECONDS."""
+    import threading
+
+    from src.featurizers import board_modal_launch_plan as board
+    from src.featurizers.featurizer_device_equivalence import compare_featurizers_across_devices
+    from src.utils.run_provenance import INJECTED_PROVENANCE_VARIABLE
+
+    equivalence = compare_featurizers_across_devices(BOARD_DEVICE)
+    if not equivalence["matches"]:
+        raise RuntimeError(f"CUDA vs CPU featurizer check failed (Amendment 2 item 7): {equivalence}")
+    env = {**os.environ, INJECTED_PROVENANCE_VARIABLE: json.dumps(provenance, default=str), "PYTHONPATH": CONTAINER_REPO_ROOT}
+    runs_root, output_root = f"{RESULTS_MOUNT}/{board.RUNS_ROOT}", Path(RESULTS_MOUNT) / job["output_dir"]
+    log_dir = output_root / "_modal_logs" / job["job_id"]
+    python, processes = sys.executable, max(1, int(job.get("processes") or 1))
+    threads = max(1, board.CONTAINER_THREADS // processes)
+    stop = threading.Event()
+
+    def commit_periodically() -> None:
+        while not stop.wait(BOARD_COMMIT_EVERY_SECONDS):
+            try:
+                results_volume.commit()
+            except Exception as error:  # noqa: BLE001 -- the final commit in the job wrapper still runs
+                print(f"[featurizers-modal] periodic commit failed: {error}", flush=True)
+
+    committer = threading.Thread(target=commit_periodically, daemon=True)
+    committer.start()
+    detail: dict = {"device_equivalence": equivalence, "processes": processes, "threads_per_process": threads}
+    try:
+        if job["operation"] == "board_sweep_select":
+            lanes = [[board.board_script_command(python, "sweep", link["label_template"], device=BOARD_DEVICE, runs_root=runs_root,
+                                                 output_root=str(output_root), threads=threads)] for link in job["links"]]
+            detail["sweep_lanes"] = _board_run_lanes(lanes, env, log_dir)
+            _board_raise_on_failure(job, detail["sweep_lanes"])
+            select = [[board.board_script_command(python, "select", job["links"][0]["label_template"], device=BOARD_DEVICE, runs_root=runs_root,
+                                                  output_root=str(output_root), sweep_models=board.SWEEP_MODELS,
+                                                  threads=board.CONTAINER_THREADS)]]
+            detail["select_lanes"] = _board_run_lanes(select, env, log_dir / "select")
+            _board_raise_on_failure(job, detail["select_lanes"])
+        elif job["operation"] == "board_trajectory":
+            lanes = [[board.board_script_command(python, "trajectory", model, device=BOARD_DEVICE, runs_root=runs_root, output_root=str(output_root),
+                                                 steps=steps, threads=threads) for model, steps in lane]
+                     for lane in board.trajectory_lanes(job["links"], processes)]
+            detail["lanes"] = _board_run_lanes(lanes, env, log_dir)
+            _board_raise_on_failure(job, detail["lanes"])
+        elif job["operation"] == "board_timing":
+            models = [link["label_template"] for link in job["links"]]
+            detail["timing"] = {"container_start_seconds": time.time() - CONTAINER_STARTED_AT, "levels": {}}
+            for level in board.TIMING_CONCURRENCY_LEVELS:
+                level_root = output_root / f"P{level}"
+                level_threads = max(1, board.CONTAINER_THREADS // level)
+                lanes = [[board.board_script_command(python, stage, model, device=BOARD_DEVICE, runs_root=runs_root, output_root=str(level_root / model),
+                                                     sweep_models=(model,), untrained=True, threads=level_threads)
+                          for stage in ("sweep", "select", "trajectory")] for model in models[:level]]
+                lane_results = _board_run_lanes(lanes, env, log_dir / f"P{level}")
+                _board_raise_on_failure(job, lane_results)
+                compute = [_board_untrained_compute_seconds(level_root / model / model) for model in models[:level]]
+                detail["timing"]["levels"][str(level)] = {
+                    "lanes": level, "threads_per_process": level_threads, "lane_wall_seconds": [r["wall_seconds"] for r in lane_results],
+                    "lane_compute_seconds": compute, "max_lane_wall_seconds": max(r["wall_seconds"] for r in lane_results),
+                    "max_lane_compute_seconds": max(compute), "link_equivalents_per_lane": board.TIMING_LINK_EQUIVALENTS_PER_MODEL}
+                print(f"[featurizers-modal] board timing P={level}: lanes {[round(r['wall_seconds'], 1) for r in lane_results]} s "
+                      f"wall, {[round(c, 1) for c in compute]} s compute", flush=True)
+        else:
+            raise ValueError(f"unknown board operation {job['operation']!r}")
+    finally:
+        stop.set()
+    return {"status": "completed", **detail}
+
+
 OPERATIONS = {"sweep": _op_sweep, "seeds": _op_seeds, "manifold": _op_manifold, "chain_fits": _op_chain_fits,
               "chain_metrics": _op_chain_metrics, "featurizer_space_geometry": _op_featurizer_space_geometry,
               "timing_gpu": _op_timing_gpu, "timing_cpu": _op_timing_cpu,
-              **{operation: _op_p08 for operation in ("p08_tokens", "p08_fit", "p08_metrics", "p08_links", "p08_swap")}}
+              **{operation: _op_p08 for operation in ("p08_tokens", "p08_fit", "p08_metrics", "p08_links", "p08_swap")},
+              **{operation: _op_board for operation in ("board_sweep_select", "board_trajectory", "board_timing")}}
 
 
 def _run_featurizer_job_in_container(job: dict, provenance: dict) -> dict:
     import torch
 
     started = time.time()
-    if job["resource"] == "gpu" and not torch.cuda.is_available():
+    if job["resource"].startswith("gpu") and not torch.cuda.is_available():
         raise RuntimeError("no CUDA device in the GPU container")
     if job["smoke_test"] != job["output_dir"].endswith("_SMOKE_TEST"):
         raise ValueError(f"smoke_test={job['smoke_test']} but output_dir={job['output_dir']!r}")
@@ -572,6 +696,14 @@ def run_featurizer_job_on_cpu(job: dict, provenance: dict) -> dict:
     return _run_featurizer_job_in_container(job, provenance)
 
 
+BOARD_GPU_FUNCTION_RESOURCES = dict(gpu="A100-40GB", cpu=8.0, memory=32 * 1024)  # = modal_launch_plan.BOARD_GPU_CONTAINER
+
+
+@app.function(**BOARD_GPU_FUNCTION_RESOURCES, **_COMMON_FUNCTION_OPTIONS)
+def run_board_featurizer_job_on_gpu(job: dict, provenance: dict) -> dict:
+    return _run_featurizer_job_in_container(job, provenance)
+
+
 # ----------------------------------------------------------------------------------------- local: plan and refusals
 
 def resolve_repo_path(path: str | Path) -> Path:
@@ -594,7 +726,7 @@ def load_timing_profile(path: str | Path | None, required: bool):
     return extrapolated_timing_profile()
 
 
-EXPERIMENTS = ("prereg03", "prereg08", "prereg11")
+EXPERIMENTS = ("prereg03", "prereg08", "prereg11", "prereg03_boards")
 PREREG08_DECISION_PATH = REPO_ROOT / "results" / "featurizer_improvements_decision" / "decision.json"
 
 
@@ -631,6 +763,13 @@ def launch_catalog(smoke_test: bool, timing_run: bool, experiment: str = "prereg
         if timing_run or p08_winner:
             raise SystemExit("pre-registration 11 uses the committed timing run and the committed pre-registration 08 winners")
         return prereg11_smoke_jobs() if smoke_test else prereg11_jobs()
+    if experiment == "prereg03_boards":
+        from src.featurizers.board_modal_launch_plan import board_jobs, board_timing_jobs
+
+        if smoke_test or p08_winner:
+            raise SystemExit("boards: the timing run (--timing-run: untrained step-0 checkpoints at the real sizes, on CUDA) "
+                             "is the smoke test; --p08-winner does not apply")
+        return board_timing_jobs() if timing_run else board_jobs()
     if p08_winner:
         raise SystemExit("--p08-winner applies to --experiment prereg08 only")
     return timing_run_jobs() if timing_run else smoke_test_jobs() if smoke_test else preregistered_jobs()
@@ -666,8 +805,15 @@ def prepare_launch(*, jobs: str, smoke_test: bool, timing_run: bool, timing_prof
     catalog = launch_catalog(smoke_test, timing_run, experiment, p08_winner, decision_path)
     if timing_run and jobs.strip():
         raise SystemExit("--timing-run launches both timing jobs; --jobs does not apply")
+    if experiment == "prereg03_boards":  # the board cost model, and the processes per container it measured
+        from src.featurizers.board_modal_launch_plan import best_processes, board_jobs, load_board_timing_profile
+
+        profile = load_board_timing_profile(BOARD_TIMING_PROFILE_PATH, required=(mode == "preregistered"))
+        if mode == "preregistered":
+            catalog = board_jobs(processes=best_processes(profile))
+    else:
+        profile = load_timing_profile(timing_profile_path, required=(mode == "preregistered"))
     selected = select_jobs(catalog, jobs)
-    profile = load_timing_profile(timing_profile_path, required=(mode == "preregistered"))
     output_dirs = sorted({job.output_dir for job in selected})
     if len(output_dirs) != 1:
         raise SystemExit(f"one launch writes one output dir, got {output_dirs}")
@@ -724,8 +870,15 @@ def dry_estimate(jobs: str = "", smoke_test: bool = False, timing_run: bool = Fa
         catalog = prereg08_jobs() + prereg08_stage2_jobs(p08_winner)
     else:
         catalog = launch_catalog(smoke_test, timing_run, experiment)
+    if experiment == "prereg03_boards":
+        from src.featurizers.board_modal_launch_plan import best_processes, board_jobs, load_board_timing_profile
+
+        profile = load_board_timing_profile(BOARD_TIMING_PROFILE_PATH, required=False)
+        if not timing_run:
+            catalog = board_jobs(processes=best_processes(profile))
+    else:
+        profile = load_timing_profile(timing_profile_path, required=False)
     selected = select_jobs(catalog, "" if timing_run else jobs)
-    profile = load_timing_profile(timing_profile_path, required=False)
     if volume_state is None:
         volume_state = VolumeState(gate_checkpoint_dirs=frozenset(d for job in catalog for d in required_gate_checkpoint_dirs(job)))
     order = plan_launch_order(selected, volume_state, catalog)
@@ -781,6 +934,38 @@ def _read_volume_state_from_volume(output_dir: str, gate_checkpoint_dirs: list[s
                        frozenset(d for d in gate_checkpoint_dirs if d in present), frozenset(geometry), frozenset(swaps))
 
 
+def _read_board_volume_state_from_volume(output_dir: str, run_checkpoint_dirs: list[str]):
+    """READ-ONLY listing for the board jobs (Amendment 2): the sparsity selection, every model's trajectory JSONs
+    (as '<model>/trajectory/<name>' in fit_labels) and which run checkpoint folders exist."""
+    from src.featurizers.board_modal_launch_plan import MODELS
+    from src.featurizers.modal_launch_plan import VolumeState
+
+    def retried(call, attempts: int = 8):
+        for attempt in range(attempts):
+            try:
+                return call()
+            except modal.exception.ResourceExhaustedError:
+                if attempt == attempts - 1:
+                    raise
+                time.sleep(5.0 * 2 ** attempt)
+
+    def names(path: str) -> list[str]:
+        try:
+            return retried(lambda: [Path(entry.path).name for entry in results_volume.listdir(path)])
+        except (FileNotFoundError, modal.exception.NotFoundError):
+            return []
+
+    try:
+        selected = int(json.loads(retried(lambda: b"".join(results_volume.read_file(f"{output_dir}/sparsity_selection.json"))))
+                       ["selected_active_blocks"])
+    except (FileNotFoundError, modal.exception.NotFoundError):
+        selected = None
+    labels = {f"{model}/trajectory/{Path(name).stem}" for model in MODELS
+              for name in names(f"{output_dir}/{model}/trajectory") if name.endswith(".json")}
+    present = {directory for directory in run_checkpoint_dirs if names(directory)}
+    return VolumeState(selected, frozenset(labels), frozenset(), frozenset(present))
+
+
 # ----------------------------------------------------------------------------------------- local entrypoint
 
 def _result_line(result: dict) -> str:
@@ -807,7 +992,8 @@ def _run_waves(prepared: PreparedLaunch, provenance: dict) -> list[dict]:
                 results.append({"job_id": job.job_id, "status": "not_run", "error": f"dependency failed: {blocked}"})
                 print(_result_line(results[-1]))
                 continue
-            function = run_featurizer_job_on_gpu if job.resource == "gpu" else run_featurizer_job_on_cpu
+            function = {"gpu": run_featurizer_job_on_gpu, "gpu_board": run_board_featurizer_job_on_gpu}.get(
+                job.resource, run_featurizer_job_on_cpu)
             timed_function = function.with_options(timeout=estimates[job.job_id].worst_case_seconds)
             calls[job.job_id] = (timed_function.spawn(job.to_dict(), provenance), time.time())
         print(f"wave {index}: launched {list(calls)}")
@@ -855,13 +1041,16 @@ def main(jobs: str = "", smoke_test: bool = False, timing_run: bool = False,
     from src.utils.run_provenance import collect_run_provenance
 
     provenance = collect_run_provenance()
+    boards = experiment == "prereg03_boards"
     prepared = prepare_launch(jobs=jobs, smoke_test=smoke_test, timing_run=timing_run, timing_profile_path=timing_profile,
-                              read_volume_state=_read_volume_state_from_volume, provenance=provenance,
+                              read_volume_state=_read_board_volume_state_from_volume if boards else _read_volume_state_from_volume,
+                              provenance=provenance,
                               confirm_estimate_usd=confirm_estimate_usd, experiment=experiment, p08_winner=p08_winner)
     timestamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     suffix = {"smoke": "_SMOKE_TEST", "timing": "_TIMING_RUN"}.get(prepared.mode, "")
-    LAUNCH_RECORDS_DIR.mkdir(parents=True, exist_ok=True)
-    record_path = LAUNCH_RECORDS_DIR / f"{timestamp}{suffix}.json"
+    records_dir = BOARD_LAUNCH_RECORDS_DIR if boards else LAUNCH_RECORDS_DIR
+    records_dir.mkdir(parents=True, exist_ok=True)
+    record_path = records_dir / f"{timestamp}{suffix}.json"
     record = {
         "app": APP_NAME, "mode": prepared.mode, "experiment": experiment, "p08_winner": p08_winner or None,
         "jobs_pattern": jobs, "results_volume": RESULTS_VOLUME_NAME,
@@ -881,7 +1070,8 @@ def main(jobs: str = "", smoke_test: bool = False, timing_run: bool = False,
     ledger_row = append_pending_launch_row(
         prepared.budget_item,
         what_ran=f"SAE/BSF {experiment} {prepared.mode}: {len(prepared.estimates)} job(s), jobs={jobs or '(all)'}",
-        where_gpu=f"Modal / A100-40GB ({GPU_CONTAINER.cpu_cores:g} cores, {GPU_CONTAINER.memory_gib} GiB) + CPU containers",
+        where_gpu=("Modal / A100-40GB (8 cores, 32 GiB; several board processes per GPU)" if boards else
+                   f"Modal / A100-40GB ({GPU_CONTAINER.cpu_cores:g} cores, {GPU_CONTAINER.memory_gib} GiB) + CPU containers"),
         estimated_cost_usd=prepared.worst_case_usd,  # worst case, so the pending row reserves the maximum
         notes=f"est. = worst case = sum of job timeouts (typical ${prepared.typical_usd:.2f}); launch record "
               f"{record_path.relative_to(REPO_ROOT)}; commit {provenance['git_commit'][:7]}",
@@ -893,7 +1083,18 @@ def main(jobs: str = "", smoke_test: bool = False, timing_run: bool = False,
                   finished_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"))
     record_path.write_text(json.dumps(record, indent=2))
     print(f"done; launch record updated: {record_path}")
-    if prepared.mode == "timing":
+    if prepared.mode == "timing" and boards:
+        board_timing = next((r for r in results if r["job_id"] == "TIMING_BOARD" and r.get("status") == "completed"), None)
+        if board_timing is None:
+            print("board timing run incomplete: no board timing profile written")
+        else:
+            BOARD_TIMING_PROFILE_PATH.parent.mkdir(parents=True, exist_ok=True)
+            BOARD_TIMING_PROFILE_PATH.write_text(json.dumps({
+                "kind": "board_featurizer_modal_timing_run", "timing": board_timing["timing"],
+                "device_equivalence": board_timing.get("device_equivalence"), "gpu_name": board_timing.get("gpu_name"),
+                "provenance": provenance, "launch_record": str(record_path.relative_to(REPO_ROOT))}, indent=2, default=str))
+            print(f"board timing profile written: {BOARD_TIMING_PROFILE_PATH} (commit it before the real launch)")
+    elif prepared.mode == "timing":
         profile_path = _write_timing_profile(results, provenance, record_path)
         if profile_path is not None:
             from scripts.build_featurizer_cost_table import cost_table_markdown

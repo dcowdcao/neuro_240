@@ -141,7 +141,9 @@ class ContainerResources:
 
 GPU_CONTAINER = ContainerResources("gpu", "A100-40GB", cpu_cores=2.0, memory_gib=16)
 CPU_CONTAINER = ContainerResources("cpu", None, cpu_cores=4.0, memory_gib=8)
-RESOURCES = {"gpu": GPU_CONTAINER, "cpu": CPU_CONTAINER}
+# pre-registration 03 Amendment 2 (boards): several board-script processes share one A100, so more cores and memory
+BOARD_GPU_CONTAINER = ContainerResources("gpu_board", "A100-40GB", cpu_cores=8.0, memory_gib=32)
+RESOURCES = {"gpu": GPU_CONTAINER, "cpu": CPU_CONTAINER, "gpu_board": BOARD_GPU_CONTAINER}
 
 
 # ----------------------------------------------------------------------------------------- jobs
@@ -173,6 +175,7 @@ class FeaturizerJob:
     links: tuple[ChainLink, ...] = ()
     smoke_test: bool = False
     config_ids: tuple[str, ...] = ()  # pre-registration 08 jobs: the configurations they fit / analyse
+    processes: int = 1  # board jobs (Amendment 2): board-script processes run at once in the container
 
     def to_dict(self) -> dict:
         return dataclasses.asdict(self)
@@ -351,6 +354,10 @@ class VolumeState:
 
 
 def job_complete(job: FeaturizerJob, state: VolumeState) -> bool:
+    if job.operation.startswith("board_"):
+        from src.featurizers.board_modal_launch_plan import job_complete as board_job_complete
+
+        return board_job_complete(job, state)
     if job.operation.startswith("p08_"):
         from src.featurizers.prereg08_plan import job_complete as prereg08_job_complete
 
@@ -368,6 +375,10 @@ def job_complete(job: FeaturizerJob, state: VolumeState) -> bool:
 
 
 def required_gate_checkpoint_dirs(job: FeaturizerJob) -> list[str]:
+    if job.operation.startswith("board_"):
+        from src.featurizers.board_modal_launch_plan import required_run_directories
+
+        return required_run_directories(job)
     if job.operation.startswith("p08_"):
         from src.featurizers.prereg08_plan import required_gate_checkpoint_dirs as prereg08_dirs
 
@@ -529,6 +540,10 @@ def _gpu_model_stage_seconds(profile: TimingProfile, model_type: str) -> float:
 
 
 def job_typical_seconds(job: FeaturizerJob, profile: TimingProfile) -> float:
+    if job.operation.startswith("board_"):
+        from src.featurizers.board_modal_launch_plan import job_typical_seconds as board_seconds
+
+        return board_seconds(job, profile)
     if job.operation.startswith("p08_"):
         from src.featurizers.prereg08_plan import job_typical_seconds as prereg08_seconds
 
@@ -574,6 +589,10 @@ def predicted_timing_checkpoint_stage_seconds(profile: TimingProfile, model_type
 
 def job_timeout_seconds(job: FeaturizerJob, profile: TimingProfile) -> int:
     """The Modal timeout of the job = its worst case (smoke and timing jobs: fixed caps)."""
+    if job.operation.startswith("board_"):
+        from src.featurizers.board_modal_launch_plan import job_timeout_seconds as board_timeout
+
+        return board_timeout(job, profile)
     if job.operation.startswith("p08_"):
         from src.featurizers.prereg08_plan import job_timeout_seconds as prereg08_timeout
 

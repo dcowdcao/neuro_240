@@ -544,15 +544,18 @@ frozen.
    - **RQ4** runs over the 8 models with F_raw defined. Power, stated in advance: the |lag| sign test reaches α = 0.05
      only with 8 of 8 untied models in one direction (p = 0.008; 7 of 8 gives p = 0.07). "Tracks formation" needs
      |lag| ≤ 1 in at least 5 of the 8.
-7. **Devices (new; the laptop replaces section 6's Modal plan for the boards).**
-   - Featurizers run on the Apple M4's MPS and CPU. Each model's B3 and B4 fits run in one worker on one device, so no
-     trajectory switches device. B1 runs one model per worker.
-   - Before the first fit, the runner checks MPS against the CPU (`src/featurizers/featurizer_device_equivalence.py`,
-     random inputs, no model). The forward reconstruction must agree within 1e-4, and a 20-step loss trajectory within
-     a relative 1e-3. If MPS fails, only CPU workers are used.
-   - At drafting the check gave forward differences of 3e-8 (SAE) and 0 (BSF), and loss-trajectory differences of
-     1.3e-7 and 8.5e-8.
-   - Every fit records its device, torch version, commit and dirty flag (section 2.4).
+7. **Devices: Modal A100s (David, 2026-11-30: "lets do on A100s instead, parallelized").**
+   - Every board featurizer fit runs on an NVIDIA A100-40GB (CUDA) on Modal. A model's fits are never mixed with CPU
+     or MPS fits. The board model's forward pass (activation caching) stays on the container's CPU, as in item 5.
+   - In every container, before the first fit, the same check as drafted for MPS is run for CUDA against the CPU
+     (`src/featurizers/featurizer_device_equivalence.py`, random inputs, no model). The forward reconstruction must
+     agree within 1e-4, and a 20-step loss trajectory within a relative 1e-3. The job refuses if it fails, and the
+     result is stored in the launch record.
+   - Every fit records its device, torch version, commit and dirty flag (section 2.4). The container has no git
+     checkout, so the commit is the launcher's, which is collected on a clean committed tree
+     (`NEURO240_RUN_PROVENANCE_JSON`).
+   - **Weights.** Every fit's featurizer weights are saved: B3/B4 under `featurizer_states/` and, new, the B1 sweep fits
+     under `sweep_featurizer_states/`.
 8. **Unchanged, as frozen.**
    - The section 2.1 recipe and sizes: SAE 1,024 latents, BSF 341 blocks × 3, lr 1e-3, batch 4,096, 2,000 steps per
      fit, AuxK 1/32 (decision 4).
@@ -575,24 +578,24 @@ frozen.
      decision at freeze 2 does;
    - the RQ2 table over the 8 models with raw geometry only;
    - the RQ2 table with featurizer seed 1 and with seed 2 (B4).
-10. **Compute (cost only; no data examined).** The whole schedule runs on the laptop at $0:
-    `scripts/run_board_featurizer_schedule_locally.py`. It is resumable: a finished fit is never redone. Measured on
-    the Apple M4 (torch 2.15; `results/featurizers_board_timing/laptop_timing_summary.json`):
-    - **Real pipeline, one MPS process, untrained step-0 checkpoint, l = 4.** SAE fit (2,000 steps) 49-51 s; BSF fit
-      18-19 s; section 4 metrics 3.3-3.7 s per featurizer; activation caching 8-9 s per checkpoint (CPU). About 1.49M
-      training and 0.15M held-out activations per model.
-    - **Concurrency (random-tensor step benchmarks).** Three MPS processes plus two 2-thread CPU processes (the runner's
-      default) give about 2.3× the SAE + BSF step throughput of one MPS process. Five CPU processes give 1.2×.
-    - **Projection.** About 9-11 h for B1 + B3 + B4 with the default workers (B1 about 15 min; then 15 one-model jobs:
-      about 2.2-2.7 h on an MPS worker, 4-5 h on a CPU worker). For comparison: 15-19 h on CPU workers only, 21-26 h
-      with one MPS process.
-    - **Untested parts of the projection.** The selected l changes the step time; only l = 4 was timed. The end-to-end
-      runner throughput could not be measured: the laptop went into lid-closed sleep on battery during the timing run,
-      and the affected numbers are excluded.
-    - **Conditions.** The run needs AC power and an open lid. The runner holds a `caffeinate` assertion and warns on
-      battery.
-    - **No reduction is needed.** The frozen text has no board reduction rule: section 6's cost guard covers G5 only,
-      and section 6.2 already foresaw about 33 h on the laptop.
-    - **Modal alternative (not planned).** Extrapolated from section 6.2's A100 assumption, it would cost about $17-24
-      (about 1-1.5 h on 8-10 containers). That is more than what is left of the `sae_bsf` cap, and it would need
-      David's "go".
+10. **Compute (cost only; no data examined).** On Modal, `modal_apps/run_featurizers_on_modal.py --experiment
+    prereg03_boards` (plan: `src/featurizers/board_modal_launch_plan.py`). The schedule is unchanged; only where it
+    runs changes.
+    - **Jobs.** Each job is one A100-40GB container with 8 cores and 32 GiB, running several processes of
+      `scripts/train_featurizers_on_board_checkpoints.py` at once.
+      - **B12:** B1 for the 5 seed-0 models in parallel, then B2 (the selection) once.
+      - **B34:** ten chunks of 81 (model, checkpoint) pairs, launched after B12, at most 10 GPUs at once. Each chunk's
+        pairs are split round-robin over P processes. A process whose checkpoints include step 20,000 also fits B4
+        there.
+    - **Resumable.** A finished fit is never redone. The volume is committed every 60 s, and the launch is detached, so
+      a laptop that sleeps cannot stop the jobs.
+    - **Timing run first (the smoke test).** It runs on the untrained step-0 checkpoints only, at the real sizes on
+      CUDA, with 1, 2 and 4 processes per A100. It measures the per-pair time and picks P. Its outputs are written
+      outside the real results folder, and no metric value is printed or read.
+    - **Estimate before the timing run** (extrapolated from section 6.2's assumption): about $12 typical and $20
+      worst case for B1-B4; about 40 min wall clock; timing run $1.82 worst case.
+    - **Budget item:** `board_sae_bsf`, cap $35 (proposed). The measured estimate goes to David before the go.
+    - **Laptop timing**, for the record (`results/featurizers_board_timing/laptop_timing_summary.json`, untrained
+      step 0, l = 4, one MPS process): SAE fit 49-51 s, BSF fit 18-19 s, metrics 3.3-3.7 s per featurizer, caching
+      8-9 s per checkpoint. The local runner (`scripts/run_board_featurizer_schedule_locally.py`, about 9-11 h)
+      remains as a fallback.

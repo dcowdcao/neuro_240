@@ -213,7 +213,10 @@ def test_smoke_and_timing_jobs():
     from src.featurizers.prereg08_plan import prereg08_jobs, prereg08_stage2_jobs
 
     prereg08 = prereg08_jobs() + prereg08_jobs(smoke=True) + prereg08_stage2_jobs("bsf3_l16_cal5")
-    assert set(launcher.OPERATIONS) == {j.operation for j in plan.preregistered_jobs() + smoke + timing + prereg08}
+    from src.featurizers.board_modal_launch_plan import board_jobs, board_timing_jobs
+
+    boards = board_jobs() + board_timing_jobs()  # pre-registration 03 Amendment 2 (Modal A100s)
+    assert set(launcher.OPERATIONS) == {j.operation for j in plan.preregistered_jobs() + smoke + timing + prereg08 + boards}
 
 
 # ----------------------------------------------------------------------------------------- estimate arithmetic
