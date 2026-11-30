@@ -358,7 +358,8 @@ def render_modular_arithmetic_video(payload: dict, output_path: Path, view: str 
                 "short. Thin dark line: plain-addition order 0→…→12 (the number line).\n"
                 "Each checkpoint embedded on its own, aligned to the previous one. " + INTERPOLATION_NOTE,
                 fontsize=9, color="#5f6368", va="center")
-    step_text = figure.text(0.97, 0.975, "", fontsize=14, ha="right", fontweight="bold")
+    # on the row of the (short) first subtitle line, so a long title never runs into it
+    step_text = figure.text(0.97, 0.935, "", fontsize=14, ha="right", va="center", fontweight="bold")
 
     artists = []
     for row, site in enumerate(sites):
