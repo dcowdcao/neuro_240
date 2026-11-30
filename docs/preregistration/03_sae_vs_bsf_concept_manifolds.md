@@ -467,8 +467,8 @@ l = 8 estimate, and the worst case is set by l = 32. No featurizer was fit to a 
 computed or read. Blocks are launched separately, each checked against the remaining `sae_bsf` cap ($25).
 
 ### Amendment 2 (2026-11-30): boards on the map-forcing models (pre-registration 07)
-**Status: DRAFT, to be committed before any board featurizer is fit.** Drafted by Claude Code for the lead and David.
-The fitting scripts refuse to run while this section contains the word DRAFT
+**Status: FROZEN** (2026-11-30, David: "please do that then. you have my permission to run the job on modal"; tag `prereg-03-amendment-2-frozen`). Committed after the timing run (untrained step-0 models only) and before any board featurizer was fit to a trained model. Drafted by Claude Code for the lead and David.
+The fitting scripts refuse to run until this section is committed in final form
 (`scripts/train_featurizers_on_board_checkpoints.py`, `board_amendment_status`).
 
 **Why now.** Decision 3 at freeze deferred B1-B4 until a board model forms a map at the embedding site, to be added
@@ -594,6 +594,10 @@ frozen.
       outside the real results folder, and no metric value is printed or read.
     - **Estimate before the timing run** (extrapolated from section 6.2's assumption): about $12 typical and $20
       worst case for B1-B4; about 40 min wall clock; timing run $1.82 worst case.
+    - **Measured** (the timing run, $0.59; `results/featurizers_board_timing/modal_a100_timing_run.json`): per (model,
+      checkpoint) per process 23.5 s with 1 process, 34.6 s with 2, 56.7 s with 4. Four processes per A100 give the
+      highest throughput (0.071 pairs per second). The real run: $10.15 typical, $17.03 worst case, about 25 min wall
+      clock.
     - **Budget item:** `board_sae_bsf`, cap $35 (proposed). The measured estimate goes to David before the go.
     - **Laptop timing**, for the record (`results/featurizers_board_timing/laptop_timing_summary.json`, untrained
       step 0, l = 4, one MPS process): SAE fit 49-51 s, BSF fit 18-19 s, metrics 3.3-3.7 s per featurizer, caching
