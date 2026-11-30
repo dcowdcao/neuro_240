@@ -459,7 +459,7 @@ def build_train_and_heldout_edge_test_sets(
     }
 
 
-# --------------------------------------------------------------------------- sparse-observation format (pre-registration 05 DRAFT)
+# --------------------------------------------------------------------------- sparse-observation format (pre-registration 07 DRAFT)
 #
 # The same random walks, but each INTERMEDIATE square token s_1 .. s_{L-1} is shown only with probability p
 # (independently per square); the start square s_0 and the final square s_L are always shown. Hidden squares are

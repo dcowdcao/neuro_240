@@ -1,4 +1,7 @@
-# Pre-registration 05: Map-forcing with sparse-observation board walks (8×8)
+# Pre-registration 07: Map-forcing with sparse-observation board walks (8×8)
+
+**Numbering note (2026-11-29):** drafted as "pre-registration 05"; renumbered 07 before freezing because
+`05_pythia_calendar_circle_formation.md` (committed earlier, frozen) already holds 05. No content changed.
 
 **Status:** DRAFT, not frozen. Nothing in it has been approved. It becomes binding when the lead commits it with
 the code it names, sets `preregistered: true` in `configs/board_map_forcing_8x8.yaml` in the same commit, and tags

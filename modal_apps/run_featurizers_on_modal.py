@@ -591,14 +591,27 @@ def _read_volume_state_from_volume(output_dir: str, gate_checkpoint_dirs: list[s
     metric files under output_dir, and which gate checkpoint dirs exist."""
     from src.featurizers.modal_launch_plan import VolumeState
 
+    def with_rate_limit_retries(call, attempts: int = 8, first_wait_seconds: float = 5.0):
+        """Modal rate-limits Volume listings (ResourceExhaustedError) when the volume is busy; back off and retry."""
+        for attempt in range(attempts):
+            try:
+                return call()
+            except modal.exception.ResourceExhaustedError:
+                if attempt == attempts - 1:
+                    raise
+                wait = first_wait_seconds * 2 ** attempt
+                print(f"[featurizers-modal] volume listing rate-limited; retrying in {wait:.0f} s", flush=True)
+                time.sleep(wait)
+
     def names(path: str) -> list[str]:
         try:
-            return [Path(entry.path).name for entry in results_volume.listdir(path)]
+            return with_rate_limit_retries(lambda: [Path(entry.path).name for entry in results_volume.listdir(path)])
         except (FileNotFoundError, modal.exception.NotFoundError):
             return []
 
     try:
-        selection = json.loads(b"".join(results_volume.read_file(f"{output_dir}/sparsity_selection.json")))
+        selection = json.loads(with_rate_limit_retries(
+            lambda: b"".join(results_volume.read_file(f"{output_dir}/sparsity_selection.json"))))
         selected = int(selection["selected_active_blocks"])
     except (FileNotFoundError, modal.exception.NotFoundError):
         selected = None
