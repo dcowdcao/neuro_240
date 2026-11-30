@@ -90,16 +90,17 @@ def test_refuses_when_item_cap_would_be_exceeded(tmp_path):
     assert check_launch_within_budget("gate", 18.30, ledger_path=ledger)  # exactly at the cap is allowed
 
 
-def test_refuses_when_total_minus_reserve_would_be_exceeded(tmp_path):
+def test_reserve_is_a_soft_limit_but_the_absolute_budget_is_hard(tmp_path):
     big_spend = "| 2026-12-03 | big | something large | Modal / H100 | 9 h | $95.00 | $95.00 | $96.20 | |"
     ledger = write_ledger(tmp_path, [BILLED_GATE, big_spend])
-    # gate: 1.20 + 4.00 is far below its $20 cap, but 96.20 + 4.00 > 250 - 150 (scenario pinned to a $150 reserve).
-    with pytest.raises(BudgetExceededError, match="reserve"):
-        check_launch_within_budget("gate", 4.0, reserve_usd=150.0, ledger_path=ledger)
-    assert check_launch_within_budget("gate", 3.80, reserve_usd=150.0, ledger_path=ledger)
-    with pytest.raises(BudgetExceededError, match="reserve"):
-        check_launch_within_budget("gate", 3.80, total_budget_usd=249.0, reserve_usd=150.0, ledger_path=ledger)
-
+    # gate: 1.20 + 4.00 is far below its $20 cap; 96.20 + 4.00 > 250 - 150 dips into a $150 reserve: a WARNING, not a refusal
+    check = check_launch_within_budget("gate", 4.0, reserve_usd=150.0, ledger_path=ledger)
+    assert check.violations == [] and check.warnings and "soft limit" in check.warnings[0]
+    assert any("WARNING" in line for line in check.summary_lines())
+    assert check_launch_within_budget("gate", 3.80, reserve_usd=150.0, ledger_path=ledger).warnings == []
+    # the absolute total budget stays a hard limit
+    with pytest.raises(BudgetExceededError, match="absolute"):
+        check_launch_within_budget("gate", 4.0, total_budget_usd=100.0, reserve_usd=0.0, ledger_path=ledger)
 
 def test_compute_budget_check_does_not_raise_but_lists_violations(tmp_path):
     ledger = write_ledger(tmp_path, [BILLED_SMOKE])

@@ -193,16 +193,28 @@ class BudgetCheck:
 
     @property
     def violations(self) -> list[str]:
+        """HARD limits (the launch is refused): the item's cap, and the absolute total budget (it cannot be refilled).
+        The usable total after the reserve is a SOFT limit (David, 2026-11-30): see `warnings`."""
         problems = []
         if self.item_remaining_after_launch_usd < -1e-9:
             problems.append(
                 f"item {self.item!r}: spent ${self.spent_on_item_usd:.2f} + estimate ${self.estimated_cost_usd:.2f}"
                 f" > hard cap ${self.item_cap_usd:.2f}")
-        if self.usable_total_remaining_after_launch_usd < -1e-9:
+        if self.total_spent_usd + self.estimated_cost_usd > self.total_budget_usd + 1e-9:
             problems.append(
                 f"total: spent ${self.total_spent_usd:.2f} + estimate ${self.estimated_cost_usd:.2f} > "
-                f"${self.total_budget_usd:.2f} budget - ${self.reserve_usd:.2f} reserve")
+                f"the absolute ${self.total_budget_usd:.2f} budget")
         return problems
+
+    @property
+    def warnings(self) -> list[str]:
+        """SOFT limit (David, 2026-11-30: 'a strong recommendation', never a stop): the usable total after the reserve."""
+        if self.usable_total_remaining_after_launch_usd < -1e-9:
+            return [f"WARNING (soft limit, not refused): spent ${self.total_spent_usd:.2f} + estimate "
+                    f"${self.estimated_cost_usd:.2f} > ${self.total_budget_usd:.2f} budget - ${self.reserve_usd:.2f} "
+                    f"reserve; this launch dips into the reserve by "
+                    f"${-self.usable_total_remaining_after_launch_usd:.2f}. Tell David."]
+        return []
 
     def summary_lines(self) -> list[str]:
         return [
@@ -212,6 +224,7 @@ class BudgetCheck:
             f"(usable ${self.usable_total_usd:.2f} after the ${self.reserve_usd:.2f} reserve), "
             f"remaining usable after this launch ${self.usable_total_remaining_after_launch_usd:.2f}",
             f"ledger rows still 'pending' (counted at their estimate): {self.num_pending_rows}",
+            *self.warnings,
         ]
 
 
@@ -251,7 +264,8 @@ def check_launch_within_budget(
     reserve_usd: float = RESERVE_USD,
     ledger_path: Path = COMPUTE_LEDGER_PATH,
 ) -> BudgetCheck:
-    """Raise BudgetExceededError if the launch would exceed the item's hard cap or the usable total budget."""
+    """Raise BudgetExceededError if the launch would exceed the item's hard cap or the absolute total budget.
+    Exceeding the usable total after the reserve only adds a warning (soft limit, David 2026-11-30)."""
     check = compute_budget_check(
         item, estimated_cost_usd, total_budget_usd, reserve_usd=reserve_usd, ledger_path=ledger_path
     )
