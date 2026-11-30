@@ -279,20 +279,11 @@ def extrapolate_full_run_minutes(checkpoint_timing: list[dict], total_seconds: f
 
 def estimated_wall_clock_minutes(runs: list[dict], max_containers: int = MAX_CONCURRENT_CONTAINERS,
                                  worst_case: bool = False) -> float:
-    """Wall clock of the launch when at most `max_containers` run at once (the Modal account allows 10 GPUs
-    account-wide, COMPUTE_LEDGER.md; this app uses 8): runs start in launch order, each as soon as a container frees
-    (greedy list scheduling). 20 C2 runs = waves of 8, 8 and 4."""
-    import heapq
+    """Wall clock with at most `max_containers` at once (the account allows 10 GPUs account-wide, COMPUTE_LEDGER.md):
+    greedy list scheduling in launch order (src/utils/modal_wall_clock.py). 20 C2 runs = waves of 8, 8 and 4."""
+    from src.utils.modal_wall_clock import estimated_wall_clock_minutes as shared_estimate
 
-    slots = [0.0] * min(max_containers, len(runs))
-    heapq.heapify(slots)
-    finish = 0.0
-    for run in runs:
-        start = heapq.heappop(slots)
-        end = start + (run["worst_case_minutes"] if worst_case else run["expected_minutes"])
-        finish = max(finish, end)
-        heapq.heappush(slots, end)
-    return finish
+    return shared_estimate(runs, max_containers, worst_case=worst_case)
 
 
 def wall_clock_line(runs: list[dict]) -> str:
