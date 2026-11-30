@@ -1,14 +1,14 @@
 # Circle formation during pretraining: EleutherAI/pythia-160m
 
-Pre-registration 05. 48 of 154 checkpoints analyzed (steps 0 to 143000) - **INTERIM**: the pre-registered decision uses all 154. Primary site L7; a checkpoint is CIRCLE when C1, C2 and C3 all pass.
+Pre-registration 05. 154 of 154 checkpoints analyzed (steps 0 to 143000). Primary site L7; a checkpoint is CIRCLE when C1, C2 and C3 all pass.
 
 Formation step F / behaviour step A = first of 5 consecutive checkpoints that are CIRCLE / have sequence-continuation exact match >= 0.9.
 
 | concept | formation step F | behaviour step A | order | first CIRCLE checkpoint | CIRCLE at every later checkpoint from | CIRCLE in last 20 | half-rise: cyclic fit | half-rise: continuation | best continuation accuracy |
 |---|---|---|---|---|---|---|---|---|---|
-| months | 1000 | 60000 | GEOMETRY_FIRST | 1000 | 135000 | 75% | 2000 | 7000 | 1.00 |
-| days_of_week | never | never | NEITHER | never | never | 0% | 2000 | 5000 | 1.00 |
-| number_words | never | 20000 | BEHAVIOUR_FIRST | never | never | 0% | 1000 | 4000 | 1.00 |
+| months | 1000 | 56000 | GEOMETRY_FIRST | 1000 | 133000 | 90% | 2000 | 7000 | 1.00 |
+| days_of_week | never | never | NEITHER | 59000 | never | 0% | 2000 | 5000 | 1.00 |
+| number_words | never | 24000 | BEHAVIOUR_FIRST | never | never | 0% | 1000 | 4000 | 1.00 |
 
 ## Final analyzed checkpoint (step 143000), L7
 
@@ -32,7 +32,7 @@ Formation step F / behaviour step A = first of 5 consecutive checkpoints that ar
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | months | 2000 | 1000 | 1000 | 1000 | 1000 | 1000 | 1000 | 2000 | 2000 | 2000 | 2000 | 1000 | 1000 |
 | days_of_week | 2000 | 2000 | 1000 | 1000 | 1000 | 1000 | 2000 | 2000 | 1000 | 1000 | 1000 | 1000 | 1000 |
-| number_words | 2000 | 1000 | 1000 | 1000 | 1000 | 1000 | 128 | 1000 | 1000 | 512 | 512 | 256 | 256 |
+| number_words | 1000 | 1000 | 1000 | 1000 | 1000 | 1000 | 128 | 1000 | 1000 | 512 | 512 | 256 | 256 |
 
 ## Without a BOS token (L7; secondary check)
 
