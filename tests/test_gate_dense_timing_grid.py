@@ -67,18 +67,19 @@ def test_dense_schedule_and_step_cap(dense_runs):
         assert config["geometry_every_steps"] is None and config["save_weights_every_evaluation"] is True
         assert config["save_full_weights_with_tied_storage_once"] is True
         if run["condition"].startswith("T-"):
-            assert config["early_stopping"] is True and config["num_steps"] == 1500
+            assert config["early_stopping"] is True and config["num_steps"] == 1200
             assert config["early_stopping_patience_evaluations"] == 5 and config["early_stopping_min_steps"] == 200
         else:  # fixed-length controls: no matched-treatment lookup, so no volume read at launch
-            assert config["early_stopping"] is False and config["num_steps"] == 1000
+            assert config["early_stopping"] is False and config["num_steps"] == 700
             assert config["num_steps"] != NUM_STEPS_FROM_MATCHED_TREATMENT
             assert "matched_treatment_run" not in config["extra"]
 
 
 def test_grid_minutes_match_the_cost_script(dense_runs):
-    from scripts.estimate_gate_dense_timing_cost import TREATMENT_BLOCKS, control_block, price_blocks
+    from scripts.estimate_gate_dense_timing_cost import PROPOSED_STEP_CAP, price_blocks, proposed_blocks
 
-    priced = price_blocks(TREATMENT_BLOCKS + [control_block("months", [0, 1], 1000)], 1500)
+    priced = price_blocks(proposed_blocks(), PROPOSED_STEP_CAP)
+    assert priced["billing_margin"] == 1.21 and priced["totals"]["runs"] == 22
     minutes = {(block["block"].split()[0], condition): v for block in priced["blocks"]
                for condition, v in block["conditions"].items()}
     for run in dense_runs:
@@ -91,7 +92,7 @@ def test_grid_minutes_match_the_cost_script(dense_runs):
 def test_launch_estimate_is_under_the_target(dense_runs):
     summary = estimate_summary(dense_runs)
     assert summary["runs"] == 22
-    assert summary["worst_case_total_usd"] <= 12.5 and summary["total_usd"] <= 10.0
+    assert summary["worst_case_total_usd"] <= 12.0 and summary["total_usd"] <= 10.0
     assert MAX_CONCURRENT_CONTAINERS == 8
     assert estimated_wall_clock_minutes(dense_runs, MAX_CONCURRENT_CONTAINERS, worst_case=True) < 60
 
