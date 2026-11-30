@@ -99,7 +99,8 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     <h1>Manifold Trajectory Explorer</h1>
     <p>How representations change at every saved training checkpoint: GPT-2's month and day circles under LoRA and full
       fine-tuning (also re-trained with dense checkpoints), the board models' square maps (dense walks, and map-forcing walks
-      in which half the squares are hidden), and GPT-2's numbers 0–12 while it is fine-tuned on addition mod 13.
+      in which half the squares are hidden), the same board walks fine-tuned into GPT-2 small, and GPT-2's numbers 0–12
+      while it is fine-tuned on addition mod 13.
       Pick a run, then drag the slider or press play. PCA, MDS and UMAP of the same checkpoint are shown side by side.
       <b>Every view here is raw activations</b>: the model's own residual-stream vectors, before any SAE or BSF.</p>
   </header>
@@ -111,17 +112,20 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
         <button id="tab-gate_dense_timing" aria-pressed="false">Calendar (dense checkpoints)</button>
         <button id="tab-board" aria-pressed="false">Board models</button>
         <button id="tab-board_map_forcing" aria-pressed="false">Board models (map-forcing)</button>
+        <button id="tab-board_lora_gpt2" aria-pressed="false">Boards on GPT-2 (LoRA / full)</button>
         <button id="tab-modular_arithmetic" aria-pressed="false">mod-13</button>
       </div>
     </div>
     <div class="field" data-for="gate"><label for="sel-run">Run</label><select id="sel-run"></select></div>
     <div class="field" data-for="board" hidden><label for="sel-topology">Board</label><select id="sel-topology"></select></div>
+    <div class="field" data-for="exp:board_lora_gpt2" hidden><label for="sel-board-method">Method</label><select id="sel-board-method"></select></div>
     <div class="field" data-for="modular" hidden><label for="sel-arm">Arm</label><select id="sel-arm"></select></div>
     <div class="field" data-for="modular" hidden><label for="sel-method">Method</label><select id="sel-method"></select></div>
     <div class="field"><label for="sel-seed">Seed</label><select id="sel-seed"></select></div>
     <div class="field" data-for="gate" id="field-concept" hidden><label for="sel-concept">Concept</label><select id="sel-concept"></select></div>
     <div class="field" data-for="gate modular"><label for="sel-view">Points</label><select id="sel-view"></select></div>
-    <div class="field" data-for="board" hidden><label for="sel-site">Layer</label><select id="sel-site"></select></div>
+    <div class="field" data-for="exp:board exp:board_map_forcing" hidden><label for="sel-site">Layer</label><select id="sel-site"></select></div>
+    <div class="field" data-for="exp:board_lora_gpt2" hidden><label for="sel-lora-site">Layer</label><select id="sel-lora-site"></select></div>
     <div class="field" data-for="modular" hidden><label for="sel-mod-site">Layer</label><select id="sel-mod-site"></select></div>
     <div class="field"><label>Picture</label>
       <div class="tabs" role="group" aria-label="Picture dimensions">
@@ -180,7 +184,8 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       <div><dt>CKA vs base</dt><dd>Similarity of the whole month (or day) geometry to untrained GPT-2, ignoring rotation and scale (1 = unchanged).</dd></div>
       <div><dt>Swapped-calendar accuracy</dt><dd>Exact-match accuracy on held-out test sentences whose answer differs between the swapped and the real calendar (the critical items).</dd></div>
       <div><dt>Dense checkpoints (calendar, dense tab)</dt><dd>The calendar runs re-trained to time the geometry against the accuracy (pre-registration 09): a checkpoint every 10 steps up to step 200, every 25 up to 500, then every 50 until early stopping (at most 1,200). The slider and playback move one checkpoint at a time, so equal distances are not equal training time: read the step printed with every frame.</dd></div>
-      <div><dt>Own-board ρ, margin, selected</dt><dd>RSA of the 64 square representations with the model's own board distance; margin = own ρ minus the best of the other four boards; "selected" = the margin is positive with its 95% bootstrap lower bound above 0 and permutation p ≤ 0.01 (pre-registered).</dd></div>
+      <div><dt>Own-board ρ, margin, selected</dt><dd>RSA of the 64 square representations with the model's own board distance; margin = own ρ minus the best of the other four boards; "selected" = the margin is positive with its 95% bootstrap lower bound above 0 and permutation p ≤ 0.01 (pre-registered). In the GPT-2 boards tab, ρ and the margin are shown at the chosen layer at every checkpoint; the selection test was run at L7 and the embedding at every checkpoint, and at the other layers only at steps 0 and 3,000.</dd></div>
+      <div><dt>Boards on GPT-2 (pre-registration 10)</dt><dd>Pretrained GPT-2 small fine-tuned for 3,000 steps on the map-forcing walks of the "Board models (map-forcing)" tab, with LoRA rank 16 or full fine-tuning (one seed each). The 64 squares are 64 brand-new tokens with no pretrained meaning; LoRA also trains their 64 embedding rows, so the embedding can change. A square's point is its mean residual vector over every occurrence of its token in the validation walks. Held-out moves are tested as the final move of a walk (the pre-registered test) and in the middle of a walk. 20% of training rows were WikiText, to prevent forgetting. L7 is the pre-registered layer; L11 is shown as a late layer.</dd></div>
       <div><dt>Seam difference</dt><dd>Own-board ρ minus the seam partner's ρ (cylinder vs Möbius, torus vs Klein bottle), on only the square pairs whose distance differs between the two gluings.</dd></div>
       <div><dt>Held-out moves</dt><dd>Moves along board edges never seen in training but inferable by going around a square. Chance is 1/64.</dd></div>
       <div><dt>Ring order (mod-13 tab)</dt><dd>The thick grey loop joins the numbers 0→1→…→12→0. In addition mod 13, 12 + 1 = 0, so on a mod-13 ring the closing segment 12→0 (dashed) is as short as the others. Each number has its own colour on a colour wheel, so 12 and 0 get neighbouring colours; the numbers are also written beside the points.</dd></div>
@@ -191,15 +196,15 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     </dl>
   </div>
 
-  <p class="note">Each checkpoint is embedded on its own (seed 0) and aligned to the previous checkpoint by rotation or reflection; each frame is rescaled to the same size, so shrinking from weight decay is hidden. During playback, positions between saved checkpoints are interpolated. These pictures are descriptive: the pre-registered decisions use the full-dimensional metrics listed beside the chart. GPT-2 calendar runs: layer 7 (residual stream after block 6); checkpoints every 100 training steps until early stopping (dense tab: every 10 steps to 200, every 25 to 500, then every 50). Board runs: 54 checkpoints over 20,000 steps (pre-registration 02 on the laptop; map-forcing, pre-registration 07, on Modal A100s). mod-13 runs (pre-registration 04): 3,000 steps; pictures at the 19 checkpoints with saved activations (step 0, every 100 to 500, then every 200, and 3,000), metrics in the chart at all 46.</p>
+  <p class="note">Each checkpoint is embedded on its own (seed 0) and aligned to the previous checkpoint by rotation or reflection; each frame is rescaled to the same size, so shrinking from weight decay is hidden. During playback, positions between saved checkpoints are interpolated. These pictures are descriptive: the pre-registered decisions use the full-dimensional metrics listed beside the chart. GPT-2 calendar runs: layer 7 (residual stream after block 6); checkpoints every 100 training steps until early stopping (dense tab: every 10 steps to 200, every 25 to 500, then every 50). Board runs: 54 checkpoints over 20,000 steps (pre-registration 02 on the laptop; map-forcing, pre-registration 07, on Modal A100s). Boards on GPT-2 (pre-registration 10): 20 checkpoints over 3,000 steps, on Modal A100s. mod-13 runs (pre-registration 04): 3,000 steps; pictures at the 19 checkpoints with saved activations (step 0, every 100 to 500, then every 200, and 3,000), metrics in the chart at all 46.</p>
 </div>
 
 <script>
 (() => {
   const METHODS = ["pca", "mds", "umap"];
   // tab ids are tab-<experiment>; data in data/<experiment>/. Tabs of one group share their controls and panes.
-  const EXPERIMENTS = ["gate", "gate_dense_timing", "board", "board_map_forcing", "modular_arithmetic"];
-  const GROUP = { gate: "gate", gate_dense_timing: "gate", board: "board", board_map_forcing: "board", modular_arithmetic: "modular" };
+  const EXPERIMENTS = ["gate", "gate_dense_timing", "board", "board_map_forcing", "board_lora_gpt2", "modular_arithmetic"];
+  const GROUP = { gate: "gate", gate_dense_timing: "gate", board: "board", board_map_forcing: "board", board_lora_gpt2: "board", modular_arithmetic: "modular" };
   const RUN_PREFIX = { gate: "seeds", gate_dense_timing: "dense_timing" };
   const COND = { "T-lora4": "LoRA rank 4", "T-lora16": "LoRA rank 16", "T-lora64": "LoRA rank 64", "T-full": "Full fine-tuning",
     "NC-true-full": "Control: real calendar, full FT", "NC-true-lora64": "Control: real calendar, LoRA 64",
@@ -218,6 +223,10 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
                          controls: [["NC-true-full", "months"], ["NC-true-lora64", "months"]] },
   };
   const TOPO = { flat_grid: "Flat grid", cylinder: "Cylinder", mobius: "Möbius band", torus: "Torus", klein_bottle: "Klein bottle" };
+  const LORA_SITE = { "blocks.0.hook_resid_pre": "Embedding", "blocks.6.hook_resid_post": "L7 (pre-registered site)", "blocks.10.hook_resid_post": "L11 (late layer)" };
+  const LORA_METHOD = { lora16: "LoRA rank 16", full: "Full fine-tuning" };
+  const UNTWISTED_TWIN = { mobius: "cylinder", klein_bottle: "torus" };
+  const boardSite = () => state.exp === "board_lora_gpt2" ? $("sel-lora-site").value : $("sel-site").value;
   const SITE = { "blocks.0.hook_resid_pre": "Embedding (pre-registered site)", "blocks.0.hook_resid_post": "After layer 1", "blocks.1.hook_resid_post": "After layer 2" };
   const MOD_ARM = { mod13: "mod 13 (a + b mod 13)", plain_addition: "Line control: plain addition (a + b)", scrambled_table: "Control: scrambled table" };
   const MOD_METHOD = { lora4: "LoRA rank 4", lora16: "LoRA rank 16", lora64: "LoRA rank 64", full: "Full fine-tuning" };
@@ -331,7 +340,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
         pane.labels = p.labels; pane.hover = p.labels.map((s) => `number ${s}`); pane.n = p.labels.length; pane.hi = new Set();
         pane.colors = p.labels.map((_, k) => numColor(k, pane.n));
       } else {
-        pane.emb = p.embeddings[`${$("sel-site").value}|${m}|3d`];
+        pane.emb = p.embeddings[`${boardSite()}|${m}|3d`];
         const seam = new Set(p.seam_edges.map((e) => e.join("-")));
         pane.normalEdges = p.edges.filter(([u, v]) => !seam.has(`${u}-${v}`));
         pane.seamEdges = p.edges.filter(([u, v]) => seam.has(`${u}-${v}`));
@@ -439,7 +448,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
         pane.pts = Array.from({ length: n }, (_, k) => el("circle", { class: "pt", r: 0.044, fill: numColor(k, n) }, svg));
         pane.lbls = p.labels.map((name) => { const t = el("text", { class: "lbl" }, svg); t.textContent = name; return t; });
       } else {
-        const site = $("sel-site").value; const emb = p.embeddings[`${site}|${m}`];
+        const site = boardSite(); const emb = p.embeddings[`${site}|${m}`];
         pane.emb = emb; const seam = new Set(p.seam_edges.map((e) => e.join("-")));
         pane.edges = p.edges.map(([u, v]) => ({ u, v, line: el("line", { class: seam.has(`${u}-${v}`) ? "edge seam" : "edge" }, svg) }));
         pane.pts = Array.from({ length: p.board_size * p.board_size }, (_, k) => el("circle", { class: "pt", r: 0.04, fill: boardColor(k, p.board_size) }, svg));
@@ -507,6 +516,15 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       return { steps: p.metric_steps, M: modularMetrics(p), s, log: false,
         marks: [["trained ≥ 90%", summary.accuracy_step], ["ring formed", summary.formation_step]] };
     }
+    if (state.exp === "board_lora_gpt2") {
+      const site = boardSite(), where = LORA_SITE[site].split(" (")[0], S = p.metrics_by_site[site];
+      const M = p.metrics.map((m, k) => ({ ...m, rho_at_layer: S[k].rho_own_board, margin_at_layer: S[k].margin }));
+      const s = [{ label: "accuracy, seen moves", key: "validation_accuracy", color: "--s1", dash: "" },
+        { label: "accuracy, held-out moves (final-move test)", key: "held_out_accuracy", color: "--s2", dash: "5 3" },
+        { label: `own-board ρ (${where})`, key: "rho_at_layer", color: "--s3", dash: "1.5 2.5" },
+        { label: `margin over the best other board (${where})`, key: "margin_at_layer", color: "--s4", dash: "8 3 2 3" }];
+      return { steps: p.steps, M, s, log: true, marks: [["90% accuracy", p.accuracy_step], ["map formed at L7", p.formation_step]] };
+    }
     const M = p.metrics;
     const s = [{ label: "accuracy, seen moves", key: "validation_accuracy", color: "--s1", dash: "" },
           { label: "accuracy, held-out moves", key: "held_out_accuracy", color: "--s2", dash: "5 3" },
@@ -532,7 +550,8 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       el("line", { x1: L, x2: W - R, y1: Y(yv), y2: Y(yv), stroke: css(yv === 0 && lo < -0.1 ? "--line" : "--grid") }, svg);
       const tx = el("text", { x: L - 6, y: Y(yv) + 4, "text-anchor": "end" }, svg); tx.textContent = yv.toFixed(2);
     }
-    const ticks = log ? [0, 100, 1000, 10000, 20000].filter((v) => v <= steps[steps.length - 1]) : niceTicks(steps[0], steps[steps.length - 1]);
+    const last = steps[steps.length - 1];
+    const ticks = log ? (last <= 5000 ? [0, 100, 300, 1000, 3000] : [0, 100, 1000, 10000, 20000]).filter((v) => v <= last) : niceTicks(steps[0], last);
     for (const xv of ticks) { const tx = el("text", { x: X(xv), y: H - 8, "text-anchor": "middle" }, svg); tx.textContent = xv >= 1000 ? `${xv / 1000}k` : xv; }
     for (const [label, step] of marks) {
       if (step == null) continue;
@@ -594,6 +613,20 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       if (m.ring_present != null) rows.push(["Ring present (pre-registered R1 and R2)", fmt(m.ring_present)]);
       if (m.min_probe_error_degrees != null) rows.push(["Circular probe error (descriptive)", `${fmt(m.min_probe_error_degrees, 1)}°`]);
       rows.push(["WikiText perplexity", fmt(m.wikitext_perplexity, 1)]);
+    } else if (state.exp === "board_lora_gpt2") {
+      const m = p.metrics[i], site = boardSite(), g = p.metrics_by_site[site][i], where = LORA_SITE[site].split(" (")[0];
+      rows.push(["Behaviour", null]);
+      rows.push(["Accuracy, seen moves", pct(m.validation_accuracy)]);
+      rows.push(["Accuracy, held-out moves (final-move test)", pct(m.held_out_accuracy)]);
+      if (p.seam_edges.length && m.held_out_seam_accuracy != null) rows.push(["  across a seam / not", `${pct(m.held_out_seam_accuracy)} / ${pct(m.held_out_non_seam_accuracy)}`]);
+      rows.push(["Accuracy, held-out move mid-path", pct(m.held_out_mid_path_accuracy)]);
+      rows.push(["WikiText perplexity", fmt(m.wikitext_perplexity, 1)]);
+      rows.push([`Board geometry at ${where}`, null]);
+      rows.push(["Own-board ρ", fmt(g.rho_own_board)]);
+      rows.push([`Margin over the best other board (${TOPO[g.best_other_board]})`, fmt(g.margin)]);
+      rows.push(["Own board selected (pre-registered test)", g.preregistered_test ? fmt(g.own_board_selected) : "tested at steps 0 and 3,000"]);
+      if (g.seam_difference != null) rows.push(["Seam difference vs partner", fmt(g.seam_difference)]);
+      for (const [k, v] of Object.entries(g.rho_by_candidate || {})) rows.push([`  ρ vs ${TOPO[k]}`, fmt(v)]);
     } else {
       const m = p.metrics[i];
       rows.push(["Accuracy, seen moves", pct(m.validation_accuracy)]);
@@ -629,7 +662,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     if (GROUP[state.exp] === "gate" && $("sel-run").value) runChoice[state.exp] = $("sel-run").value;
     state.exp = exp;
     for (const name of EXPERIMENTS) $(`tab-${name}`).setAttribute("aria-pressed", exp === name);
-    document.querySelectorAll("[data-for]").forEach((n) => { n.hidden = !n.dataset.for.split(" ").includes(group()); });
+    document.querySelectorAll("[data-for]").forEach((n) => { n.hidden = !n.dataset.for.split(" ").some((token) => token === group() || token === `exp:${state.exp}`); });
     $("boardkey").hidden = group() === "gate";
     if (VIEW_OPTIONS[group()]) {
       const view = $("sel-view"), keep = view.value || "centroids";
@@ -658,6 +691,8 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
   function fillBoardAndModularSelectors() {
     const top = $("sel-topology"); top.replaceChildren(...Object.entries(TOPO).map(([k, v]) => new Option(v, k))); top.value = "flat_grid";
     const site = $("sel-site"); site.replaceChildren(...Object.entries(SITE).map(([k, v]) => new Option(v, k))); site.value = "blocks.0.hook_resid_post";
+    const loraSite = $("sel-lora-site"); loraSite.replaceChildren(...Object.entries(LORA_SITE).map(([k, v]) => new Option(v, k))); loraSite.value = "blocks.6.hook_resid_post";
+    const boardMethod = $("sel-board-method"); boardMethod.replaceChildren(...Object.entries(LORA_METHOD).map(([k, v]) => new Option(v, k))); boardMethod.value = "lora16";
     const arm = $("sel-arm"); arm.replaceChildren(...Object.entries(MOD_ARM).map(([k, v]) => new Option(v, k))); arm.value = "mod13";
     const modSite = $("sel-mod-site"); modSite.replaceChildren(...Object.entries(MOD_SITE).map(([k, v]) => new Option(v, k)));
     fillMethods();
@@ -673,6 +708,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     let match;
     if (group() === "gate") { const [c, t] = $("sel-run").value.split("|"); match = (r) => r.condition === c && r.target === t; }
     else if (group() === "modular") match = (r) => r.arm === $("sel-arm").value && r.method === $("sel-method").value;
+    else if (state.exp === "board_lora_gpt2") match = (r) => r.topology === $("sel-topology").value && r.method === $("sel-board-method").value;
     else match = (r) => r.topology === $("sel-topology").value;
     const seeds = [...new Set(runs.filter(match).map((r) => r.seed))].sort((a, b) => a - b);
     return seeds.length ? seeds : [0, 1, 2];
@@ -685,6 +721,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
   function currentRunName() {
     if (group() === "gate") { const [c, t] = $("sel-run").value.split("|"); return `${RUN_PREFIX[state.exp]}__${c}__${t}__seed${$("sel-seed").value}`; }
     if (group() === "modular") return `main__${$("sel-arm").value}__${$("sel-method").value}__seed${$("sel-seed").value}`;
+    if (state.exp === "board_lora_gpt2") return `lean__${$("sel-topology").value}__${$("sel-board-method").value}__seed${$("sel-seed").value}`;
     return `${$("sel-topology").value}_seed${$("sel-seed").value}`;
   }
   function gateLook(p, dense) {
@@ -699,6 +736,21 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     if (p.arm === "mod13") return base + `Pre-registered result (04): <b>no ring</b> for any of the four methods. Every run learns its 119 trained facts (exact match near 100%) but not the 50 held-out facts (about 16–27%, below both the 90% bar and the 58% that elimination alone would give). Ring − line rises a little from −0.28 but stays below 0 throughout; it also rises in the scrambled control, mostly because ρ with the number line falls.` + lora;
     if (p.arm === "plain_addition") return base + `This is the <b>line control</b>: the same operands and frames, "mod 100" instead of "mod 13", and answers a + b, so nothing ever wraps. Plain addition does not straighten the line at L7: ρ with the number line falls a little here too (from 0.77 to about 0.64–0.72 by step 3,000), and ring − line stays below 0. Held-out sums stay far below the 90% bar (about 25–33%).` + lora;
     return base + `This is the <b>scrambled control</b>: the mod-13 prompts with answers from a fixed random table, so there is no arithmetic to learn and held-out answers cannot be worked out (it stays near 0%). Its trained facts are memorized like the others. ρ with the number line drops more here than in the other arms.` + lora;
+  }
+  // must match docs/findings/06_pretrained_gpt2_maps_boards_but_not_the_twisted_ones.md
+  function boardLoraLook(p) {
+    const dots = `Each dot is one of the 64 squares (its mean residual vector over the validation walks), coloured by its place on the board (column → hue, row → brightness); grey lines join squares one move apart and dashed lines are moves across a glued seam.`;
+    const general = `GPT-2 small fine-tuned on the same map-forcing walks as the "Board models (map-forcing)" tab, with 64 brand-new square tokens. ${dots} Pre-registered result (10): at L7 the <b>flat grid, cylinder and torus are mapped</b> (own board selected) with both LoRA rank 16 and full fine-tuning; the <b>Möbius band and the Klein bottle look like their untwisted twins</b> (cylinder and torus), the same wall the from-scratch models hit. The map lives in GPT-2's middle layers (selected at almost every layer from L1–L5 up to L11–L12), <b>not in the embedding</b>, except for LoRA on the torus. Switch the Layer between embedding, L7 and L11 to compare.`;
+    let specific;
+    if (UNTWISTED_TWIN[p.topology]) {
+      specific = `This board is not mapped: the squares look like a ${UNTWISTED_TWIN[p.topology]}, glued straight without the flip.`;
+      if (p.topology === "mobius" && p.method === "full") specific += ` With full fine-tuning the Möbius band does rank first at L7, just above the cylinder (ρ 0.774 vs 0.771 at step 3,000), but not significantly, so it is not selected.`;
+    } else {
+      const order = p.formation_step == null || p.accuracy_step == null ? "" : p.formation_step < p.accuracy_step ? `, before seen-move accuracy reached 90% (step ${p.accuracy_step})` : p.formation_step === p.accuracy_step ? `, at the same checkpoint as 90% seen-move accuracy` : `, after 90% seen-move accuracy (step ${p.accuracy_step})`;
+      specific = `This board is mapped at L7: the own board is selected from step ${p.formation_step}${order}.`;
+      if (p.topology === "torus" && p.method === "lora16") specific += ` This is the one run whose map is also selected in the embedding.`;
+    }
+    return `${general} <b>${specific}</b>`;
   }
   async function load() {
     stop(); const name = currentRunName(); const exp = state.exp;
@@ -725,6 +777,12 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       $("look").innerHTML = modularLook(p);
       const n = p.labels.length;
       $("boardkey").innerHTML = `<div class="keywrap"><div class="numkey">${p.labels.map((s, k) => `<i style="background:${numColor(k, n, "45%")}">${s}</i>`).join("")}</div><span>Number colours: a colour wheel, so 12 sits next to 0. Thick grey loop = ring order 0→…→12→0 (dashed: the 12→0 wrap); thin dark line = plain-addition order 0→…→12.</span></div>`;
+    } else if (exp === "board_lora_gpt2") {
+      $("run-title").textContent = `${TOPO[p.topology]} · ${LORA_METHOD[p.method]} · GPT-2 small · seed ${p.seed}`;
+      $("run-chip").textContent = `${p.steps.length} checkpoints · 3,000 steps · 64 new square tokens`;
+      $("run-chip2").textContent = p.formation_step != null ? `map formed at L7 at step ${p.formation_step}` : "own board not selected at L7";
+      $("look").innerHTML = boardLoraLook(p);
+      const n = p.board_size; $("boardkey").innerHTML = `<div class="keywrap"><div class="key">${Array.from({ length: n * n }, (_, k) => `<i style="background:${boardColor(k, n)}"></i>`).join("")}</div><span>Square colours: column → hue, row → brightness (row 0 darkest).</span></div>`;
     } else {
       const mapForcing = exp === "board_map_forcing";
       $("run-title").textContent = `${TOPO[p.topology]} · seed ${p.seed}` + (mapForcing ? " · map-forcing" : "");
@@ -748,8 +806,9 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     if (state.i >= p.steps.length - 1) { state.i = 0; }
     state.playing = true; $("btn-play").textContent = "❚❚ Pause";
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // ms held / ms tweening per checkpoint: board runs have 54 checkpoints, dense calendar runs 37-47, the others 6-19
-    const [holdMs, tweenMs] = group() === "board" ? [160, 260] : state.exp === "gate_dense_timing" ? [200, 300] : [450, 650];
+    // ms held / ms tweening per checkpoint: board runs have 54 checkpoints, dense calendar runs 37-47, the others 6-20
+    const [holdMs, tweenMs] = state.exp === "board_lora_gpt2" ? [350, 500] : group() === "board" ? [160, 260]
+      : state.exp === "gate_dense_timing" ? [200, 300] : [450, 650];
     let phase = "hold", t0 = performance.now();
     const tick = (now) => {
       if (!state.playing) return;
@@ -785,6 +844,8 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
   $("sel-concept").onchange = () => { state.concept = $("sel-concept").value; stop(); buildPanes(); drawChart(); render(); };
   $("sel-view").onchange = () => { stop(); buildPanes(); render(); };
   $("sel-site").onchange = () => { stop(); buildPanes(); render(); };
+  $("sel-board-method").onchange = () => { fillSeeds(); load(); };
+  $("sel-lora-site").onchange = () => { stop(); buildPanes(); drawChart(); render(); };
   $("sel-mod-site").onchange = () => { stop(); buildPanes(); drawChart(); render(); };
   $("btn-play").onclick = () => (state.playing ? (stop(), render()) : play());
   $("btn-prev").onclick = () => go(state.i - 1); $("btn-next").onclick = () => go(state.i + 1);
