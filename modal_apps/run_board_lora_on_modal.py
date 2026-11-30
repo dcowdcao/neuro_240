@@ -12,8 +12,10 @@ Refusals (before anything is sent to Modal):
   * --confirm-estimate-usd different from the printed WORST-CASE total;
   * a non-smoke launch from a dirty tracked tree;
   * --max-containers outside 1..10 (account-wide GPU limit; default 8).
-Timeouts are per run (its worst-case minutes, rounded up), so the worst case the guard checks is a true upper bound;
-at most --max-containers runs are in flight at once (enforced here, across the per-timeout function variants).
+Timeouts are per run (its worst-case minutes, rounded up), so the worst case the guard checks is a true upper bound.
+Runs with different timeouts are different function variants (.with_options), and Modal gives each variant its own
+container pool, so the cap is SPLIT across the variants (container_allocation: lean = 4 LoRA + 4 full containers), and
+every run is spawned at once: Modal queues them, so `modal run --detach` survives a closed laptop.
 
   .venv/bin/python -c "from modal_apps.run_board_lora_on_modal import dry_estimate; dry_estimate()"                  # lean
   .venv/bin/python -c "from modal_apps.run_board_lora_on_modal import dry_estimate; dry_estimate(smoke_test=True)"
@@ -55,7 +57,6 @@ HF_CACHE_DIR = "/hf_cache"
 SMOKE_TEST_SUFFIX = "_SMOKE_TEST"
 DEFAULT_GRID_PATH = "configs/board_lora_run_grid.yaml"
 LAUNCH_RECORDS_DIR = REPO_ROOT / "results" / "board_lora_launch_records"
-POLL_SECONDS = 10
 
 
 def pinned_requirements_for_container() -> list[str]:
@@ -218,16 +219,40 @@ def run_cost_usd(run: dict, worst_case: bool = False) -> float:
     return gpu_minutes_to_usd(run["worst_case_minutes"] if worst_case else run["expected_minutes"], A100_40GB_USD_PER_SECOND)
 
 
-def estimate_summary(runs: list[dict], max_containers: int = DEFAULT_MAX_CONTAINERS) -> dict:
+def container_allocation(runs: list[dict], max_containers: int) -> dict[int, int]:
+    """{timeout seconds: containers} for the per-timeout function variants: each variant >= 1, total <= max_containers,
+    shared out one at a time to the variant with the most runs per container (that can still use one)."""
+    groups: dict[int, int] = {}
+    for run in runs:
+        groups[timeout_seconds(run)] = groups.get(timeout_seconds(run), 0) + 1
+    if len(groups) > max_containers:
+        raise SystemExit(f"{len(groups)} different timeouts need at least {len(groups)} containers (cap {max_containers})")
+    allocation = {seconds: 1 for seconds in groups}
+    while sum(allocation.values()) < max_containers:
+        candidates = [seconds for seconds in groups if allocation[seconds] < groups[seconds]]
+        if not candidates:
+            break
+        allocation[max(candidates, key=lambda seconds: (groups[seconds] / allocation[seconds], seconds))] += 1
+    return allocation
+
+
+def estimated_wall_clock(runs: list[dict], max_containers: int, worst_case: bool = False) -> float:
+    """Minutes until the last run ends: each timeout group on its own share of the containers."""
     from src.utils.modal_wall_clock import estimated_wall_clock_minutes
 
+    allocation = container_allocation(runs, max_containers)
+    return max(estimated_wall_clock_minutes([r for r in runs if timeout_seconds(r) == seconds], containers, worst_case)
+               for seconds, containers in allocation.items())
+
+
+def estimate_summary(runs: list[dict], max_containers: int = DEFAULT_MAX_CONTAINERS) -> dict:
     return {"runs": len(runs), "typical_total_usd": round(sum(run_cost_usd(r) for r in runs), 2),
             "worst_case_total_usd": round(sum(run_cost_usd(r, True) for r in runs), 2),
             "typical_gpu_minutes": round(sum(r["expected_minutes"] for r in runs), 1),
             "worst_case_gpu_minutes": round(sum(r["worst_case_minutes"] for r in runs), 1),
-            "typical_wall_clock_minutes": round(estimated_wall_clock_minutes(runs, max_containers), 1),
-            "worst_case_wall_clock_minutes": round(estimated_wall_clock_minutes(runs, max_containers, worst_case=True), 1),
-            "max_containers": max_containers}
+            "typical_wall_clock_minutes": round(estimated_wall_clock(runs, max_containers), 1),
+            "worst_case_wall_clock_minutes": round(estimated_wall_clock(runs, max_containers, worst_case=True), 1),
+            "max_containers": max_containers, "containers_by_timeout_seconds": container_allocation(runs, max_containers)}
 
 
 def estimate_lines(runs: list[dict], max_containers: int = DEFAULT_MAX_CONTAINERS) -> list[str]:
@@ -238,7 +263,8 @@ def estimate_lines(runs: list[dict], max_containers: int = DEFAULT_MAX_CONTAINER
     lines += [f"TYPICAL ESTIMATE:    ${s['typical_total_usd']:.2f}  ({s['typical_gpu_minutes']:.1f} GPU-minutes)",
               f"WORST-CASE ESTIMATE: ${s['worst_case_total_usd']:.2f}  ({s['worst_case_gpu_minutes']:.1f} GPU-minutes; every run to "
               f"its timeout) <- --confirm-estimate-usd and the budget guard use this",
-              f"WALL CLOCK (<= {max_containers} containers at once): about {s['typical_wall_clock_minutes']:.0f} min typical, "
+              f"WALL CLOCK (<= {max_containers} containers at once, split by timeout "
+              f"{s['containers_by_timeout_seconds']}): about {s['typical_wall_clock_minutes']:.0f} min typical, "
               f"<= {s['worst_case_wall_clock_minutes']:.0f} min worst case"]
     return lines
 
@@ -299,38 +325,31 @@ def prepare_launch(*, grid: dict, smoke_test: bool, only: str, max_containers: i
     for line in budget.summary_lines():
         out("  " + line)
     require_clean_tree_unless_smoke_test(provenance, smoke_test)
-    violations = [v for v in budget.violations if v.startswith("item")]  # the usable-total limit is soft (ledger)
-    if violations:
-        raise SystemExit("Refusing to launch (budget guard): " + "; ".join(violations))
+    if budget.violations:  # hard limits: the item cap and the absolute total (the usable total is a soft warning)
+        raise SystemExit("Refusing to launch (budget guard): " + "; ".join(budget.violations))
     if not confirmation_matches_estimate(confirm_estimate_usd, summary["worst_case_total_usd"]):
         raise SystemExit(f"Not launching: pass --confirm-estimate-usd {summary['worst_case_total_usd']:.2f} (the WORST-CASE "
                          f"total; typical ${summary['typical_total_usd']:.2f}). Only do this after David has said 'go' for it.")
     return PreparedLaunch(runs, budget, budget_items[0], summary["typical_total_usd"], summary["worst_case_total_usd"])
 
 
-def run_with_container_cap(runs: list[dict], call_for, max_containers: int, poll_seconds: float = POLL_SECONDS,
-                           out=print) -> list[dict]:
-    """Start runs in order, never more than max_containers in flight; `call_for(run)` starts one (returns an object
-    with .get(timeout=...)). Returns results in run order (exceptions become failed results)."""
-    pending, results, queue = {}, {}, list(enumerate(runs))
-    while queue or pending:
-        while queue and len(pending) < max_containers:
-            index, run = queue.pop(0)
-            pending[index] = call_for(run)
-        for index in list(pending):
-            try:
-                result = pending[index].get(timeout=poll_seconds / max(1, len(pending)))
-            except TimeoutError:
-                continue
-            except Exception as error:  # noqa: BLE001 -- reported in the launch record
-                result = {"run_name": runs[index]["run_name"], "status": "failed", "error": f"{type(error).__name__}: {error}"}
-            del pending[index]
-            results[index] = result
-            wall = result.get("wall_clock_seconds")
-            out(f"  {result['run_name']}: {result['status']}" + (f", {wall / 60:.2f} min" if wall else f" ({result.get('error')})"))
-            if wall is not None and wall > 60 * runs[index]["worst_case_minutes"]:
-                out(f"  WARNING: {runs[index]['run_name']} took longer than its worst-case minutes: stop and tell David.")
-    return [results[i] for i in range(len(runs))]
+def spawn_and_collect(runs: list[dict], spawn_for, out=print) -> list[dict]:
+    """Spawn every run (`spawn_for(run)` returns a call with .get()), then collect the results in run order;
+    an exception becomes a failed result. The container cap is enforced by Modal per variant (container_allocation)."""
+    calls = [(run, spawn_for(run)) for run in runs]
+    out(f"spawned {len(calls)} run(s)")
+    results = []
+    for run, call in calls:
+        try:
+            result = call.get()
+        except Exception as error:  # noqa: BLE001 -- reported in the launch record
+            result = {"run_name": run["run_name"], "status": "failed", "error": f"{type(error).__name__}: {error}"}
+        results.append(result)
+        wall = result.get("wall_clock_seconds")
+        out(f"  {result['run_name']}: {result['status']}" + (f", {wall / 60:.2f} min" if wall else f" ({result.get('error')})"))
+        if wall is not None and wall > 60 * run["worst_case_minutes"]:
+            out(f"  WARNING: {run['run_name']} took longer than its worst-case minutes: stop and tell David.")
+    return results
 
 
 # ----------------------------------------------------------------------------------------------- local entrypoint
@@ -364,15 +383,10 @@ def main(grid: str = DEFAULT_GRID_PATH, smoke_test: bool = False, only: str = ""
         notes=f"est. = worst case (typical ${prepared.typical_usd:.2f}); launch record {record_path.relative_to(REPO_ROOT)}; "
               f"commit {provenance['git_commit'][:7]}")
     print(f"launch record: {record_path}\nledger row appended:\n  {ledger_row}")
-    variants = {}
-
-    def call_for(run: dict):
-        seconds = timeout_seconds(run)
-        if seconds not in variants:
-            variants[seconds] = run_one_board_lora_condition.with_options(timeout=seconds, max_containers=max_containers)
-        return variants[seconds].spawn(run["config"], smoke_test, provenance)
-
-    results = run_with_container_cap(prepared.runs, call_for, max_containers)
+    variants = {seconds: run_one_board_lora_condition.with_options(timeout=seconds, max_containers=containers)
+                for seconds, containers in container_allocation(prepared.runs, max_containers).items()}
+    print(f"containers by timeout (seconds): {container_allocation(prepared.runs, max_containers)}")
+    results = spawn_and_collect(prepared.runs, lambda run: variants[timeout_seconds(run)].spawn(run["config"], smoke_test, provenance))
     record.update(status="finished", results=results,
                   finished_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"))
     if smoke_test:

@@ -330,28 +330,39 @@ def test_launcher_refuses_a_draft_a_wrong_confirmation_a_dirty_tree_and_too_many
         _prepare(launcher, frozen, confirm_estimate_usd=worst, ledger_path=small_ledger)
 
 
-def test_container_cap_is_never_exceeded(launcher):
-    in_flight, peak = set(), [0]
+def test_the_container_cap_is_split_across_the_per_timeout_variants(launcher, grid):
+    lean = launcher.plan_board_lora_launch(grid, smoke_test=False, only="")
+    allocation = launcher.container_allocation(lean, 8)
+    assert sorted(allocation.values()) == [4, 4] and sum(allocation.values()) == 8  # LoRA-16 and full timeouts
+    for max_containers in range(2, 11):
+        assert sum(launcher.container_allocation(lean, max_containers).values()) <= max_containers
+    smoke = launcher.plan_board_lora_launch(grid, smoke_test=True, only="")
+    assert launcher.container_allocation(smoke, 8) == {300: 2}  # one 5-min timeout, two runs
+    uneven = [{"worst_case_minutes": 10.0}] * 9 + [{"worst_case_minutes": 20.0}]
+    assert launcher.container_allocation(uneven, 8) == {600: 7, 1200: 1}
+    with pytest.raises(SystemExit):
+        launcher.container_allocation(uneven, 1)
+    summary = launcher.estimate_summary(lean)
+    lora, full = (max(r["expected_minutes"] for r in lean if r["config"]["method"] == m) for m in ("lora", "full"))
+    assert summary["typical_wall_clock_minutes"] == pytest.approx(2 * full, abs=0.1)  # 5 full runs on 4 containers
 
+
+def test_every_run_is_spawned_and_failures_are_reported_not_raised(launcher):
     class FakeCall:
         def __init__(self, name):
-            self.name, self.polls = name, 0
+            self.name = name
 
-        def get(self, timeout):
-            self.polls += 1
-            if self.polls < 3:
-                raise TimeoutError
-            in_flight.discard(self.name)
-            return {"run_name": self.name, "status": "completed", "wall_clock_seconds": 1.0}
+        def get(self):
+            if self.name == "r1":
+                raise RuntimeError("container died")
+            return {"run_name": self.name, "status": "completed", "wall_clock_seconds": 60.0}
 
-    def call_for(run):
-        in_flight.add(run["run_name"])
-        peak[0] = max(peak[0], len(in_flight))
-        return FakeCall(run["run_name"])
-
-    runs = [{"run_name": f"r{i}", "worst_case_minutes": 1.0} for i in range(20)]
-    results = launcher.run_with_container_cap(runs, call_for, max_containers=8, poll_seconds=0.0, out=lambda _: None)
-    assert peak[0] == 8 and [r["run_name"] for r in results] == [f"r{i}" for i in range(20)]
+    spawned = []
+    runs = [{"run_name": f"r{i}", "worst_case_minutes": 2.0} for i in range(3)]
+    results = launcher.spawn_and_collect(runs, lambda run: spawned.append(run["run_name"]) or FakeCall(run["run_name"]),
+                                         out=lambda _: None)
+    assert spawned == ["r0", "r1", "r2"]
+    assert [r["status"] for r in results] == ["completed", "failed", "completed"] and "container died" in results[1]["error"]
 
 
 def test_launcher_imports_only_modal_and_the_standard_library_at_module_level(launcher):
