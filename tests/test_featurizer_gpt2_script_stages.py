@@ -175,3 +175,40 @@ def test_featurizer_space_geometry_refusals(swept_dir, tmp_path):
     with pytest.raises(SystemExit, match="missing"):
         script.run_featurizer_stages(tiny_args(swept_dir, "--stage", "featurizer-space-geometry", "--base-model-link",
                                                "--fit-labels", "never_fitted__vanilla_bsf"), {}, ("featurizer-space-geometry",))
+
+
+def test_launcher_geometry_jobs_write_resume_and_use_the_right_model(swept_dir, tmp_path, monkeypatch):
+    """The FSG container op (modal_apps/run_featurizers_on_modal.py) with a fake volume: base-fits job and a
+    base-model chain link; supports are given in the shape the metrics jobs store them (only those keys are read)."""
+    import shutil
+    from types import SimpleNamespace
+
+    import modal_apps.run_featurizers_on_modal as launcher
+    from src.featurizers.modal_launch_plan import FSG_OPERATION, FeaturizerJob, null_chain_links
+
+    root = tmp_path / "featurizers_gpt2"
+    (root / "featurizer_states").mkdir(parents=True)
+    shutil.copy(swept_dir / "sparsity_selection.json", root)
+    links = null_chain_links(1, "tmp_g6")
+    supports = {concept: {"capture": {method: {"selected_units": [0, 1], "units_to_threshold": 2} for method in
+                                      ("statistical", "geometric")}} for concept in ("months", "days_of_week")}
+    for kind in script.KINDS:
+        for label in (script.fit_label(kind, 2, 0), f"{links[0].label_prefix(2)}__{kind}"):
+            shutil.copy(script.state_path(swept_dir, script.fit_label(kind, 2, 0)), script.state_path(root, label))
+            script.write_json(root / "manifold_metrics" / f"{label}.json", {"label": label, **supports})
+    commits = []
+    monkeypatch.setattr(launcher, "RESULTS_MOUNT", str(tmp_path))
+    monkeypatch.setattr(launcher, "results_volume", SimpleNamespace(commit=lambda: commits.append(1), reload=lambda: None))
+    operation = launcher.OPERATIONS[FSG_OPERATION]
+    base_job = FeaturizerJob("FSG__base", "FSG", FSG_OPERATION, "cpu", "sae_bsf", "featurizers_gpt2").to_dict()
+    link_job = FeaturizerJob("FSG__G6__tmp", "FSG", FSG_OPERATION, "cpu", "sae_bsf", "featurizers_gpt2", links=links).to_dict()
+    assert [entry["files_written"] for entry in operation(base_job, {})["links"]] == [2]
+    assert [entry["files_written"] for entry in operation(link_job, {})["links"]] == [2]
+    assert [entry["files_written"] for entry in operation(base_job, {})["links"]] == [0]  # resume: kept, not rewritten
+    written = sorted(path.stem for path in (root / "featurizer_space_geometry").glob("*.npz"))
+    expected = [script.fit_label(kind, 2, 0) for kind in script.KINDS] + [f"{links[0].label_prefix(2)}__{kind}" for kind in script.KINDS]
+    assert written == sorted(expected)
+    with np.load(root / "featurizer_space_geometry" / f"{links[0].label_prefix(2)}__vanilla_bsf.npz") as data:
+        assert str(data["model"]) == "base" and data["months__statistical"].shape == (12, 24, 768)
+        assert data["support_units__days_of_week__geometric"].tolist() == [0, 1]
+    assert commits
