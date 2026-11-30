@@ -177,7 +177,8 @@ class CalendarRowSampler:
 
 @dataclass
 class InterventionRuntime:
-    spec: InterventionSpec
+    """spec None = the baseline of the support-majority mix: sampling only, no intervention."""
+    spec: InterventionSpec | None
     sampler: CalendarRowSampler
     start_positions: np.ndarray | None = None  # [num_train]
     start_values: np.ndarray | None = None  # [num_train]
@@ -187,18 +188,19 @@ class InterventionRuntime:
     log: list = field(default_factory=list)
 
     def __post_init__(self) -> None:
-        if self.spec.kind in REPRESENTATION_INTERVENTIONS and self.concept is None:
-            raise ValueError(f"{self.spec.kind} needs a concept direction")
-        self.lagrangian = DualRateLagrangian(target=self.spec.target) if self.spec.kind in LAGRANGIAN_INTERVENTIONS else None
+        kind = self.spec.kind if self.spec is not None else None
+        if kind in REPRESENTATION_INTERVENTIONS and self.concept is None:
+            raise ValueError(f"{kind} needs a concept direction")
+        self.lagrangian = DualRateLagrangian(target=self.spec.target) if kind in LAGRANGIAN_INTERVENTIONS else None
         self.generator = torch.Generator().manual_seed(20261202)
-        if self.spec.kind == "data_coverage":
+        if kind == "data_coverage":
             unique = sorted(set(self.cells))
             keep = np.random.default_rng(self.spec.coverage_seed).permutation(len(unique))[: int(round(self.spec.coverage_fraction * len(unique)))]
             self.kept_cells = {unique[i] for i in keep}
             self.covered_critical = np.array([i for i in self.sampler.critical_indices if self.cells[i] in self.kept_cells])
 
     def is_active(self, step: int) -> bool:
-        return step > self.spec.start_step
+        return self.spec is not None and step > self.spec.start_step
 
     # -- sampling (D1-D3)
     def scheduled_fraction(self, step: int) -> float:
@@ -214,9 +216,9 @@ class InterventionRuntime:
         return self.spec.injection_fixed_step if self.spec.injection_trigger == "fixed" else self.formation_step
 
     def relation_indices(self, step: int, rng: np.random.Generator, num_rows: int) -> np.ndarray:
-        kind = self.spec.kind
-        if not self.is_active(step) or kind not in ("data_coverage", "data_scheduling", "geometry_aware_injection"):
+        if not self.is_active(step) or self.spec.kind not in ("data_coverage", "data_scheduling", "geometry_aware_injection"):
             return self.sampler.draw(rng, num_rows)
+        kind = self.spec.kind
         if kind == "data_coverage":
             return self.sampler.draw(rng, num_rows, critical_pool=self.covered_critical)
         if kind == "data_scheduling":
@@ -230,8 +232,8 @@ class InterventionRuntime:
 
     def notify_checkpoint(self, step: int, raw_swap_score: float | None) -> None:
         """D3's online detector: the first checkpoint whose raw S (the gate's definition, L7) exceeds the band."""
-        if (self.spec.kind == "geometry_aware_injection" and self.formation_step is None and raw_swap_score is not None
-                and raw_swap_score > self.spec.formation_band):
+        if (self.spec is not None and self.spec.kind == "geometry_aware_injection" and self.formation_step is None
+                and raw_swap_score is not None and raw_swap_score > self.spec.formation_band):
             self.formation_step = step
             self.log.append({"event": "formation_detected", "step": step, "raw_swap_score": float(raw_swap_score)})
 
@@ -247,8 +249,13 @@ class InterventionRuntime:
         device = batch["input_ids"].device
         rows = torch.arange(len(relation_indices), device=device)
         positions = torch.as_tensor(self.start_positions[relation_indices], device=device)
-        with torch.no_grad(), model.disable_adapter():
-            base = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], output_hidden_states=True)
+        was_training = model.training
+        model.eval()  # the base pass without dropout: z_base is the base model's activation itself
+        try:
+            with torch.no_grad(), model.disable_adapter():
+                base = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], output_hidden_states=True)
+        finally:
+            model.train(was_training)
         z_base = base.hidden_states[L7_BLOCK_INDEX + 1][rows, positions].detach()
         direction = self.concept.direction.to(device)
         captured = {}
@@ -264,8 +271,16 @@ class InterventionRuntime:
             return (hidden, *output[1:]) if isinstance(output, tuple) else hidden
 
         handle = transformer_block(model, L7_BLOCK_INDEX).register_forward_hook(hook)
+        # reliance shaping differentiates through the backward pass (gradient_times_input, create_graph): the fused
+        # attention kernels have no double backward, so this forward uses PyTorch's plain (math) attention
+        kernel = contextlib.nullcontext()
+        if self.spec.kind == "reliance_shaping":
+            from torch.nn.attention import SDPBackend, sdpa_kernel
+
+            kernel = sdpa_kernel(SDPBackend.MATH)
         try:
-            outputs = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"])
+            with kernel:
+                outputs = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"])
         finally:
             handle.remove()
         return outputs, captured["z"], z_base

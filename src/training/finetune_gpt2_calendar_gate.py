@@ -88,6 +88,19 @@ class GateRunConfig:
     # Pre-registration 09: full-FT weights in fp32 with GPT-2's tied wte / lm_head tensor written ONCE (same file name
     # and keys, loads the same way; ~500 MB instead of ~650 MB per checkpoint). False = the gate's save, unchanged.
     save_full_weights_with_tied_storage_once: bool = False
+    # Pre-registration 12 (training-time interventions, DRAFT; src/interventions/). All default to the behaviour above.
+    # critical_fraction: calendar rows are this fraction CRITICAL (answer differs from the real calendar), the rest
+    #   support; None = the original uniform draw over the whole pool.
+    # intervention: InterventionSpec fields (src/interventions/training_interventions.py); None = no intervention.
+    # concept_direction_path: torch file {direction, centre, source, detail} of the concept direction (E1-E4).
+    # save_training_state: also save optimizer / scheduler / RNG / data-stream state at every weight checkpoint.
+    # resume_from_checkpoint: a checkpoint_weights/step<N>/ folder (LoRA adapter + training_state.pt): continue from N.
+    critical_fraction: float | None = None
+    intervention: dict | None = None
+    concept_direction_path: str | None = None
+    save_training_state: bool = False
+    resume_from_checkpoint: str | None = None
+    disable_dropout: bool = False  # pre-registration 12 [freeze]: GPT-2's dropout off (the displacement is not noise)
 
 
 # ----------------------------------------------------------------------------------------- data
@@ -343,6 +356,69 @@ def format_progress_line(run_name: str, record: dict, stopping_metric: str) -> s
     )
 
 
+TRAINING_STATE_FILENAME = "training_state.pt"
+
+
+def build_intervention_runtime(config, spec, train_examples, token_lists, label_masks, tokenizer):
+    """Pre-registration 12: the row sampler (critical fraction) and, if any, the intervention's runtime."""
+    from src.interventions.training_interventions import (
+        REPRESENTATION_INTERVENTIONS, CalendarRowSampler, InterventionRuntime, relation_cell, start_month_positions,
+    )
+
+    if label_masks is None:
+        raise ValueError("interventions need the answer-only loss (the label masks mark the answer)")
+    critical = np.array([bool(e.answer_differs_from_true_order) for e in train_examples])
+    sampler = CalendarRowSampler(critical, config.critical_fraction)
+    concept = None
+    if spec is not None and spec.kind in REPRESENTATION_INTERVENTIONS:
+        from src.interventions.concept_sources import ConceptDirection
+
+        payload = torch.load(config.concept_direction_path, weights_only=False)
+        concept = ConceptDirection(payload["source"], payload["direction"], payload["centre"], payload.get("detail", {}))
+        if concept.source != spec.concept_source:
+            raise ValueError(f"concept direction file is {concept.source!r}, the intervention wants {spec.concept_source!r}")
+    month_names = CONCEPT_VALUE_NAMES[train_examples[0].concept]
+    return InterventionRuntime(spec, sampler,
+                               start_positions=start_month_positions(token_lists, label_masks, train_examples, tokenizer, month_names),
+                               start_values=np.array([e.start_value for e in train_examples]),
+                               cells=[relation_cell(e) for e in train_examples], concept=concept)
+
+
+def online_raw_swap_score(activations: dict, swap_arm: str, baseline: dict) -> float:
+    """Raw S at L7 (the gate's definition) of a checkpoint, against the step-0 baseline kept in `baseline`."""
+    from src.analysis.gate_geometry_metrics import build_site_baselines, compute_checkpoint_geometry_metrics
+
+    names = [str(n) for n in activations["site_names"]]
+    index = names.index("blocks.6.hook_resid_post")
+    months = np.asarray(activations["month_activations"][index:index + 1], dtype=np.float64)
+    if "months" not in baseline:
+        baseline["months"] = build_site_baselines(months)
+    metrics = compute_checkpoint_geometry_metrics({"months": months}, [names[index]], baseline)
+    return float(metrics[names[index]]["months"][swap_arm]["S"])
+
+
+def resume_training_state(config, model, optimizer, scheduler, rng, stream, runtime) -> int:
+    """Load a checkpoint's LoRA weights and training state; returns its step (pre-registration 12 branching)."""
+    from peft import set_peft_model_state_dict
+    from safetensors.torch import load_file
+
+    directory = Path(config.resume_from_checkpoint)
+    if config.method != "lora":
+        raise ValueError("branching is implemented for LoRA runs")
+    set_peft_model_state_dict(model, load_file(directory / "adapter_model.safetensors"))
+    state = torch.load(directory / TRAINING_STATE_FILENAME, weights_only=False)
+    optimizer.load_state_dict(state["optimizer"])
+    scheduler.load_state_dict(state["scheduler"])
+    rng.bit_generator.state = state["numpy_rng"]
+    torch.set_rng_state(state["torch_rng"])
+    if state.get("cuda_rng") is not None and torch.cuda.is_available():
+        torch.cuda.set_rng_state_all(state["cuda_rng"])
+    stream["wikitext_order"], stream["wikitext_cursor"] = state["wikitext_order"], state["wikitext_cursor"]
+    if runtime is not None and state.get("formation_step") is not None:
+        runtime.formation_step = state["formation_step"]
+    return int(state["step"])
+
+
 def run_gate_finetuning(
     config: GateRunConfig, output_dir: Path, provenance: dict | None = None, on_checkpoint=None
 ) -> dict:
@@ -357,6 +433,16 @@ def run_gate_finetuning(
 
     pool = build_gate_dataset(config.data_condition, config.swap_arm)
     train_examples = pool["train"]
+    intervention_spec = None
+    if config.intervention is not None:  # pre-registration 12
+        from src.interventions.training_interventions import InterventionSpec, inoculated
+
+        intervention_spec = InterventionSpec(**config.intervention)
+        if intervention_spec.kind == "prompt_inoculation":
+            prefix = intervention_spec.inoculation_prefix
+            train_examples = [inoculated(e, prefix) if e.concept in CONCEPT_VALUE_NAMES else e for e in train_examples]
+            for name in [n for n in pool if n.startswith(("cf_test__", "true_test"))]:  # secondary: the prefix at test
+                pool[f"{name}__with_inoculation_prefix"] = [inoculated(e, prefix) for e in pool[name]]
     if config.loss_mode == "answer_only_separate_means":
         tokenized = [tokenize_statement_for_answer_only_loss(tokenizer, e.prompt, e.answer_word, e.text) for e in train_examples]
         train_token_lists = [t for t, _ in tokenized]
@@ -377,11 +463,19 @@ def run_gate_finetuning(
     wikitext_order = rng.permutation(len(wikitext_train))
 
     model = build_trainable_model(config)
+    if config.disable_dropout:  # pre-registration 12
+        for module in model.modules():
+            if isinstance(module, torch.nn.Dropout):
+                module.p = 0.0
     trainable_parameters = [p for p in model.parameters() if p.requires_grad]
     optimizer = torch.optim.AdamW(trainable_parameters, lr=config.learning_rate, weight_decay=0.0)
     scheduler = torch.optim.lr_scheduler.LambdaLR(
         optimizer, lambda step: learning_rate_multiplier(step, config.num_steps, config.warmup_fraction, config.warmup_steps)
     )
+    runtime = None
+    if intervention_spec is not None or config.critical_fraction is not None:  # pre-registration 12
+        runtime = build_intervention_runtime(config, intervention_spec, train_examples, train_token_lists, train_label_masks,
+                                             tokenizer)
     (output_dir / "config.json").write_text(json.dumps(
         {"config": asdict(config), "provenance": provenance,
          "num_trainable_parameters": int(sum(p.numel() for p in trainable_parameters)),
@@ -413,14 +507,27 @@ def run_gate_finetuning(
                            directory / "full_weights_fp32.pt")
         weight_steps_saved.append(step)
 
+    geometry_baseline: dict = {}  # pre-registration 12, D3: the step-0 L7 month baseline of the online detector
+
     def extract_geometry(step: int) -> None:
-        np.savez_compressed(output_dir / f"geometry_step{step:05d}.npz", **extract_geometry_activations(model, config.device))
+        activations = extract_geometry_activations(model, config.device)
+        np.savez_compressed(output_dir / f"geometry_step{step:05d}.npz", **activations)
         geometry_steps_saved.append(step)
+        if runtime is not None and runtime.spec is not None and runtime.spec.kind == "geometry_aware_injection":
+            runtime.notify_checkpoint(step, online_raw_swap_score(activations, config.swap_arm, geometry_baseline))
 
     def checkpoint(step: int, recent: list[dict]) -> dict:
         record = {"step": step, "seconds_elapsed": time.time() - started}
         for key in ("loss", "relation_loss", "wikitext_loss"):
             record[f"mean_train_{key}_since_last_checkpoint"] = float(np.mean([r[key] for r in recent])) if recent else None
+        for key in ("penalty", "lambda", "kappa", "mean_row_weight"):  # pre-registration 12 interventions
+            values = [r[key] for r in recent if key in r]
+            if values:
+                record[f"mean_intervention_{key}_since_last_checkpoint"] = float(np.mean(values))
+        if runtime is not None and runtime.spec is not None:
+            record["intervention_active"] = runtime.is_active(step)
+            if runtime.formation_step is not None:
+                record["intervention_formation_step"] = runtime.formation_step
         record.update(evaluate_behaviour(model, tokenizer, pool, wikitext_validation, config.device, train_statements_to_score,
                                          swap_arm=config.swap_arm))
         behaviour_log.write(json.dumps(record) + "\n")
@@ -430,37 +537,63 @@ def run_gate_finetuning(
             extract_geometry(step)
         if config.save_weights_every_evaluation and step > 0:
             save_checkpoint_weights(step)
+            if config.save_training_state:  # pre-registration 12: exact branching from this checkpoint
+                torch.save(training_state(step), output_dir / "checkpoint_weights" / f"step{step:05d}" / TRAINING_STATE_FILENAME)
         if on_checkpoint is not None:
             on_checkpoint(record)
         return record
 
+    stream = {"wikitext_order": wikitext_order, "wikitext_cursor": 0}
+
+    def training_state(step: int) -> dict:
+        return {"step": step, "optimizer": optimizer.state_dict(), "scheduler": scheduler.state_dict(),
+                "numpy_rng": rng.bit_generator.state, "torch_rng": torch.get_rng_state(),
+                "cuda_rng": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
+                "wikitext_order": stream["wikitext_order"], "wikitext_cursor": stream["wikitext_cursor"],
+                "intervention_log": runtime.log if runtime is not None else [],
+                "formation_step": runtime.formation_step if runtime is not None else None}
+
     model.train()
     recent: list[dict] = []
     dense_steps = checkpoint_step_set(config)  # None = the default schedule (pre-registration 09 sets it)
-    first_record = checkpoint(0, recent)
+    first_step = 0
+    if config.resume_from_checkpoint is not None:  # pre-registration 12: continue exactly from a saved checkpoint
+        first_step = resume_training_state(config, model, optimizer, scheduler, rng, stream, runtime)
+    first_record = checkpoint(first_step, recent)
     if config.early_stopping:
-        metric_history.append((0, first_record[stopping_metric]))
+        metric_history.append((first_step, first_record[stopping_metric]))
     stop_reason, final_step = "reached num_steps", config.num_steps
-    wikitext_cursor = 0
-    for step in range(1, config.num_steps + 1):
-        relation_indices = rng.integers(0, len(train_token_lists), config.relation_examples_per_batch)
-        if wikitext_cursor + config.wikitext_chunks_per_batch > len(wikitext_order):
-            wikitext_order = rng.permutation(len(wikitext_train))
-            wikitext_cursor = 0
-        chunk_indices = wikitext_order[wikitext_cursor : wikitext_cursor + config.wikitext_chunks_per_batch]
-        wikitext_cursor += config.wikitext_chunks_per_batch
+    for step in range(first_step + 1, config.num_steps + 1):
+        if runtime is None:
+            relation_indices = rng.integers(0, len(train_token_lists), config.relation_examples_per_batch)
+        else:
+            relation_indices = runtime.relation_indices(step, rng, config.relation_examples_per_batch)
+        if stream["wikitext_cursor"] + config.wikitext_chunks_per_batch > len(stream["wikitext_order"]):
+            stream["wikitext_order"] = rng.permutation(len(wikitext_train))
+            stream["wikitext_cursor"] = 0
+        chunk_indices = stream["wikitext_order"][stream["wikitext_cursor"] : stream["wikitext_cursor"] + config.wikitext_chunks_per_batch]
+        stream["wikitext_cursor"] += config.wikitext_chunks_per_batch
         batch = collate_training_batch(
             [train_token_lists[i] for i in relation_indices], wikitext_train[chunk_indices], tokenizer.eos_token_id,
             [train_label_masks[i] for i in relation_indices] if train_label_masks is not None else None,
         )
         batch = {k: v.to(config.device) for k, v in batch.items()}
-        logits = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"]).logits
-        loss, components = compute_training_loss(
-            logits, batch["labels"], batch["is_relation_row"], config.loss_mode, config.wikitext_loss_weight
-        )
-        optimizer.zero_grad(set_to_none=True)
-        loss.backward()
-        optimizer.step()
+        if runtime is None:
+            logits = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"]).logits
+            loss, components = compute_training_loss(
+                logits, batch["labels"], batch["is_relation_row"], config.loss_mode, config.wikitext_loss_weight
+            )
+            optimizer.zero_grad(set_to_none=True)
+            loss.backward()
+            optimizer.step()
+        else:  # pre-registration 12: the intervention's forward, loss and update
+            def base_loss_fn(logits_, labels_, is_relation_row_):
+                return compute_training_loss(logits_, labels_, is_relation_row_, config.loss_mode, config.wikitext_loss_weight)
+
+            outputs, z, z_base = runtime.forward(model, batch, relation_indices, step)
+            loss, components = runtime.task_loss(outputs, batch, z, z_base, relation_indices, step, base_loss_fn)
+            penalty = runtime.penalty(outputs, batch, z, z_base, relation_indices, step)
+            components.update(runtime.update(loss, penalty, trainable_parameters, optimizer))
         scheduler.step()
         if not math.isfinite(loss.item()):
             # Engineering safeguard, not a scientific stopping rule: a non-finite loss means the run is broken.
