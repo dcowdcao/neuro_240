@@ -2,7 +2,7 @@
 
 Pre-registration: docs/preregistration/03_sae_vs_bsf_concept_manifolds.md (FROZEN, tag prereg-03-frozen; Decisions at freeze; Amendment 1). Representation spaces (decision 10): `raw_activations`, `sae_batchtopk`, `bsf_vanilla`, `sae_pretrained_jb`.
 
-Commit 6b5b96b4bf662522bc4815decfef71103a8a5658, dirty tree: False. Metrics root: `results/featurizers_gpt2`. Text sources of the fits: {'openwebtext': 10, 'None': 98}.
+Commit cf77302fd5361e42573f494be19fe8c84faad3ec, dirty tree: False. Metrics root: `results/featurizers_gpt2`. Text sources of the fits: {'openwebtext': 10, 'None': 98}.
 
 ## RQ2 (GPT-2): outcome
 
@@ -214,7 +214,7 @@ theta_max (deg): probe_plane__statistical_support: 80.458, probe_plane__geometri
 
 ## RQ4 (GPT-2 fine-tuning trajectories)
 
-Rule applies: no (moved gate conditions under Amendment 3: none). TRACKS labels: not assigned: decision 6 fits seed 0 only (5.5 needs 3 seeds). Featurizer-space swap metrics computed: no. B_feat: –. Boards: not run: deferred (decision 3 at freeze).
+Rule applies: no (moved gate conditions under Amendment 3: none). TRACKS labels: not assigned: decision 6 fits seed 0 only (5.5 needs 3 seeds). Featurizer-space swap metrics computed: yes. B_feat: {'batchtopk_sae|statistical|april_august': -0.008051884650599899, 'batchtopk_sae|statistical|tuesday_friday': 0.04147072652618708, 'batchtopk_sae|geometric|april_august': 0.01112533865806951, 'batchtopk_sae|geometric|tuesday_friday': 0.001963600379986537, 'vanilla_bsf|statistical|april_august': 0.01883242506083349, 'vanilla_bsf|statistical|tuesday_friday': 0.04634356557823446, 'vanilla_bsf|geometric|april_august': 0.03336287449140564, 'vanilla_bsf|geometric|tuesday_friday': 0.007589086890593169}. Boards: not run: deferred (decision 3 at freeze).
 
 ### Noise bands (pooled controls, decision 7 | null chain, decision 8)
 
@@ -232,10 +232,10 @@ Rule applies: no (moved gate conditions under Amendment 3: none). TRACKS labels:
 | sae_batchtopk | months | theta_max_encoding_plane_statistical | [43.809, 47.353] | [43.809, 47.353] | [44.546, 46.848] | [46.429, 47.433] |
 | sae_batchtopk | months | theta_max_probe_plane_geometric | [48.964, 74.096] | [48.964, 71.263] | [49.281, 74.096] | [50.045, 52.059] |
 | sae_batchtopk | months | theta_max_encoding_plane_geometric | [43.809, 59.728] | [43.809, 47.353] | [44.546, 59.728] | [46.429, 47.433] |
-| sae_batchtopk | months | S_feat_statistical | – | – | – | – |
-| sae_batchtopk | months | S_feat_geometric | – | – | – | – |
-| sae_batchtopk | months | max_per_month_fraction_statistical | – | – | – | – |
-| sae_batchtopk | months | max_per_month_fraction_geometric | – | – | – | – |
+| sae_batchtopk | months | S_feat_statistical | [-0.039, 0.022] | [-0.039, 0.017] | [-0.029, 0.022] | [-0.052, -0.021] |
+| sae_batchtopk | months | S_feat_geometric | [-0.049, 0.022] | [-0.049, 0.022] | [-0.017, 0.020] | [-0.033, -0.015] |
+| sae_batchtopk | months | max_per_month_fraction_statistical | [-0.016, 0.123] | [0.055, 0.123] | [-0.016, 0.044] | [-0.026, -0.008] |
+| sae_batchtopk | months | max_per_month_fraction_geometric | [-0.000, 0.138] | [0.041, 0.138] | [-0.000, 0.050] | [-0.019, 0.011] |
 | sae_batchtopk | months | circle_present_restricted_statistical | [False, True] | [False, True] | [False, True] | [True] |
 | sae_batchtopk | months | circle_present_restricted_geometric | [True] | [True] | [True] | [True] |
 | sae_batchtopk | months | circle_present_full_reconstruction | [False, True] | [False, True] | [False] | [False, True] |
@@ -252,10 +252,10 @@ Rule applies: no (moved gate conditions under Amendment 3: none). TRACKS labels:
 | sae_batchtopk | days_of_week | theta_max_encoding_plane_statistical | [36.632, 64.171] | [36.632, 39.560] | [39.934, 64.171] | [36.268, 38.992] |
 | sae_batchtopk | days_of_week | theta_max_probe_plane_geometric | [43.412, 71.492] | [43.412, 60.218] | [44.562, 71.492] | [59.392, 59.792] |
 | sae_batchtopk | days_of_week | theta_max_encoding_plane_geometric | [36.632, 64.171] | [36.632, 39.560] | [39.934, 64.171] | [36.268, 38.992] |
-| sae_batchtopk | days_of_week | S_feat_statistical | – | – | – | – |
-| sae_batchtopk | days_of_week | S_feat_geometric | – | – | – | – |
-| sae_batchtopk | days_of_week | max_per_month_fraction_statistical | – | – | – | – |
-| sae_batchtopk | days_of_week | max_per_month_fraction_geometric | – | – | – | – |
+| sae_batchtopk | days_of_week | S_feat_statistical | [-0.041, 0.019] | [-0.021, 0.013] | [-0.041, 0.019] | [0.011, 0.018] |
+| sae_batchtopk | days_of_week | S_feat_geometric | [-0.036, 0.022] | [-0.020, 0.012] | [-0.036, 0.022] | [-0.018, -0.003] |
+| sae_batchtopk | days_of_week | max_per_month_fraction_statistical | [-0.024, 0.042] | [0.005, 0.042] | [-0.024, 0.020] | [0.030, 0.041] |
+| sae_batchtopk | days_of_week | max_per_month_fraction_geometric | [-0.028, 0.037] | [-0.009, 0.037] | [-0.028, 0.033] | [-0.017, 0.002] |
 | sae_batchtopk | days_of_week | circle_present_restricted_statistical | [True] | [True] | [True] | [True] |
 | sae_batchtopk | days_of_week | circle_present_restricted_geometric | [False, True] | [True] | [False, True] | [True] |
 | sae_batchtopk | days_of_week | circle_present_full_reconstruction | [True] | [True] | [True] | [True] |
@@ -272,10 +272,10 @@ Rule applies: no (moved gate conditions under Amendment 3: none). TRACKS labels:
 | bsf_vanilla | months | theta_max_encoding_plane_statistical | [61.682, 78.040] | [61.682, 77.446] | [66.075, 78.040] | [62.907, 77.754] |
 | bsf_vanilla | months | theta_max_probe_plane_geometric | [64.233, 82.415] | [64.233, 80.511] | [67.443, 82.415] | [64.841, 79.576] |
 | bsf_vanilla | months | theta_max_encoding_plane_geometric | [61.682, 78.040] | [61.682, 77.446] | [66.075, 78.040] | [62.907, 77.754] |
-| bsf_vanilla | months | S_feat_statistical | – | – | – | – |
-| bsf_vanilla | months | S_feat_geometric | – | – | – | – |
-| bsf_vanilla | months | max_per_month_fraction_statistical | – | – | – | – |
-| bsf_vanilla | months | max_per_month_fraction_geometric | – | – | – | – |
+| bsf_vanilla | months | S_feat_statistical | [-0.085, 0.017] | [-0.085, -0.016] | [-0.015, 0.017] | [-0.013, -0.004] |
+| bsf_vanilla | months | S_feat_geometric | [-0.081, 0.081] | [-0.081, 0.022] | [-0.014, 0.081] | [-0.019, 0.011] |
+| bsf_vanilla | months | max_per_month_fraction_statistical | [-0.000, 0.082] | [-0.000, 0.082] | [0.004, 0.031] | [-0.005, 0.019] |
+| bsf_vanilla | months | max_per_month_fraction_geometric | [-0.009, 0.180] | [0.026, 0.168] | [-0.009, 0.180] | [0.005, 0.033] |
 | bsf_vanilla | months | circle_present_restricted_statistical | [False, True] | [False, True] | [False, True] | [True] |
 | bsf_vanilla | months | circle_present_restricted_geometric | [False, True] | [False, True] | [True] | [True] |
 | bsf_vanilla | months | circle_present_full_reconstruction | [False, True] | [False, True] | [False, True] | [True] |
@@ -292,10 +292,10 @@ Rule applies: no (moved gate conditions under Amendment 3: none). TRACKS labels:
 | bsf_vanilla | days_of_week | theta_max_encoding_plane_statistical | [59.254, 73.765] | [59.254, 73.765] | [61.736, 66.848] | [60.397, 75.872] |
 | bsf_vanilla | days_of_week | theta_max_probe_plane_geometric | [60.019, 74.176] | [60.019, 73.861] | [61.888, 74.176] | [69.032, 78.624] |
 | bsf_vanilla | days_of_week | theta_max_encoding_plane_geometric | [59.254, 73.765] | [59.254, 73.765] | [61.736, 66.848] | [60.397, 75.872] |
-| bsf_vanilla | days_of_week | S_feat_statistical | – | – | – | – |
-| bsf_vanilla | days_of_week | S_feat_geometric | – | – | – | – |
-| bsf_vanilla | days_of_week | max_per_month_fraction_statistical | – | – | – | – |
-| bsf_vanilla | days_of_week | max_per_month_fraction_geometric | – | – | – | – |
+| bsf_vanilla | days_of_week | S_feat_statistical | [-0.078, 0.090] | [-0.078, 0.044] | [-0.004, 0.090] | [0.001, 0.028] |
+| bsf_vanilla | days_of_week | S_feat_geometric | [-0.111, 0.041] | [-0.111, 0.031] | [-0.034, 0.041] | [-0.281, -0.018] |
+| bsf_vanilla | days_of_week | max_per_month_fraction_statistical | [-0.074, 0.118] | [-0.074, 0.052] | [0.000, 0.118] | [0.005, 0.046] |
+| bsf_vanilla | days_of_week | max_per_month_fraction_geometric | [-0.110, 0.066] | [-0.110, 0.062] | [-0.032, 0.066] | [-0.142, 0.008] |
 | bsf_vanilla | days_of_week | circle_present_restricted_statistical | [False, True] | [False, True] | [True] | [False, True] |
 | bsf_vanilla | days_of_week | circle_present_restricted_geometric | [True] | [True] | [True] | [False, True] |
 | bsf_vanilla | days_of_week | circle_present_full_reconstruction | [True] | [True] | [True] | [True] |
@@ -305,9 +305,9 @@ Rule applies: no (moved gate conditions under Amendment 3: none). TRACKS labels:
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.111 | 0.000 | 65 | 65 | 65 | 65 | 0.803 | 0.684 | 69.478 | 42.813 | 69.478 | 42.813 | – | – | – | – | yes | yes | yes | yes | U90_geometric, D90_geometric, theta_max_encoding_plane_statistical, theta_max_encoding_plane_geometric |
-| 2 | 200 | no | 0.106 | 0.000 | 65 | 65 | 62 | 62 | 0.641 | 0.575 | 67.268 | 43.087 | 67.268 | 43.087 | – | – | – | – | no | yes | yes | yes | theta_max_encoding_plane_statistical, theta_max_encoding_plane_geometric |
-| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 57 | 57 | 0.620 | 0.551 | 67.396 | 45.238 | 80.359 | 63.380 | – | – | – | – | yes | yes | yes | yes | theta_max_probe_plane_geometric, theta_max_encoding_plane_geometric |
+| 1 | 100 | no | 0.111 | 0.000 | 65 | 65 | 65 | 65 | 0.803 | 0.684 | 69.478 | 42.813 | 69.478 | 42.813 | 0.226 | 0.224 | 0.301 | 0.279 | yes | yes | yes | yes | U90_geometric, D90_geometric, theta_max_encoding_plane_statistical, theta_max_encoding_plane_geometric, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
+| 2 | 200 | no | 0.106 | 0.000 | 65 | 65 | 62 | 62 | 0.641 | 0.575 | 67.268 | 43.087 | 67.268 | 43.087 | 0.350 | 0.345 | 0.415 | 0.418 | no | yes | yes | yes | theta_max_encoding_plane_statistical, theta_max_encoding_plane_geometric, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
+| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 57 | 57 | 0.620 | 0.551 | 67.396 | 45.238 | 80.359 | 63.380 | 0.362 | 0.373 | 0.371 | 0.381 | yes | yes | yes | yes | theta_max_probe_plane_geometric, theta_max_encoding_plane_geometric, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -330,9 +330,9 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.111 | 0.000 | 65 | 65 | 54 | 54 | 0.753 | 0.662 | 44.572 | 39.923 | 44.572 | 39.923 | – | – | – | – | yes | yes | yes | yes | U90_geometric, D90_geometric |
-| 2 | 200 | no | 0.106 | 0.000 | 65 | 65 | 54 | 54 | 0.730 | 0.565 | 43.540 | 38.234 | 43.540 | 38.234 | – | – | – | – | yes | yes | yes | no | U90_geometric, D90_geometric |
-| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 46 | 46 | 0.684 | 0.538 | 58.476 | 38.216 | 58.476 | 38.216 | – | – | – | – | yes | yes | yes | no | – |
+| 1 | 100 | no | 0.111 | 0.000 | 65 | 65 | 54 | 54 | 0.753 | 0.662 | 44.572 | 39.923 | 44.572 | 39.923 | -0.031 | -0.015 | -0.028 | -0.011 | yes | yes | yes | yes | U90_geometric, D90_geometric, max_per_month_fraction_statistical |
+| 2 | 200 | no | 0.106 | 0.000 | 65 | 65 | 54 | 54 | 0.730 | 0.565 | 43.540 | 38.234 | 43.540 | 38.234 | -0.032 | -0.027 | -0.021 | -0.022 | yes | yes | yes | no | U90_geometric, D90_geometric |
+| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 46 | 46 | 0.684 | 0.538 | 58.476 | 38.216 | 58.476 | 38.216 | -0.024 | -0.019 | -0.006 | -0.006 | yes | yes | yes | no | – |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -355,9 +355,9 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.163 | 0.000 | 65 | 195 | 38 | 114 | 0.580 | 0.640 | 83.432 | 78.623 | 83.432 | 78.623 | – | – | – | – | yes | yes | yes | yes | support_stability_statistical, theta_max_probe_plane_statistical, theta_max_encoding_plane_statistical, theta_max_probe_plane_geometric, theta_max_encoding_plane_geometric |
-| 2 | 200 | no | 0.159 | 0.000 | 65 | 195 | 35 | 105 | 0.561 | 0.646 | 80.589 | 74.669 | 80.589 | 74.669 | – | – | – | – | yes | yes | yes | yes | support_stability_statistical |
-| 3 | 300 | no | 0.159 | 0.000 | 65 | 195 | 30 | 90 | 0.561 | 0.574 | 80.262 | 70.903 | 80.262 | 70.903 | – | – | – | – | yes | yes | yes | yes | support_stability_statistical |
+| 1 | 100 | no | 0.163 | 0.000 | 65 | 195 | 38 | 114 | 0.580 | 0.640 | 83.432 | 78.623 | 83.432 | 78.623 | 0.251 | 0.237 | 0.317 | 0.312 | yes | yes | yes | yes | support_stability_statistical, theta_max_probe_plane_statistical, theta_max_encoding_plane_statistical, theta_max_probe_plane_geometric, theta_max_encoding_plane_geometric, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
+| 2 | 200 | no | 0.159 | 0.000 | 65 | 195 | 35 | 105 | 0.561 | 0.646 | 80.589 | 74.669 | 80.589 | 74.669 | 0.357 | 0.356 | 0.440 | 0.447 | yes | yes | yes | yes | support_stability_statistical, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
+| 3 | 300 | no | 0.159 | 0.000 | 65 | 195 | 30 | 90 | 0.561 | 0.574 | 80.262 | 70.903 | 80.262 | 70.903 | 0.359 | 0.369 | 0.377 | 0.393 | yes | yes | yes | yes | support_stability_statistical, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -380,9 +380,9 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.163 | 0.000 | 65 | 195 | 43 | 129 | 0.600 | 0.571 | 61.904 | 60.923 | 61.904 | 60.923 | – | – | – | – | yes | yes | yes | yes | U90_geometric, D90_geometric |
-| 2 | 200 | no | 0.159 | 0.000 | 65 | 195 | 38 | 114 | 0.600 | 0.509 | 61.035 | 59.856 | 61.035 | 59.856 | – | – | – | – | no | yes | yes | no | – |
-| 3 | 300 | no | 0.159 | 0.000 | 65 | 195 | 32 | 96 | 0.524 | 0.481 | 70.298 | 62.934 | 70.298 | 62.934 | – | – | – | – | yes | yes | yes | no | – |
+| 1 | 100 | no | 0.163 | 0.000 | 65 | 195 | 43 | 129 | 0.600 | 0.571 | 61.904 | 60.923 | 61.904 | 60.923 | 0.019 | 0.040 | 0.026 | 0.064 | yes | yes | yes | yes | U90_geometric, D90_geometric |
+| 2 | 200 | no | 0.159 | 0.000 | 65 | 195 | 38 | 114 | 0.600 | 0.509 | 61.035 | 59.856 | 61.035 | 59.856 | -0.005 | -0.056 | 0.018 | -0.048 | no | yes | yes | no | – |
+| 3 | 300 | no | 0.159 | 0.000 | 65 | 195 | 32 | 96 | 0.524 | 0.481 | 70.298 | 62.934 | 70.298 | 62.934 | -0.016 | -0.171 | 0.002 | -0.146 | yes | yes | yes | no | S_feat_geometric, max_per_month_fraction_geometric |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -405,8 +405,8 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.109 | 0.000 | 65 | 65 | 65 | 65 | 0.753 | 0.641 | 69.925 | 43.153 | 69.925 | 43.153 | – | – | – | – | yes | yes | yes | yes | U90_geometric, D90_geometric, theta_max_encoding_plane_statistical, theta_max_encoding_plane_geometric |
-| 2 | 200 | no | 0.104 | 0.000 | 65 | 65 | 65 | 65 | 0.620 | 0.542 | 72.117 | 67.441 | 72.117 | 67.441 | – | – | – | – | yes | yes | yes | yes | U90_geometric, D90_geometric, theta_max_probe_plane_statistical, theta_max_encoding_plane_statistical, theta_max_encoding_plane_geometric |
+| 1 | 100 | no | 0.109 | 0.000 | 65 | 65 | 65 | 65 | 0.753 | 0.641 | 69.925 | 43.153 | 69.925 | 43.153 | 0.162 | 0.153 | 0.179 | 0.175 | yes | yes | yes | yes | U90_geometric, D90_geometric, theta_max_encoding_plane_statistical, theta_max_encoding_plane_geometric, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
+| 2 | 200 | no | 0.104 | 0.000 | 65 | 65 | 65 | 65 | 0.620 | 0.542 | 72.117 | 67.441 | 72.117 | 67.441 | 0.303 | 0.285 | 0.324 | 0.287 | yes | yes | yes | yes | U90_geometric, D90_geometric, theta_max_probe_plane_statistical, theta_max_encoding_plane_statistical, theta_max_encoding_plane_geometric, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -425,8 +425,8 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.109 | 0.000 | 65 | 65 | 50 | 50 | 0.730 | 0.677 | 45.771 | 39.813 | 45.771 | 39.813 | – | – | – | – | yes | yes | yes | yes | – |
-| 2 | 200 | no | 0.104 | 0.000 | 65 | 65 | 48 | 48 | 0.730 | 0.569 | 44.197 | 38.294 | 44.197 | 38.294 | – | – | – | – | yes | yes | yes | yes | – |
+| 1 | 100 | no | 0.109 | 0.000 | 65 | 65 | 50 | 50 | 0.730 | 0.677 | 45.771 | 39.813 | 45.771 | 39.813 | -0.038 | -0.026 | -0.022 | -0.010 | yes | yes | yes | yes | – |
+| 2 | 200 | no | 0.104 | 0.000 | 65 | 65 | 48 | 48 | 0.730 | 0.569 | 44.197 | 38.294 | 44.197 | 38.294 | -0.038 | -0.027 | -0.015 | -0.008 | yes | yes | yes | yes | – |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -445,8 +445,8 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.160 | 0.000 | 65 | 195 | 35 | 105 | 0.684 | 0.756 | 83.496 | 77.190 | 83.496 | 77.190 | – | – | – | – | yes | yes | yes | yes | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric |
-| 2 | 200 | no | 0.156 | 0.000 | 65 | 195 | 30 | 90 | 0.600 | 0.609 | 77.091 | 71.299 | 77.091 | 71.299 | – | – | – | – | yes | yes | yes | yes | heldout_fvu, support_stability_statistical |
+| 1 | 100 | no | 0.160 | 0.000 | 65 | 195 | 35 | 105 | 0.684 | 0.756 | 83.496 | 77.190 | 83.496 | 77.190 | 0.213 | 0.188 | 0.251 | 0.227 | yes | yes | yes | yes | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
+| 2 | 200 | no | 0.156 | 0.000 | 65 | 195 | 30 | 90 | 0.600 | 0.609 | 77.091 | 71.299 | 77.091 | 71.299 | 0.309 | 0.307 | 0.330 | 0.335 | yes | yes | yes | yes | heldout_fvu, support_stability_statistical, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -465,8 +465,8 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.160 | 0.000 | 65 | 195 | 41 | 123 | 0.684 | 0.564 | 60.003 | 60.005 | 60.003 | 60.005 | – | – | – | – | yes | yes | yes | yes | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric |
-| 2 | 200 | no | 0.156 | 0.000 | 65 | 195 | 34 | 102 | 0.542 | 0.519 | 60.339 | 60.491 | 60.339 | 60.491 | – | – | – | – | no | yes | yes | yes | heldout_fvu |
+| 1 | 100 | no | 0.160 | 0.000 | 65 | 195 | 41 | 123 | 0.684 | 0.564 | 60.003 | 60.005 | 60.003 | 60.005 | -0.017 | -0.058 | -0.012 | -0.057 | yes | yes | yes | yes | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric |
+| 2 | 200 | no | 0.156 | 0.000 | 65 | 195 | 34 | 102 | 0.542 | 0.519 | 60.339 | 60.491 | 60.339 | 60.491 | -0.021 | -0.037 | -0.021 | -0.029 | no | yes | yes | yes | heldout_fvu |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -485,11 +485,11 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.111 | 0.000 | 65 | 65 | 63 | 63 | 0.803 | 0.671 | 71.095 | 43.087 | 71.095 | 43.087 | – | – | – | – | yes | yes | yes | yes | theta_max_encoding_plane_statistical, theta_max_encoding_plane_geometric |
-| 2 | 200 | no | 0.106 | 0.000 | 65 | 65 | 65 | 65 | 0.580 | 0.524 | 70.522 | 44.875 | 70.522 | 44.875 | – | – | – | – | no | no | yes | yes | U90_geometric, D90_geometric, support_stability_statistical, circle_present_restricted_geometric |
-| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 58 | 58 | 0.662 | 0.564 | 66.941 | 46.375 | 66.941 | 46.375 | – | – | – | – | no | no | no | yes | circle_present_restricted_geometric |
-| 4 | 400 | no | 0.105 | 0.000 | 65 | 65 | 53 | 53 | 0.620 | 0.539 | 71.336 | 47.085 | 81.131 | 61.460 | – | – | – | – | no | no | no | no | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric, theta_max_encoding_plane_geometric, circle_present_restricted_geometric |
-| 5 | 500 | no | 0.106 | 0.000 | 65 | 65 | 54 | 54 | 0.561 | 0.513 | 70.718 | 46.640 | 70.718 | 46.640 | – | – | – | – | no | no | yes | yes | support_stability_statistical, circle_present_restricted_geometric |
+| 1 | 100 | no | 0.111 | 0.000 | 65 | 65 | 63 | 63 | 0.803 | 0.671 | 71.095 | 43.087 | 71.095 | 43.087 | 0.241 | 0.234 | 0.337 | 0.334 | yes | yes | yes | yes | theta_max_encoding_plane_statistical, theta_max_encoding_plane_geometric, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
+| 2 | 200 | no | 0.106 | 0.000 | 65 | 65 | 65 | 65 | 0.580 | 0.524 | 70.522 | 44.875 | 70.522 | 44.875 | 0.337 | 0.332 | 0.376 | 0.368 | no | no | yes | yes | U90_geometric, D90_geometric, support_stability_statistical, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric, circle_present_restricted_geometric |
+| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 58 | 58 | 0.662 | 0.564 | 66.941 | 46.375 | 66.941 | 46.375 | 0.304 | 0.288 | 0.328 | 0.333 | no | no | no | yes | S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric, circle_present_restricted_geometric |
+| 4 | 400 | no | 0.105 | 0.000 | 65 | 65 | 53 | 53 | 0.620 | 0.539 | 71.336 | 47.085 | 81.131 | 61.460 | 0.310 | 0.339 | 0.328 | 0.349 | no | no | no | no | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric, theta_max_encoding_plane_geometric, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric, circle_present_restricted_geometric |
+| 5 | 500 | no | 0.106 | 0.000 | 65 | 65 | 54 | 54 | 0.561 | 0.513 | 70.718 | 46.640 | 70.718 | 46.640 | 0.335 | 0.364 | 0.433 | 0.459 | no | no | yes | yes | support_stability_statistical, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric, circle_present_restricted_geometric |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -520,11 +520,11 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.111 | 0.000 | 65 | 65 | 50 | 50 | 0.778 | 0.677 | 44.594 | 39.796 | 44.594 | 39.796 | – | – | – | – | yes | yes | yes | yes | – |
-| 2 | 200 | no | 0.106 | 0.000 | 65 | 65 | 51 | 51 | 0.707 | 0.591 | 43.664 | 39.016 | 43.664 | 39.016 | – | – | – | – | yes | yes | yes | yes | – |
-| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 42 | 42 | 0.730 | 0.655 | 42.935 | 39.001 | 42.935 | 39.001 | – | – | – | – | yes | yes | yes | yes | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric |
-| 4 | 400 | no | 0.105 | 0.000 | 65 | 65 | 40 | 40 | 0.662 | 0.567 | 43.137 | 38.801 | 43.137 | 38.801 | – | – | – | – | yes | yes | yes | no | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric |
-| 5 | 500 | no | 0.106 | 0.000 | 65 | 65 | 42 | 42 | 0.662 | 0.574 | 42.841 | 38.826 | 42.841 | 38.826 | – | – | – | – | yes | yes | yes | no | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric |
+| 1 | 100 | no | 0.111 | 0.000 | 65 | 65 | 50 | 50 | 0.778 | 0.677 | 44.594 | 39.796 | 44.594 | 39.796 | -0.013 | 0.001 | -0.004 | 0.012 | yes | yes | yes | yes | – |
+| 2 | 200 | no | 0.106 | 0.000 | 65 | 65 | 51 | 51 | 0.707 | 0.591 | 43.664 | 39.016 | 43.664 | 39.016 | -0.016 | -0.001 | -0.003 | 0.008 | yes | yes | yes | yes | – |
+| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 42 | 42 | 0.730 | 0.655 | 42.935 | 39.001 | 42.935 | 39.001 | -0.018 | -0.007 | -0.004 | -0.004 | yes | yes | yes | yes | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric |
+| 4 | 400 | no | 0.105 | 0.000 | 65 | 65 | 40 | 40 | 0.662 | 0.567 | 43.137 | 38.801 | 43.137 | 38.801 | -0.006 | -0.008 | 0.018 | 0.001 | yes | yes | yes | no | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric |
+| 5 | 500 | no | 0.106 | 0.000 | 65 | 65 | 42 | 42 | 0.662 | 0.574 | 42.841 | 38.826 | 42.841 | 38.826 | -0.028 | -0.015 | -0.015 | -0.004 | yes | yes | yes | no | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -555,11 +555,11 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.163 | 0.000 | 65 | 195 | 36 | 108 | 0.662 | 0.702 | 84.331 | 79.988 | 84.331 | 79.988 | – | – | – | – | yes | yes | yes | yes | theta_max_probe_plane_statistical, theta_max_encoding_plane_statistical, theta_max_probe_plane_geometric, theta_max_encoding_plane_geometric |
-| 2 | 200 | no | 0.159 | 0.000 | 65 | 195 | 34 | 102 | 0.580 | 0.625 | 82.408 | 74.271 | 82.408 | 74.271 | – | – | – | – | yes | yes | yes | yes | support_stability_statistical |
-| 3 | 300 | no | 0.158 | 0.000 | 65 | 195 | 29 | 87 | 0.600 | 0.587 | 78.337 | 72.480 | 78.337 | 72.480 | – | – | – | – | no | yes | no | yes | support_stability_statistical |
-| 4 | 400 | no | 0.159 | 0.000 | 65 | 195 | 28 | 84 | 0.620 | 0.600 | 78.599 | 70.505 | 78.599 | 70.505 | – | – | – | – | no | yes | no | no | – |
-| 5 | 500 | no | 0.160 | 0.000 | 65 | 195 | 28 | 84 | 0.600 | 0.600 | 77.206 | 67.884 | 77.206 | 67.884 | – | – | – | – | yes | yes | no | yes | support_stability_statistical |
+| 1 | 100 | no | 0.163 | 0.000 | 65 | 195 | 36 | 108 | 0.662 | 0.702 | 84.331 | 79.988 | 84.331 | 79.988 | 0.248 | 0.252 | 0.344 | 0.361 | yes | yes | yes | yes | theta_max_probe_plane_statistical, theta_max_encoding_plane_statistical, theta_max_probe_plane_geometric, theta_max_encoding_plane_geometric, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
+| 2 | 200 | no | 0.159 | 0.000 | 65 | 195 | 34 | 102 | 0.580 | 0.625 | 82.408 | 74.271 | 82.408 | 74.271 | 0.451 | 0.437 | 0.518 | 0.479 | yes | yes | yes | yes | support_stability_statistical, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
+| 3 | 300 | no | 0.158 | 0.000 | 65 | 195 | 29 | 87 | 0.600 | 0.587 | 78.337 | 72.480 | 78.337 | 72.480 | 0.377 | 0.378 | 0.391 | 0.390 | no | yes | no | yes | support_stability_statistical, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
+| 4 | 400 | no | 0.159 | 0.000 | 65 | 195 | 28 | 84 | 0.620 | 0.600 | 78.599 | 70.505 | 78.599 | 70.505 | 0.404 | 0.403 | 0.410 | 0.404 | no | yes | no | no | S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
+| 5 | 500 | no | 0.160 | 0.000 | 65 | 195 | 28 | 84 | 0.600 | 0.600 | 77.206 | 67.884 | 77.206 | 67.884 | 0.440 | 0.447 | 0.530 | 0.526 | yes | yes | no | yes | support_stability_statistical, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -590,11 +590,11 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.163 | 0.000 | 65 | 195 | 42 | 126 | 0.641 | 0.673 | 61.598 | 60.388 | 61.598 | 60.388 | – | – | – | – | yes | yes | yes | yes | – |
-| 2 | 200 | no | 0.159 | 0.000 | 65 | 195 | 36 | 108 | 0.561 | 0.500 | 59.586 | 59.279 | 59.586 | 59.279 | – | – | – | – | yes | yes | yes | yes | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric |
-| 3 | 300 | no | 0.158 | 0.000 | 65 | 195 | 31 | 93 | 0.561 | 0.490 | 61.074 | 62.348 | 61.074 | 62.348 | – | – | – | – | yes | yes | yes | yes | – |
-| 4 | 400 | no | 0.159 | 0.000 | 65 | 195 | 31 | 93 | 0.580 | 0.462 | 63.159 | 64.852 | 63.159 | 64.852 | – | – | – | – | no | yes | yes | no | – |
-| 5 | 500 | no | 0.160 | 0.000 | 65 | 195 | 31 | 93 | 0.524 | 0.462 | 66.260 | 67.341 | 66.260 | 67.341 | – | – | – | – | yes | yes | yes | no | – |
+| 1 | 100 | no | 0.163 | 0.000 | 65 | 195 | 42 | 126 | 0.641 | 0.673 | 61.598 | 60.388 | 61.598 | 60.388 | 0.021 | 0.041 | 0.023 | 0.052 | yes | yes | yes | yes | – |
+| 2 | 200 | no | 0.159 | 0.000 | 65 | 195 | 36 | 108 | 0.561 | 0.500 | 59.586 | 59.279 | 59.586 | 59.279 | -0.018 | -0.112 | -0.005 | -0.094 | yes | yes | yes | yes | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric, S_feat_geometric |
+| 3 | 300 | no | 0.158 | 0.000 | 65 | 195 | 31 | 93 | 0.561 | 0.490 | 61.074 | 62.348 | 61.074 | 62.348 | -0.009 | -0.162 | 0.013 | -0.125 | yes | yes | yes | yes | S_feat_geometric, max_per_month_fraction_geometric |
+| 4 | 400 | no | 0.159 | 0.000 | 65 | 195 | 31 | 93 | 0.580 | 0.462 | 63.159 | 64.852 | 63.159 | 64.852 | 0.019 | -0.155 | 0.037 | -0.121 | no | yes | yes | no | S_feat_geometric, max_per_month_fraction_geometric |
+| 5 | 500 | no | 0.160 | 0.000 | 65 | 195 | 31 | 93 | 0.524 | 0.462 | 66.260 | 67.341 | 66.260 | 67.341 | -0.041 | -0.192 | -0.032 | -0.137 | yes | yes | yes | no | S_feat_geometric, max_per_month_fraction_geometric |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -625,13 +625,13 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.112 | 0.000 | 65 | 65 | 63 | 63 | 0.882 | 0.789 | 66.043 | 45.002 | 66.043 | 45.002 | – | – | – | – | yes | yes | no | yes | – |
-| 2 | 200 | no | 0.109 | 0.000 | 65 | 65 | 61 | 61 | 0.753 | 0.667 | 67.206 | 43.617 | 67.206 | 43.617 | – | – | – | – | yes | yes | yes | yes | theta_max_encoding_plane_statistical, theta_max_encoding_plane_geometric |
-| 3 | 300 | no | 0.104 | 0.000 | 65 | 65 | 56 | 56 | 0.730 | 0.600 | 61.868 | 44.281 | 61.868 | 44.281 | – | – | – | – | yes | no | yes | yes | circle_present_restricted_geometric |
-| 4 | 400 | no | 0.104 | 0.000 | 65 | 65 | 54 | 54 | 0.707 | 0.639 | 62.188 | 45.317 | 76.356 | 64.284 | – | – | – | – | no | no | yes | yes | theta_max_probe_plane_geometric, theta_max_encoding_plane_geometric, circle_present_restricted_geometric |
-| 5 | 500 | no | 0.104 | 0.000 | 65 | 65 | 51 | 51 | 0.707 | 0.575 | 70.725 | 57.999 | 70.725 | 57.999 | – | – | – | – | no | no | no | no | theta_max_encoding_plane_statistical, circle_present_restricted_geometric |
-| 6 | 600 | no | 0.103 | 0.000 | 65 | 65 | 48 | 48 | 0.662 | 0.577 | 74.369 | 57.613 | 74.369 | 57.613 | – | – | – | – | no | no | no | no | theta_max_probe_plane_statistical, theta_max_encoding_plane_statistical, theta_max_probe_plane_geometric, circle_present_restricted_geometric |
-| 7 | 700 | no | 0.102 | 0.000 | 65 | 65 | 45 | 45 | 0.641 | 0.580 | 74.495 | 56.975 | 74.495 | 56.975 | – | – | – | – | no | no | no | no | theta_max_probe_plane_statistical, theta_max_encoding_plane_statistical, theta_max_probe_plane_geometric, circle_present_restricted_geometric |
+| 1 | 100 | no | 0.112 | 0.000 | 65 | 65 | 63 | 63 | 0.882 | 0.789 | 66.043 | 45.002 | 66.043 | 45.002 | 0.060 | 0.092 | 0.102 | 0.129 | yes | yes | no | yes | S_feat_statistical, S_feat_geometric |
+| 2 | 200 | no | 0.109 | 0.000 | 65 | 65 | 61 | 61 | 0.753 | 0.667 | 67.206 | 43.617 | 67.206 | 43.617 | 0.209 | 0.206 | 0.236 | 0.227 | yes | yes | yes | yes | theta_max_encoding_plane_statistical, theta_max_encoding_plane_geometric, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
+| 3 | 300 | no | 0.104 | 0.000 | 65 | 65 | 56 | 56 | 0.730 | 0.600 | 61.868 | 44.281 | 61.868 | 44.281 | 0.200 | 0.201 | 0.248 | 0.244 | yes | no | yes | yes | S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric, circle_present_restricted_geometric |
+| 4 | 400 | no | 0.104 | 0.000 | 65 | 65 | 54 | 54 | 0.707 | 0.639 | 62.188 | 45.317 | 76.356 | 64.284 | 0.257 | 0.273 | 0.304 | 0.309 | no | no | yes | yes | theta_max_probe_plane_geometric, theta_max_encoding_plane_geometric, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric, circle_present_restricted_geometric |
+| 5 | 500 | no | 0.104 | 0.000 | 65 | 65 | 51 | 51 | 0.707 | 0.575 | 70.725 | 57.999 | 70.725 | 57.999 | 0.251 | 0.262 | 0.292 | 0.293 | no | no | no | no | theta_max_encoding_plane_statistical, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric, circle_present_restricted_geometric |
+| 6 | 600 | no | 0.103 | 0.000 | 65 | 65 | 48 | 48 | 0.662 | 0.577 | 74.369 | 57.613 | 74.369 | 57.613 | 0.249 | 0.259 | 0.263 | 0.271 | no | no | no | no | theta_max_probe_plane_statistical, theta_max_encoding_plane_statistical, theta_max_probe_plane_geometric, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric, circle_present_restricted_geometric |
+| 7 | 700 | no | 0.102 | 0.000 | 65 | 65 | 45 | 45 | 0.641 | 0.580 | 74.495 | 56.975 | 74.495 | 56.975 | 0.268 | 0.302 | 0.274 | 0.323 | no | no | no | no | theta_max_probe_plane_statistical, theta_max_encoding_plane_statistical, theta_max_probe_plane_geometric, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric, circle_present_restricted_geometric |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -670,13 +670,13 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.112 | 0.000 | 65 | 65 | 47 | 47 | 0.882 | 0.629 | 44.551 | 39.443 | 44.551 | 39.443 | – | – | – | – | yes | yes | yes | yes | support_stability_statistical |
-| 2 | 200 | no | 0.109 | 0.000 | 65 | 65 | 48 | 48 | 0.707 | 0.619 | 44.041 | 38.620 | 44.041 | 38.620 | – | – | – | – | yes | yes | yes | no | – |
-| 3 | 300 | no | 0.104 | 0.000 | 65 | 65 | 43 | 43 | 0.707 | 0.590 | 43.067 | 38.259 | 43.067 | 38.259 | – | – | – | – | yes | yes | yes | yes | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric |
-| 4 | 400 | no | 0.104 | 0.000 | 65 | 65 | 42 | 42 | 0.662 | 0.500 | 43.231 | 38.153 | 43.231 | 38.153 | – | – | – | – | yes | yes | yes | yes | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric |
-| 5 | 500 | no | 0.104 | 0.000 | 65 | 65 | 41 | 41 | 0.662 | 0.508 | 43.566 | 37.726 | 43.566 | 37.726 | – | – | – | – | yes | yes | yes | yes | – |
-| 6 | 600 | no | 0.103 | 0.000 | 65 | 65 | 40 | 40 | 0.662 | 0.469 | 42.904 | 37.109 | 42.904 | 37.109 | – | – | – | – | yes | yes | yes | no | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric |
-| 7 | 700 | no | 0.102 | 0.000 | 65 | 65 | 38 | 38 | 0.620 | 0.484 | 42.761 | 36.727 | 42.761 | 36.727 | – | – | – | – | yes | yes | yes | yes | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric |
+| 1 | 100 | no | 0.112 | 0.000 | 65 | 65 | 47 | 47 | 0.882 | 0.629 | 44.551 | 39.443 | 44.551 | 39.443 | -0.005 | -0.002 | 0.006 | 0.001 | yes | yes | yes | yes | support_stability_statistical |
+| 2 | 200 | no | 0.109 | 0.000 | 65 | 65 | 48 | 48 | 0.707 | 0.619 | 44.041 | 38.620 | 44.041 | 38.620 | -0.025 | -0.030 | -0.013 | -0.029 | yes | yes | yes | no | max_per_month_fraction_geometric |
+| 3 | 300 | no | 0.104 | 0.000 | 65 | 65 | 43 | 43 | 0.707 | 0.590 | 43.067 | 38.259 | 43.067 | 38.259 | -0.005 | -0.013 | 0.011 | -0.012 | yes | yes | yes | yes | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric |
+| 4 | 400 | no | 0.104 | 0.000 | 65 | 65 | 42 | 42 | 0.662 | 0.500 | 43.231 | 38.153 | 43.231 | 38.153 | -0.023 | -0.033 | -0.002 | -0.027 | yes | yes | yes | yes | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric |
+| 5 | 500 | no | 0.104 | 0.000 | 65 | 65 | 41 | 41 | 0.662 | 0.508 | 43.566 | 37.726 | 43.566 | 37.726 | -0.020 | -0.027 | -0.002 | -0.023 | yes | yes | yes | yes | – |
+| 6 | 600 | no | 0.103 | 0.000 | 65 | 65 | 40 | 40 | 0.662 | 0.469 | 42.904 | 37.109 | 42.904 | 37.109 | -0.014 | -0.048 | 0.004 | -0.046 | yes | yes | yes | no | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric, S_feat_geometric, max_per_month_fraction_geometric |
+| 7 | 700 | no | 0.102 | 0.000 | 65 | 65 | 38 | 38 | 0.620 | 0.484 | 42.761 | 36.727 | 42.761 | 36.727 | -0.010 | -0.049 | 0.009 | -0.047 | yes | yes | yes | yes | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric, S_feat_geometric, max_per_month_fraction_geometric |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -715,13 +715,13 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.165 | 0.000 | 65 | 195 | 40 | 120 | 0.803 | 0.647 | 81.328 | 78.605 | 81.328 | 78.605 | – | – | – | – | yes | yes | yes | yes | theta_max_encoding_plane_statistical, theta_max_encoding_plane_geometric |
-| 2 | 200 | no | 0.163 | 0.000 | 65 | 195 | 36 | 108 | 0.641 | 0.569 | 80.579 | 77.362 | 80.579 | 77.362 | – | – | – | – | yes | yes | yes | yes | – |
-| 3 | 300 | no | 0.158 | 0.000 | 65 | 195 | 32 | 96 | 0.542 | 0.551 | 77.344 | 72.185 | 77.344 | 72.185 | – | – | – | – | yes | yes | yes | yes | support_stability_statistical |
-| 4 | 400 | no | 0.158 | 0.000 | 65 | 195 | 31 | 93 | 0.561 | 0.562 | 75.395 | 70.157 | 75.395 | 70.157 | – | – | – | – | yes | yes | yes | yes | support_stability_statistical |
-| 5 | 500 | no | 0.159 | 0.000 | 65 | 195 | 29 | 87 | 0.542 | 0.553 | 70.632 | 68.338 | 70.632 | 68.338 | – | – | – | – | no | yes | no | no | support_stability_statistical |
-| 6 | 600 | no | 0.158 | 0.000 | 65 | 195 | 28 | 84 | 0.561 | 0.565 | 74.268 | 66.864 | 74.268 | 66.864 | – | – | – | – | no | yes | no | no | support_stability_statistical |
-| 7 | 700 | no | 0.157 | 0.000 | 65 | 195 | 27 | 81 | 0.561 | 0.543 | 74.425 | 64.981 | 74.425 | 64.981 | – | – | – | – | no | yes | no | no | support_stability_statistical |
+| 1 | 100 | no | 0.165 | 0.000 | 65 | 195 | 40 | 120 | 0.803 | 0.647 | 81.328 | 78.605 | 81.328 | 78.605 | 0.112 | 0.111 | 0.147 | 0.173 | yes | yes | yes | yes | theta_max_encoding_plane_statistical, theta_max_encoding_plane_geometric, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical |
+| 2 | 200 | no | 0.163 | 0.000 | 65 | 195 | 36 | 108 | 0.641 | 0.569 | 80.579 | 77.362 | 80.579 | 77.362 | 0.236 | 0.244 | 0.284 | 0.333 | yes | yes | yes | yes | S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
+| 3 | 300 | no | 0.158 | 0.000 | 65 | 195 | 32 | 96 | 0.542 | 0.551 | 77.344 | 72.185 | 77.344 | 72.185 | 0.228 | 0.251 | 0.257 | 0.324 | yes | yes | yes | yes | support_stability_statistical, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
+| 4 | 400 | no | 0.158 | 0.000 | 65 | 195 | 31 | 93 | 0.561 | 0.562 | 75.395 | 70.157 | 75.395 | 70.157 | 0.279 | 0.307 | 0.294 | 0.363 | yes | yes | yes | yes | support_stability_statistical, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
+| 5 | 500 | no | 0.159 | 0.000 | 65 | 195 | 29 | 87 | 0.542 | 0.553 | 70.632 | 68.338 | 70.632 | 68.338 | 0.271 | 0.310 | 0.278 | 0.377 | no | yes | no | no | support_stability_statistical, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
+| 6 | 600 | no | 0.158 | 0.000 | 65 | 195 | 28 | 84 | 0.561 | 0.565 | 74.268 | 66.864 | 74.268 | 66.864 | 0.256 | 0.305 | 0.274 | 0.395 | no | yes | no | no | support_stability_statistical, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
+| 7 | 700 | no | 0.157 | 0.000 | 65 | 195 | 27 | 81 | 0.561 | 0.543 | 74.425 | 64.981 | 74.425 | 64.981 | 0.280 | 0.309 | 0.305 | 0.366 | no | yes | no | no | support_stability_statistical, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -760,13 +760,13 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.165 | 0.000 | 65 | 195 | 42 | 126 | 0.730 | 0.611 | 60.612 | 60.477 | 60.612 | 60.477 | – | – | – | – | yes | yes | yes | yes | – |
-| 2 | 200 | no | 0.163 | 0.000 | 65 | 195 | 40 | 120 | 0.600 | 0.518 | 60.560 | 61.068 | 60.560 | 61.068 | – | – | – | – | no | yes | yes | no | – |
-| 3 | 300 | no | 0.158 | 0.000 | 65 | 195 | 36 | 108 | 0.580 | 0.528 | 62.096 | 63.247 | 62.096 | 63.247 | – | – | – | – | yes | yes | yes | yes | – |
-| 4 | 400 | no | 0.158 | 0.000 | 65 | 195 | 35 | 105 | 0.561 | 0.429 | 64.390 | 65.977 | 64.390 | 65.977 | – | – | – | – | no | yes | yes | yes | – |
-| 5 | 500 | no | 0.159 | 0.000 | 65 | 195 | 34 | 102 | 0.524 | 0.436 | 67.667 | 69.232 | 67.667 | 69.232 | – | – | – | – | no | yes | yes | yes | – |
-| 6 | 600 | no | 0.158 | 0.000 | 65 | 195 | 33 | 99 | 0.488 | 0.444 | 70.290 | 72.082 | 70.290 | 72.082 | – | – | – | – | no | yes | yes | no | – |
-| 7 | 700 | no | 0.157 | 0.000 | 65 | 195 | 32 | 96 | 0.471 | 0.400 | 72.881 | 73.959 | 72.881 | 73.959 | – | – | – | – | yes | yes | yes | yes | theta_max_encoding_plane_statistical, theta_max_encoding_plane_geometric |
+| 1 | 100 | no | 0.165 | 0.000 | 65 | 195 | 42 | 126 | 0.730 | 0.611 | 60.612 | 60.477 | 60.612 | 60.477 | 0.037 | 0.018 | 0.043 | 0.026 | yes | yes | yes | yes | – |
+| 2 | 200 | no | 0.163 | 0.000 | 65 | 195 | 40 | 120 | 0.600 | 0.518 | 60.560 | 61.068 | 60.560 | 61.068 | -0.018 | 0.006 | -0.016 | 0.028 | no | yes | yes | no | – |
+| 3 | 300 | no | 0.158 | 0.000 | 65 | 195 | 36 | 108 | 0.580 | 0.528 | 62.096 | 63.247 | 62.096 | 63.247 | 0.008 | -0.006 | 0.021 | 0.020 | yes | yes | yes | yes | – |
+| 4 | 400 | no | 0.158 | 0.000 | 65 | 195 | 35 | 105 | 0.561 | 0.429 | 64.390 | 65.977 | 64.390 | 65.977 | 0.001 | -0.123 | 0.002 | -0.095 | no | yes | yes | yes | S_feat_geometric |
+| 5 | 500 | no | 0.159 | 0.000 | 65 | 195 | 34 | 102 | 0.524 | 0.436 | 67.667 | 69.232 | 67.667 | 69.232 | 0.011 | -0.108 | 0.011 | -0.080 | no | yes | yes | yes | – |
+| 6 | 600 | no | 0.158 | 0.000 | 65 | 195 | 33 | 99 | 0.488 | 0.444 | 70.290 | 72.082 | 70.290 | 72.082 | 0.021 | -0.100 | 0.033 | -0.061 | no | yes | yes | no | – |
+| 7 | 700 | no | 0.157 | 0.000 | 65 | 195 | 32 | 96 | 0.471 | 0.400 | 72.881 | 73.959 | 72.881 | 73.959 | 0.021 | -0.105 | 0.027 | -0.067 | yes | yes | yes | yes | theta_max_encoding_plane_statistical, theta_max_encoding_plane_geometric |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -805,11 +805,11 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.110 | 0.000 | 65 | 65 | 63 | 63 | 0.855 | 0.740 | 65.148 | 46.620 | 65.148 | 46.620 | – | – | – | – | yes | yes | no | yes | dead_fraction |
-| 2 | 200 | no | 0.107 | 0.000 | 65 | 65 | 57 | 57 | 0.803 | 0.729 | 64.435 | 46.442 | 64.435 | 46.442 | – | – | – | – | yes | yes | no | no | – |
-| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 51 | 51 | 0.803 | 0.667 | 63.902 | 46.641 | 63.902 | 46.641 | – | – | – | – | yes | yes | no | yes | – |
-| 4 | 400 | no | 0.104 | 0.000 | 65 | 65 | 48 | 48 | 0.778 | 0.647 | 64.085 | 46.103 | 64.085 | 46.103 | – | – | – | – | no | no | no | no | circle_present_restricted_geometric |
-| 5 | 500 | no | 0.105 | 0.000 | 65 | 65 | 45 | 45 | 0.730 | 0.580 | 62.766 | 45.730 | 62.766 | 45.730 | – | – | – | – | no | yes | no | no | – |
+| 1 | 100 | no | 0.110 | 0.000 | 65 | 65 | 63 | 63 | 0.855 | 0.740 | 65.148 | 46.620 | 65.148 | 46.620 | -0.043 | -0.029 | -0.032 | -0.017 | yes | yes | no | yes | dead_fraction, S_feat_statistical, max_per_month_fraction_statistical, max_per_month_fraction_geometric |
+| 2 | 200 | no | 0.107 | 0.000 | 65 | 65 | 57 | 57 | 0.803 | 0.729 | 64.435 | 46.442 | 64.435 | 46.442 | 0.002 | -0.009 | 0.009 | 0.010 | yes | yes | no | no | – |
+| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 51 | 51 | 0.803 | 0.667 | 63.902 | 46.641 | 63.902 | 46.641 | -0.020 | -0.012 | -0.017 | -0.007 | yes | yes | no | yes | max_per_month_fraction_statistical, max_per_month_fraction_geometric |
+| 4 | 400 | no | 0.104 | 0.000 | 65 | 65 | 48 | 48 | 0.778 | 0.647 | 64.085 | 46.103 | 64.085 | 46.103 | -0.027 | 0.001 | -0.018 | 0.016 | no | no | no | no | max_per_month_fraction_statistical, circle_present_restricted_geometric |
+| 5 | 500 | no | 0.105 | 0.000 | 65 | 65 | 45 | 45 | 0.730 | 0.580 | 62.766 | 45.730 | 62.766 | 45.730 | -0.012 | 0.015 | 0.006 | 0.026 | no | yes | no | no | – |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -840,11 +840,11 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.110 | 0.000 | 65 | 65 | 50 | 50 | 0.684 | 0.600 | 46.359 | 40.375 | 46.359 | 40.375 | – | – | – | – | yes | no | no | no | dead_fraction, circle_present_full_reconstruction |
-| 2 | 200 | no | 0.107 | 0.000 | 65 | 65 | 65 | 65 | 0.455 | 0.439 | 70.572 | 64.419 | 70.572 | 64.419 | – | – | – | – | no | no | no | no | U90_geometric, D90_geometric, theta_max_encoding_plane_statistical, theta_max_encoding_plane_geometric, circle_present_restricted_statistical, circle_present_full_reconstruction |
-| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 65 | 65 | 0.376 | 0.388 | 71.689 | 65.711 | 71.689 | 65.711 | – | – | – | – | no | no | no | no | U90_geometric, D90_geometric, support_stability_statistical, support_stability_geometric, theta_max_probe_plane_statistical, theta_max_encoding_plane_statistical, theta_max_probe_plane_geometric, theta_max_encoding_plane_geometric, circle_present_restricted_statistical, circle_present_full_reconstruction |
-| 4 | 400 | no | 0.104 | 0.000 | 65 | 65 | 65 | 65 | 0.320 | 0.372 | 72.294 | 66.843 | 72.294 | 66.843 | – | – | – | – | no | no | no | no | U90_geometric, D90_geometric, support_stability_statistical, support_stability_geometric, theta_max_probe_plane_statistical, theta_max_encoding_plane_statistical, theta_max_probe_plane_geometric, theta_max_encoding_plane_geometric, circle_present_restricted_statistical, circle_present_full_reconstruction |
-| 5 | 500 | no | 0.105 | 0.000 | 65 | 65 | 64 | 64 | 0.306 | 0.341 | 72.066 | 65.751 | 72.066 | 65.751 | – | – | – | – | no | no | no | no | U90_geometric, D90_geometric, support_stability_statistical, support_stability_geometric, theta_max_probe_plane_statistical, theta_max_encoding_plane_statistical, theta_max_probe_plane_geometric, theta_max_encoding_plane_geometric, circle_present_restricted_statistical, circle_present_full_reconstruction |
+| 1 | 100 | no | 0.110 | 0.000 | 65 | 65 | 50 | 50 | 0.684 | 0.600 | 46.359 | 40.375 | 46.359 | 40.375 | 0.038 | 0.047 | 0.074 | 0.085 | yes | no | no | no | dead_fraction, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric, circle_present_full_reconstruction |
+| 2 | 200 | no | 0.107 | 0.000 | 65 | 65 | 65 | 65 | 0.455 | 0.439 | 70.572 | 64.419 | 70.572 | 64.419 | -0.049 | -0.089 | -0.029 | -0.072 | no | no | no | no | U90_geometric, D90_geometric, theta_max_encoding_plane_statistical, theta_max_encoding_plane_geometric, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric, circle_present_restricted_statistical, circle_present_full_reconstruction |
+| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 65 | 65 | 0.376 | 0.388 | 71.689 | 65.711 | 71.689 | 65.711 | -0.049 | -0.090 | -0.028 | -0.072 | no | no | no | no | U90_geometric, D90_geometric, support_stability_statistical, support_stability_geometric, theta_max_probe_plane_statistical, theta_max_encoding_plane_statistical, theta_max_probe_plane_geometric, theta_max_encoding_plane_geometric, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric, circle_present_restricted_statistical, circle_present_full_reconstruction |
+| 4 | 400 | no | 0.104 | 0.000 | 65 | 65 | 65 | 65 | 0.320 | 0.372 | 72.294 | 66.843 | 72.294 | 66.843 | -0.067 | -0.090 | -0.062 | -0.085 | no | no | no | no | U90_geometric, D90_geometric, support_stability_statistical, support_stability_geometric, theta_max_probe_plane_statistical, theta_max_encoding_plane_statistical, theta_max_probe_plane_geometric, theta_max_encoding_plane_geometric, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric, circle_present_restricted_statistical, circle_present_full_reconstruction |
+| 5 | 500 | no | 0.105 | 0.000 | 65 | 65 | 64 | 64 | 0.306 | 0.341 | 72.066 | 65.751 | 72.066 | 65.751 | -0.056 | -0.074 | -0.044 | -0.074 | no | no | no | no | U90_geometric, D90_geometric, support_stability_statistical, support_stability_geometric, theta_max_probe_plane_statistical, theta_max_encoding_plane_statistical, theta_max_probe_plane_geometric, theta_max_encoding_plane_geometric, S_feat_statistical, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric, circle_present_restricted_statistical, circle_present_full_reconstruction |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -875,11 +875,11 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.162 | 0.000 | 65 | 195 | 40 | 120 | 0.753 | 0.714 | 81.561 | 76.653 | 81.561 | 76.653 | – | – | – | – | yes | yes | yes | yes | – |
-| 2 | 200 | no | 0.160 | 0.000 | 65 | 195 | 36 | 108 | 0.662 | 0.667 | 79.755 | 70.801 | 79.755 | 70.801 | – | – | – | – | no | no | no | no | – |
-| 3 | 300 | no | 0.158 | 0.000 | 65 | 195 | 32 | 96 | 0.662 | 0.583 | 77.815 | 67.051 | 77.815 | 67.051 | – | – | – | – | no | yes | no | yes | – |
-| 4 | 400 | no | 0.158 | 0.000 | 65 | 195 | 31 | 93 | 0.684 | 0.562 | 75.470 | 64.745 | 75.470 | 64.745 | – | – | – | – | no | yes | no | no | – |
-| 5 | 500 | no | 0.159 | 0.000 | 65 | 195 | 31 | 93 | 0.684 | 0.562 | 73.135 | 62.644 | 73.135 | 62.644 | – | – | – | – | no | yes | no | no | – |
+| 1 | 100 | no | 0.162 | 0.000 | 65 | 195 | 40 | 120 | 0.753 | 0.714 | 81.561 | 76.653 | 81.561 | 76.653 | -0.034 | -0.049 | -0.013 | -0.048 | yes | yes | yes | yes | max_per_month_fraction_statistical, max_per_month_fraction_geometric |
+| 2 | 200 | no | 0.160 | 0.000 | 65 | 195 | 36 | 108 | 0.662 | 0.667 | 79.755 | 70.801 | 79.755 | 70.801 | 0.005 | -0.005 | 0.057 | 0.022 | no | no | no | no | – |
+| 3 | 300 | no | 0.158 | 0.000 | 65 | 195 | 32 | 96 | 0.662 | 0.583 | 77.815 | 67.051 | 77.815 | 67.051 | -0.012 | 0.024 | 0.033 | 0.057 | no | yes | no | yes | – |
+| 4 | 400 | no | 0.158 | 0.000 | 65 | 195 | 31 | 93 | 0.684 | 0.562 | 75.470 | 64.745 | 75.470 | 64.745 | -0.020 | 0.025 | 0.013 | 0.079 | no | yes | no | no | – |
+| 5 | 500 | no | 0.159 | 0.000 | 65 | 195 | 31 | 93 | 0.684 | 0.562 | 73.135 | 62.644 | 73.135 | 62.644 | -0.017 | -0.006 | 0.015 | 0.024 | no | yes | no | no | – |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -910,11 +910,11 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.162 | 0.000 | 65 | 195 | 43 | 129 | 0.620 | 0.660 | 62.278 | 61.753 | 62.278 | 61.753 | – | – | – | – | no | yes | yes | no | U90_geometric, D90_geometric |
-| 2 | 200 | no | 0.160 | 0.000 | 65 | 195 | 44 | 132 | 0.422 | 0.459 | 73.817 | 64.626 | 73.817 | 64.626 | – | – | – | – | no | no | no | no | U90_geometric, D90_geometric, support_stability_statistical, circle_present_restricted_geometric, circle_present_full_reconstruction |
-| 3 | 300 | no | 0.158 | 0.000 | 65 | 195 | 33 | 99 | 0.422 | 0.472 | 76.218 | 66.861 | 76.218 | 66.861 | – | – | – | – | no | no | no | no | support_stability_statistical, theta_max_probe_plane_statistical, theta_max_probe_plane_geometric, circle_present_restricted_geometric, circle_present_full_reconstruction |
-| 4 | 400 | no | 0.158 | 0.000 | 65 | 195 | 30 | 90 | 0.455 | 0.442 | 77.965 | 70.674 | 77.965 | 70.674 | – | – | – | – | no | no | no | no | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric, circle_present_restricted_geometric, circle_present_full_reconstruction |
-| 5 | 500 | no | 0.159 | 0.000 | 65 | 195 | 28 | 84 | 0.438 | 0.460 | 78.147 | 72.011 | 78.147 | 72.011 | – | – | – | – | no | yes | no | no | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric, circle_present_full_reconstruction |
+| 1 | 100 | no | 0.162 | 0.000 | 65 | 195 | 43 | 129 | 0.620 | 0.660 | 62.278 | 61.753 | 62.278 | 61.753 | 0.069 | 0.083 | 0.069 | 0.096 | no | yes | yes | no | U90_geometric, D90_geometric, S_feat_geometric, max_per_month_fraction_geometric |
+| 2 | 200 | no | 0.160 | 0.000 | 65 | 195 | 44 | 132 | 0.422 | 0.459 | 73.817 | 64.626 | 73.817 | 64.626 | 0.012 | -0.026 | 0.049 | 0.055 | no | no | no | no | U90_geometric, D90_geometric, support_stability_statistical, circle_present_restricted_geometric, circle_present_full_reconstruction |
+| 3 | 300 | no | 0.158 | 0.000 | 65 | 195 | 33 | 99 | 0.422 | 0.472 | 76.218 | 66.861 | 76.218 | 66.861 | -0.054 | -0.252 | -0.044 | -0.039 | no | no | no | no | support_stability_statistical, theta_max_probe_plane_statistical, theta_max_probe_plane_geometric, S_feat_geometric, circle_present_restricted_geometric, circle_present_full_reconstruction |
+| 4 | 400 | no | 0.158 | 0.000 | 65 | 195 | 30 | 90 | 0.455 | 0.442 | 77.965 | 70.674 | 77.965 | 70.674 | -0.071 | -0.266 | -0.070 | -0.082 | no | no | no | no | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric, S_feat_geometric, circle_present_restricted_geometric, circle_present_full_reconstruction |
+| 5 | 500 | no | 0.159 | 0.000 | 65 | 195 | 28 | 84 | 0.438 | 0.460 | 78.147 | 72.011 | 78.147 | 72.011 | -0.075 | -0.283 | -0.074 | -0.147 | no | yes | no | no | theta_max_probe_plane_statistical, theta_max_probe_plane_geometric, S_feat_geometric, max_per_month_fraction_statistical, max_per_month_fraction_geometric, circle_present_full_reconstruction |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -945,13 +945,13 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.114 | 0.000 | 65 | 65 | 57 | 57 | 0.882 | 0.806 | 66.931 | 44.897 | 66.931 | 44.897 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 2 | 200 | no | 0.108 | 0.000 | 65 | 65 | 46 | 46 | 0.803 | 0.642 | 71.263 | 44.533 | 71.263 | 44.533 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 41 | 41 | 0.778 | 0.591 | 57.967 | 45.141 | 57.967 | 45.141 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 4 | 400 | no | 0.105 | 0.000 | 65 | 65 | 40 | 40 | 0.753 | 0.576 | 66.268 | 45.157 | 66.268 | 45.157 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 5 | 500 | no | 0.104 | 0.000 | 59 | 59 | 38 | 38 | 0.708 | 0.545 | 49.023 | 45.101 | 49.023 | 45.101 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 6 | 600 | no | 0.103 | 0.000 | 56 | 56 | 36 | 36 | 0.667 | 0.515 | 48.964 | 45.444 | 48.964 | 45.444 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 7 | 700 | no | 0.102 | 0.000 | 52 | 52 | 35 | 35 | 0.611 | 0.500 | 65.651 | 45.537 | 65.651 | 45.537 | – | – | – | – | yes | yes | yes | yes | n/a |
+| 1 | 100 | no | 0.114 | 0.000 | 65 | 65 | 57 | 57 | 0.882 | 0.806 | 66.931 | 44.897 | 66.931 | 44.897 | -0.013 | -0.020 | 0.055 | 0.041 | yes | yes | yes | yes | n/a |
+| 2 | 200 | no | 0.108 | 0.000 | 65 | 65 | 46 | 46 | 0.803 | 0.642 | 71.263 | 44.533 | 71.263 | 44.533 | -0.039 | -0.041 | 0.070 | 0.066 | yes | yes | yes | yes | n/a |
+| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 41 | 41 | 0.778 | 0.591 | 57.967 | 45.141 | 57.967 | 45.141 | -0.009 | 0.005 | 0.101 | 0.119 | yes | yes | yes | yes | n/a |
+| 4 | 400 | no | 0.105 | 0.000 | 65 | 65 | 40 | 40 | 0.753 | 0.576 | 66.268 | 45.157 | 66.268 | 45.157 | -0.030 | -0.009 | 0.090 | 0.113 | yes | yes | yes | yes | n/a |
+| 5 | 500 | no | 0.104 | 0.000 | 59 | 59 | 38 | 38 | 0.708 | 0.545 | 49.023 | 45.101 | 49.023 | 45.101 | 0.006 | 0.013 | 0.122 | 0.127 | yes | yes | yes | yes | n/a |
+| 6 | 600 | no | 0.103 | 0.000 | 56 | 56 | 36 | 36 | 0.667 | 0.515 | 48.964 | 45.444 | 48.964 | 45.444 | 0.009 | 0.012 | 0.123 | 0.128 | yes | yes | yes | yes | n/a |
+| 7 | 700 | no | 0.102 | 0.000 | 52 | 52 | 35 | 35 | 0.611 | 0.500 | 65.651 | 45.537 | 65.651 | 45.537 | 0.009 | 0.014 | 0.116 | 0.122 | yes | yes | yes | yes | n/a |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -990,13 +990,13 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.114 | 0.000 | 65 | 65 | 46 | 46 | 0.829 | 0.639 | 44.472 | 39.010 | 44.472 | 39.010 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 2 | 200 | no | 0.108 | 0.000 | 65 | 65 | 41 | 41 | 0.730 | 0.610 | 44.183 | 38.248 | 44.183 | 38.248 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 40 | 40 | 0.753 | 0.593 | 44.276 | 38.754 | 44.276 | 38.754 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 4 | 400 | no | 0.105 | 0.000 | 65 | 65 | 38 | 38 | 0.707 | 0.533 | 44.491 | 38.499 | 44.491 | 38.499 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 5 | 500 | no | 0.104 | 0.000 | 65 | 65 | 37 | 37 | 0.684 | 0.542 | 44.868 | 38.094 | 44.868 | 38.094 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 6 | 600 | no | 0.103 | 0.000 | 65 | 65 | 35 | 35 | 0.641 | 0.534 | 44.417 | 37.762 | 44.417 | 37.762 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 7 | 700 | no | 0.102 | 0.000 | 65 | 65 | 34 | 34 | 0.641 | 0.544 | 43.601 | 36.632 | 43.601 | 36.632 | – | – | – | – | yes | yes | yes | yes | n/a |
+| 1 | 100 | no | 0.114 | 0.000 | 65 | 65 | 46 | 46 | 0.829 | 0.639 | 44.472 | 39.010 | 44.472 | 39.010 | 0.001 | 0.006 | 0.014 | 0.014 | yes | yes | yes | yes | n/a |
+| 2 | 200 | no | 0.108 | 0.000 | 65 | 65 | 41 | 41 | 0.730 | 0.610 | 44.183 | 38.248 | 44.183 | 38.248 | -0.000 | 0.001 | 0.016 | 0.007 | yes | yes | yes | yes | n/a |
+| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 40 | 40 | 0.753 | 0.593 | 44.276 | 38.754 | 44.276 | 38.754 | 0.011 | 0.000 | 0.025 | 0.006 | yes | yes | yes | yes | n/a |
+| 4 | 400 | no | 0.105 | 0.000 | 65 | 65 | 38 | 38 | 0.707 | 0.533 | 44.491 | 38.499 | 44.491 | 38.499 | 0.007 | -0.006 | 0.025 | 0.002 | yes | yes | yes | yes | n/a |
+| 5 | 500 | no | 0.104 | 0.000 | 65 | 65 | 37 | 37 | 0.684 | 0.542 | 44.868 | 38.094 | 44.868 | 38.094 | -0.005 | -0.020 | 0.016 | -0.009 | yes | yes | yes | yes | n/a |
+| 6 | 600 | no | 0.103 | 0.000 | 65 | 65 | 35 | 35 | 0.641 | 0.534 | 44.417 | 37.762 | 44.417 | 37.762 | -0.004 | -0.014 | 0.016 | -0.005 | yes | yes | yes | yes | n/a |
+| 7 | 700 | no | 0.102 | 0.000 | 65 | 65 | 34 | 34 | 0.641 | 0.544 | 43.601 | 36.632 | 43.601 | 36.632 | -0.004 | -0.013 | 0.019 | -0.002 | yes | yes | yes | yes | n/a |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -1035,13 +1035,13 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.167 | 0.000 | 65 | 195 | 35 | 105 | 0.778 | 0.756 | 80.511 | 77.446 | 80.511 | 77.446 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 2 | 200 | no | 0.162 | 0.000 | 65 | 195 | 27 | 81 | 0.620 | 0.614 | 80.198 | 72.878 | 80.198 | 72.878 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 3 | 300 | no | 0.160 | 0.000 | 65 | 195 | 25 | 75 | 0.620 | 0.533 | 71.875 | 68.969 | 71.875 | 68.969 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 4 | 400 | no | 0.160 | 0.000 | 65 | 195 | 24 | 72 | 0.662 | 0.478 | 74.714 | 66.530 | 74.714 | 66.530 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 5 | 500 | no | 0.159 | 0.000 | 65 | 195 | 23 | 69 | 0.620 | 0.457 | 65.747 | 64.602 | 65.747 | 64.602 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 6 | 600 | no | 0.158 | 0.000 | 65 | 195 | 23 | 69 | 0.641 | 0.457 | 64.233 | 62.618 | 64.233 | 62.618 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 7 | 700 | no | 0.157 | 0.000 | 65 | 195 | 22 | 66 | 0.620 | 0.435 | 73.477 | 61.682 | 73.477 | 61.682 | – | – | – | – | yes | yes | yes | yes | n/a |
+| 1 | 100 | no | 0.167 | 0.000 | 65 | 195 | 35 | 105 | 0.778 | 0.756 | 80.511 | 77.446 | 80.511 | 77.446 | -0.040 | -0.027 | -0.000 | 0.026 | yes | yes | yes | yes | n/a |
+| 2 | 200 | no | 0.162 | 0.000 | 65 | 195 | 27 | 81 | 0.620 | 0.614 | 80.198 | 72.878 | 80.198 | 72.878 | -0.085 | -0.058 | 0.012 | 0.044 | yes | yes | yes | yes | n/a |
+| 3 | 300 | no | 0.160 | 0.000 | 65 | 195 | 25 | 75 | 0.620 | 0.533 | 71.875 | 68.969 | 71.875 | 68.969 | -0.049 | -0.018 | 0.062 | 0.096 | yes | yes | yes | yes | n/a |
+| 4 | 400 | no | 0.160 | 0.000 | 65 | 195 | 24 | 72 | 0.662 | 0.478 | 74.714 | 66.530 | 74.714 | 66.530 | -0.060 | -0.010 | 0.051 | 0.138 | yes | yes | yes | yes | n/a |
+| 5 | 500 | no | 0.159 | 0.000 | 65 | 195 | 23 | 69 | 0.620 | 0.457 | 65.747 | 64.602 | 65.747 | 64.602 | -0.034 | 0.013 | 0.065 | 0.157 | yes | yes | yes | yes | n/a |
+| 6 | 600 | no | 0.158 | 0.000 | 65 | 195 | 23 | 69 | 0.641 | 0.457 | 64.233 | 62.618 | 64.233 | 62.618 | -0.031 | 0.014 | 0.082 | 0.168 | yes | yes | yes | yes | n/a |
+| 7 | 700 | no | 0.157 | 0.000 | 65 | 195 | 22 | 66 | 0.620 | 0.435 | 73.477 | 61.682 | 73.477 | 61.682 | -0.029 | 0.013 | 0.074 | 0.160 | yes | yes | yes | yes | n/a |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -1080,13 +1080,13 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.167 | 0.000 | 65 | 195 | 40 | 120 | 0.730 | 0.700 | 60.473 | 60.172 | 60.473 | 60.172 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 2 | 200 | no | 0.162 | 0.000 | 65 | 195 | 37 | 111 | 0.662 | 0.577 | 60.730 | 60.826 | 60.730 | 60.826 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 3 | 300 | no | 0.160 | 0.000 | 65 | 195 | 34 | 102 | 0.580 | 0.519 | 62.699 | 62.749 | 62.699 | 62.749 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 4 | 400 | no | 0.160 | 0.000 | 65 | 195 | 33 | 99 | 0.600 | 0.418 | 65.011 | 65.134 | 65.011 | 65.134 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 5 | 500 | no | 0.159 | 0.000 | 65 | 195 | 32 | 96 | 0.561 | 0.426 | 68.325 | 68.654 | 68.325 | 68.654 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 6 | 600 | no | 0.158 | 0.000 | 65 | 195 | 31 | 93 | 0.471 | 0.434 | 71.106 | 71.406 | 71.106 | 71.406 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 7 | 700 | no | 0.157 | 0.000 | 65 | 195 | 31 | 93 | 0.506 | 0.382 | 73.861 | 73.765 | 73.861 | 73.765 | – | – | – | – | yes | yes | yes | yes | n/a |
+| 1 | 100 | no | 0.167 | 0.000 | 65 | 195 | 40 | 120 | 0.730 | 0.700 | 60.473 | 60.172 | 60.473 | 60.172 | 0.039 | 0.031 | 0.046 | 0.062 | yes | yes | yes | yes | n/a |
+| 2 | 200 | no | 0.162 | 0.000 | 65 | 195 | 37 | 111 | 0.662 | 0.577 | 60.730 | 60.826 | 60.730 | 60.826 | 0.026 | 0.019 | 0.027 | 0.051 | yes | yes | yes | yes | n/a |
+| 3 | 300 | no | 0.160 | 0.000 | 65 | 195 | 34 | 102 | 0.580 | 0.519 | 62.699 | 62.749 | 62.699 | 62.749 | 0.041 | -0.020 | 0.049 | -0.017 | yes | yes | yes | yes | n/a |
+| 4 | 400 | no | 0.160 | 0.000 | 65 | 195 | 33 | 99 | 0.600 | 0.418 | 65.011 | 65.134 | 65.011 | 65.134 | 0.044 | -0.051 | 0.050 | -0.047 | yes | yes | yes | yes | n/a |
+| 5 | 500 | no | 0.159 | 0.000 | 65 | 195 | 32 | 96 | 0.561 | 0.426 | 68.325 | 68.654 | 68.325 | 68.654 | 0.036 | -0.061 | 0.052 | -0.053 | yes | yes | yes | yes | n/a |
+| 6 | 600 | no | 0.158 | 0.000 | 65 | 195 | 31 | 93 | 0.471 | 0.434 | 71.106 | 71.406 | 71.106 | 71.406 | 0.027 | -0.070 | 0.037 | -0.059 | yes | yes | yes | yes | n/a |
+| 7 | 700 | no | 0.157 | 0.000 | 65 | 195 | 31 | 93 | 0.506 | 0.382 | 73.861 | 73.765 | 73.861 | 73.765 | 0.037 | -0.087 | 0.037 | -0.071 | yes | yes | yes | yes | n/a |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -1125,11 +1125,11 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.108 | 0.000 | 65 | 65 | 51 | 51 | 0.829 | 0.742 | 52.497 | 43.809 | 52.497 | 43.809 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 2 | 200 | no | 0.107 | 0.000 | 65 | 65 | 47 | 47 | 0.803 | 0.657 | 50.648 | 46.030 | 50.648 | 46.030 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 43 | 43 | 0.753 | 0.597 | 50.202 | 46.668 | 50.202 | 46.668 | – | – | – | – | yes | yes | no | yes | n/a |
-| 4 | 400 | no | 0.105 | 0.000 | 62 | 62 | 41 | 41 | 0.703 | 0.567 | 51.356 | 47.191 | 51.356 | 47.191 | – | – | – | – | yes | yes | no | yes | n/a |
-| 5 | 500 | no | 0.105 | 0.000 | 58 | 58 | 39 | 39 | 0.649 | 0.515 | 51.235 | 47.353 | 51.235 | 47.353 | – | – | – | – | no | yes | no | no | n/a |
+| 1 | 100 | no | 0.108 | 0.000 | 65 | 65 | 51 | 51 | 0.829 | 0.742 | 52.497 | 43.809 | 52.497 | 43.809 | -0.034 | -0.049 | 0.092 | 0.075 | yes | yes | yes | yes | n/a |
+| 2 | 200 | no | 0.107 | 0.000 | 65 | 65 | 47 | 47 | 0.803 | 0.657 | 50.648 | 46.030 | 50.648 | 46.030 | -0.024 | -0.026 | 0.090 | 0.097 | yes | yes | yes | yes | n/a |
+| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 43 | 43 | 0.753 | 0.597 | 50.202 | 46.668 | 50.202 | 46.668 | 0.004 | 0.016 | 0.106 | 0.129 | yes | yes | no | yes | n/a |
+| 4 | 400 | no | 0.105 | 0.000 | 62 | 62 | 41 | 41 | 0.703 | 0.567 | 51.356 | 47.191 | 51.356 | 47.191 | -0.011 | -0.004 | 0.106 | 0.121 | yes | yes | no | yes | n/a |
+| 5 | 500 | no | 0.105 | 0.000 | 58 | 58 | 39 | 39 | 0.649 | 0.515 | 51.235 | 47.353 | 51.235 | 47.353 | 0.017 | 0.022 | 0.123 | 0.138 | no | yes | no | no | n/a |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -1160,11 +1160,11 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.108 | 0.000 | 65 | 65 | 50 | 50 | 0.730 | 0.705 | 44.636 | 39.560 | 44.636 | 39.560 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 2 | 200 | no | 0.107 | 0.000 | 65 | 65 | 41 | 41 | 0.730 | 0.638 | 43.412 | 38.844 | 43.412 | 38.844 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 38 | 38 | 0.730 | 0.586 | 60.218 | 39.340 | 60.218 | 39.340 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 4 | 400 | no | 0.105 | 0.000 | 65 | 65 | 36 | 36 | 0.684 | 0.552 | 44.348 | 38.868 | 44.348 | 38.868 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 5 | 500 | no | 0.105 | 0.000 | 65 | 65 | 36 | 36 | 0.620 | 0.525 | 44.348 | 38.409 | 44.348 | 38.409 | – | – | – | – | yes | yes | yes | yes | n/a |
+| 1 | 100 | no | 0.108 | 0.000 | 65 | 65 | 50 | 50 | 0.730 | 0.705 | 44.636 | 39.560 | 44.636 | 39.560 | -0.021 | -0.019 | 0.005 | 0.005 | yes | yes | yes | yes | n/a |
+| 2 | 200 | no | 0.107 | 0.000 | 65 | 65 | 41 | 41 | 0.730 | 0.638 | 43.412 | 38.844 | 43.412 | 38.844 | 0.010 | 0.012 | 0.041 | 0.037 | yes | yes | yes | yes | n/a |
+| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 38 | 38 | 0.730 | 0.586 | 60.218 | 39.340 | 60.218 | 39.340 | 0.007 | 0.004 | 0.032 | 0.016 | yes | yes | yes | yes | n/a |
+| 4 | 400 | no | 0.105 | 0.000 | 65 | 65 | 36 | 36 | 0.684 | 0.552 | 44.348 | 38.868 | 44.348 | 38.868 | -0.007 | -0.008 | 0.017 | 0.003 | yes | yes | yes | yes | n/a |
+| 5 | 500 | no | 0.105 | 0.000 | 65 | 65 | 36 | 36 | 0.620 | 0.525 | 44.348 | 38.409 | 44.348 | 38.409 | 0.013 | 0.011 | 0.042 | 0.023 | yes | yes | yes | yes | n/a |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -1195,11 +1195,11 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.161 | 0.000 | 65 | 195 | 29 | 87 | 0.662 | 0.622 | 78.600 | 77.289 | 78.600 | 77.289 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 2 | 200 | no | 0.160 | 0.000 | 65 | 195 | 26 | 78 | 0.620 | 0.591 | 73.866 | 73.146 | 73.866 | 73.146 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 3 | 300 | no | 0.159 | 0.000 | 65 | 195 | 23 | 69 | 0.662 | 0.489 | 70.372 | 69.349 | 70.372 | 69.349 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 4 | 400 | no | 0.159 | 0.000 | 65 | 195 | 22 | 66 | 0.684 | 0.467 | 68.920 | 67.626 | 68.920 | 67.626 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 5 | 500 | no | 0.159 | 0.000 | 65 | 195 | 22 | 66 | 0.707 | 0.467 | 66.946 | 67.026 | 66.946 | 67.026 | – | – | – | – | no | no | no | no | n/a |
+| 1 | 100 | no | 0.161 | 0.000 | 65 | 195 | 29 | 87 | 0.662 | 0.622 | 78.600 | 77.289 | 78.600 | 77.289 | -0.079 | -0.081 | 0.042 | 0.052 | yes | yes | yes | yes | n/a |
+| 2 | 200 | no | 0.160 | 0.000 | 65 | 195 | 26 | 78 | 0.620 | 0.591 | 73.866 | 73.146 | 73.866 | 73.146 | -0.062 | -0.036 | 0.043 | 0.071 | yes | yes | yes | yes | n/a |
+| 3 | 300 | no | 0.159 | 0.000 | 65 | 195 | 23 | 69 | 0.662 | 0.489 | 70.372 | 69.349 | 70.372 | 69.349 | -0.017 | -0.016 | 0.071 | 0.099 | yes | yes | yes | yes | n/a |
+| 4 | 400 | no | 0.159 | 0.000 | 65 | 195 | 22 | 66 | 0.684 | 0.467 | 68.920 | 67.626 | 68.920 | 67.626 | -0.050 | -0.007 | 0.056 | 0.142 | yes | yes | yes | yes | n/a |
+| 5 | 500 | no | 0.159 | 0.000 | 65 | 195 | 22 | 66 | 0.707 | 0.467 | 66.946 | 67.026 | 66.946 | 67.026 | -0.016 | 0.022 | 0.075 | 0.156 | no | no | no | no | n/a |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -1230,11 +1230,11 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.161 | 0.000 | 65 | 195 | 41 | 123 | 0.684 | 0.536 | 60.410 | 59.254 | 60.410 | 59.254 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 2 | 200 | no | 0.160 | 0.000 | 65 | 195 | 35 | 105 | 0.620 | 0.569 | 60.019 | 60.246 | 60.019 | 60.246 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 3 | 300 | no | 0.159 | 0.000 | 65 | 195 | 33 | 99 | 0.542 | 0.500 | 71.037 | 61.990 | 71.037 | 61.990 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 4 | 400 | no | 0.159 | 0.000 | 65 | 195 | 31 | 93 | 0.506 | 0.462 | 63.495 | 63.722 | 63.495 | 63.722 | – | – | – | – | no | yes | yes | yes | n/a |
-| 5 | 500 | no | 0.159 | 0.000 | 65 | 195 | 30 | 90 | 0.488 | 0.442 | 65.981 | 66.030 | 65.981 | 66.030 | – | – | – | – | yes | yes | yes | yes | n/a |
+| 1 | 100 | no | 0.161 | 0.000 | 65 | 195 | 41 | 123 | 0.684 | 0.536 | 60.410 | 59.254 | 60.410 | 59.254 | -0.078 | -0.031 | -0.074 | -0.031 | yes | yes | yes | yes | n/a |
+| 2 | 200 | no | 0.160 | 0.000 | 65 | 195 | 35 | 105 | 0.620 | 0.569 | 60.019 | 60.246 | 60.019 | 60.246 | 0.024 | 0.019 | 0.027 | 0.023 | yes | yes | yes | yes | n/a |
+| 3 | 300 | no | 0.159 | 0.000 | 65 | 195 | 33 | 99 | 0.542 | 0.500 | 71.037 | 61.990 | 71.037 | 61.990 | 0.023 | -0.086 | 0.025 | -0.082 | yes | yes | yes | yes | n/a |
+| 4 | 400 | no | 0.159 | 0.000 | 65 | 195 | 31 | 93 | 0.506 | 0.462 | 63.495 | 63.722 | 63.495 | 63.722 | 0.020 | -0.107 | 0.025 | -0.105 | no | yes | yes | yes | n/a |
+| 5 | 500 | no | 0.159 | 0.000 | 65 | 195 | 30 | 90 | 0.488 | 0.442 | 65.981 | 66.030 | 65.981 | 66.030 | 0.035 | -0.111 | 0.050 | -0.110 | yes | yes | yes | yes | n/a |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -1265,10 +1265,10 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.112 | 0.000 | 65 | 65 | 64 | 64 | 0.882 | 0.778 | 66.507 | 46.757 | 66.507 | 46.757 | – | – | – | – | yes | yes | no | yes | n/a |
-| 2 | 200 | no | 0.108 | 0.000 | 65 | 65 | 57 | 57 | 0.803 | 0.681 | 64.709 | 45.912 | 64.709 | 45.912 | – | – | – | – | no | yes | no | no | n/a |
-| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 50 | 50 | 0.803 | 0.676 | 64.587 | 45.343 | 64.587 | 45.343 | – | – | – | – | no | yes | no | no | n/a |
-| 4 | 400 | no | 0.105 | 0.000 | 65 | 65 | 46 | 46 | 0.707 | 0.618 | 64.236 | 44.546 | 64.236 | 44.546 | – | – | – | – | no | yes | no | no | n/a |
+| 1 | 100 | no | 0.112 | 0.000 | 65 | 65 | 64 | 64 | 0.882 | 0.778 | 66.507 | 46.757 | 66.507 | 46.757 | -0.029 | -0.017 | -0.016 | -0.000 | yes | yes | no | yes | n/a |
+| 2 | 200 | no | 0.108 | 0.000 | 65 | 65 | 57 | 57 | 0.803 | 0.681 | 64.709 | 45.912 | 64.709 | 45.912 | -0.006 | 0.001 | 0.022 | 0.028 | no | yes | no | no | n/a |
+| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 50 | 50 | 0.803 | 0.676 | 64.587 | 45.343 | 64.587 | 45.343 | -0.010 | 0.010 | 0.009 | 0.029 | no | yes | no | no | n/a |
+| 4 | 400 | no | 0.105 | 0.000 | 65 | 65 | 46 | 46 | 0.707 | 0.618 | 64.236 | 44.546 | 64.236 | 44.546 | -0.008 | 0.020 | 0.027 | 0.050 | no | yes | no | no | n/a |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -1295,10 +1295,10 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.112 | 0.000 | 65 | 65 | 49 | 49 | 0.753 | 0.635 | 44.562 | 39.934 | 44.562 | 39.934 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 2 | 200 | no | 0.108 | 0.000 | 65 | 65 | 39 | 39 | 0.561 | 0.453 | 70.258 | 59.625 | 70.258 | 59.625 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 35 | 35 | 0.524 | 0.413 | 63.512 | 60.891 | 63.512 | 60.891 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 4 | 400 | no | 0.105 | 0.000 | 62 | 62 | 34 | 34 | 0.518 | 0.419 | 64.346 | 61.631 | 64.346 | 61.631 | – | – | – | – | yes | yes | yes | yes | n/a |
+| 1 | 100 | no | 0.112 | 0.000 | 65 | 65 | 49 | 49 | 0.753 | 0.635 | 44.562 | 39.934 | 44.562 | 39.934 | -0.030 | -0.020 | -0.013 | 0.004 | yes | yes | yes | yes | n/a |
+| 2 | 200 | no | 0.108 | 0.000 | 65 | 65 | 39 | 39 | 0.561 | 0.453 | 70.258 | 59.625 | 70.258 | 59.625 | -0.014 | -0.025 | -0.012 | -0.020 | yes | yes | yes | yes | n/a |
+| 3 | 300 | no | 0.105 | 0.000 | 65 | 65 | 35 | 35 | 0.524 | 0.413 | 63.512 | 60.891 | 63.512 | 60.891 | -0.017 | -0.021 | -0.010 | -0.007 | yes | yes | yes | yes | n/a |
+| 4 | 400 | no | 0.105 | 0.000 | 62 | 62 | 34 | 34 | 0.518 | 0.419 | 64.346 | 61.631 | 64.346 | 61.631 | 0.011 | 0.003 | 0.015 | 0.016 | yes | yes | yes | yes | n/a |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -1325,10 +1325,10 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.165 | 0.000 | 65 | 195 | 41 | 123 | 0.803 | 0.700 | 81.657 | 77.582 | 81.657 | 77.582 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 2 | 200 | no | 0.162 | 0.000 | 65 | 195 | 35 | 105 | 0.707 | 0.612 | 78.554 | 73.150 | 78.554 | 73.150 | – | – | – | – | yes | yes | no | no | n/a |
-| 3 | 300 | no | 0.159 | 0.000 | 65 | 195 | 33 | 99 | 0.707 | 0.571 | 76.136 | 69.296 | 76.136 | 69.296 | – | – | – | – | no | yes | no | no | n/a |
-| 4 | 400 | no | 0.159 | 0.000 | 65 | 195 | 31 | 93 | 0.684 | 0.531 | 74.372 | 66.315 | 74.372 | 66.315 | – | – | – | – | no | yes | no | no | n/a |
+| 1 | 100 | no | 0.165 | 0.000 | 65 | 195 | 41 | 123 | 0.803 | 0.700 | 81.657 | 77.582 | 81.657 | 77.582 | -0.015 | -0.014 | 0.004 | -0.009 | yes | yes | yes | yes | n/a |
+| 2 | 200 | no | 0.162 | 0.000 | 65 | 195 | 35 | 105 | 0.707 | 0.612 | 78.554 | 73.150 | 78.554 | 73.150 | 0.006 | 0.068 | 0.017 | 0.155 | yes | yes | no | no | n/a |
+| 3 | 300 | no | 0.159 | 0.000 | 65 | 195 | 33 | 99 | 0.707 | 0.571 | 76.136 | 69.296 | 76.136 | 69.296 | 0.007 | 0.061 | 0.026 | 0.139 | no | yes | no | no | n/a |
+| 4 | 400 | no | 0.159 | 0.000 | 65 | 195 | 31 | 93 | 0.684 | 0.531 | 74.372 | 66.315 | 74.372 | 66.315 | 0.017 | 0.081 | 0.028 | 0.180 | no | yes | no | no | n/a |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -1355,10 +1355,10 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.165 | 0.000 | 65 | 195 | 42 | 126 | 0.662 | 0.642 | 61.888 | 61.736 | 61.888 | 61.736 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 2 | 200 | no | 0.162 | 0.000 | 65 | 195 | 29 | 87 | 0.506 | 0.542 | 70.339 | 61.942 | 70.339 | 61.942 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 3 | 300 | no | 0.159 | 0.000 | 65 | 195 | 24 | 72 | 0.488 | 0.468 | 66.794 | 63.429 | 66.794 | 63.429 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 4 | 400 | no | 0.159 | 0.000 | 65 | 195 | 22 | 66 | 0.438 | 0.426 | 69.356 | 66.186 | 69.356 | 66.186 | – | – | – | – | yes | yes | yes | yes | n/a |
+| 1 | 100 | no | 0.165 | 0.000 | 65 | 195 | 42 | 126 | 0.662 | 0.642 | 61.888 | 61.736 | 61.888 | 61.736 | 0.006 | 0.014 | 0.007 | 0.025 | yes | yes | yes | yes | n/a |
+| 2 | 200 | no | 0.162 | 0.000 | 65 | 195 | 29 | 87 | 0.506 | 0.542 | 70.339 | 61.942 | 70.339 | 61.942 | 0.052 | 0.022 | 0.070 | 0.033 | yes | yes | yes | yes | n/a |
+| 3 | 300 | no | 0.159 | 0.000 | 65 | 195 | 24 | 72 | 0.488 | 0.468 | 66.794 | 63.429 | 66.794 | 63.429 | 0.062 | 0.028 | 0.094 | 0.030 | yes | yes | yes | yes | n/a |
+| 4 | 400 | no | 0.159 | 0.000 | 65 | 195 | 22 | 66 | 0.438 | 0.426 | 69.356 | 66.186 | 69.356 | 66.186 | 0.084 | 0.039 | 0.105 | 0.046 | yes | yes | yes | yes | n/a |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -1385,10 +1385,10 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.112 | 0.000 | 65 | 65 | 64 | 64 | 0.855 | 0.707 | 63.725 | 46.397 | 63.725 | 46.397 | – | – | – | – | yes | yes | no | yes | n/a |
-| 2 | 200 | no | 0.106 | 0.000 | 65 | 65 | 52 | 52 | 0.778 | 0.731 | 64.332 | 46.848 | 74.096 | 59.728 | – | – | – | – | no | yes | no | no | n/a |
-| 3 | 300 | no | 0.104 | 0.000 | 65 | 65 | 47 | 47 | 0.753 | 0.609 | 64.379 | 46.462 | 64.379 | 46.462 | – | – | – | – | no | yes | no | no | n/a |
-| 4 | 400 | no | 0.104 | 0.000 | 65 | 65 | 44 | 44 | 0.662 | 0.588 | 49.281 | 45.867 | 49.281 | 45.867 | – | – | – | – | yes | yes | no | yes | n/a |
+| 1 | 100 | no | 0.112 | 0.000 | 65 | 65 | 64 | 64 | 0.855 | 0.707 | 63.725 | 46.397 | 63.725 | 46.397 | 0.022 | 0.006 | 0.044 | 0.013 | yes | yes | no | yes | n/a |
+| 2 | 200 | no | 0.106 | 0.000 | 65 | 65 | 52 | 52 | 0.778 | 0.731 | 64.332 | 46.848 | 74.096 | 59.728 | 0.013 | 0.008 | 0.044 | 0.030 | no | yes | no | no | n/a |
+| 3 | 300 | no | 0.104 | 0.000 | 65 | 65 | 47 | 47 | 0.753 | 0.609 | 64.379 | 46.462 | 64.379 | 46.462 | 0.007 | 0.009 | 0.026 | 0.027 | no | yes | no | no | n/a |
+| 4 | 400 | no | 0.104 | 0.000 | 65 | 65 | 44 | 44 | 0.662 | 0.588 | 49.281 | 45.867 | 49.281 | 45.867 | -0.014 | 0.005 | 0.014 | 0.028 | yes | yes | no | yes | n/a |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -1415,10 +1415,10 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.112 | 0.000 | 65 | 65 | 52 | 52 | 0.542 | 0.472 | 69.529 | 59.390 | 69.529 | 59.390 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 2 | 200 | no | 0.106 | 0.000 | 65 | 65 | 38 | 38 | 0.506 | 0.508 | 71.343 | 61.612 | 71.343 | 61.612 | – | – | – | – | yes | no | yes | no | n/a |
-| 3 | 300 | no | 0.104 | 0.000 | 65 | 65 | 40 | 40 | 0.455 | 0.446 | 71.492 | 62.584 | 71.492 | 62.584 | – | – | – | – | yes | no | yes | yes | n/a |
-| 4 | 400 | no | 0.104 | 0.000 | 58 | 58 | 38 | 38 | 0.470 | 0.438 | 64.111 | 64.171 | 64.111 | 64.171 | – | – | – | – | yes | no | yes | yes | n/a |
+| 1 | 100 | no | 0.112 | 0.000 | 65 | 65 | 52 | 52 | 0.542 | 0.472 | 69.529 | 59.390 | 69.529 | 59.390 | -0.041 | -0.036 | -0.024 | -0.009 | yes | yes | yes | yes | n/a |
+| 2 | 200 | no | 0.106 | 0.000 | 65 | 65 | 38 | 38 | 0.506 | 0.508 | 71.343 | 61.612 | 71.343 | 61.612 | 0.000 | -0.030 | 0.007 | -0.028 | yes | no | yes | no | n/a |
+| 3 | 300 | no | 0.104 | 0.000 | 65 | 65 | 40 | 40 | 0.455 | 0.446 | 71.492 | 62.584 | 71.492 | 62.584 | 0.019 | -0.015 | 0.019 | -0.011 | yes | no | yes | yes | n/a |
+| 4 | 400 | no | 0.104 | 0.000 | 58 | 58 | 38 | 38 | 0.470 | 0.438 | 64.111 | 64.171 | 64.111 | 64.171 | 0.011 | 0.022 | 0.020 | 0.033 | yes | no | yes | yes | n/a |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -1445,10 +1445,10 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.165 | 0.000 | 65 | 195 | 38 | 114 | 0.707 | 0.640 | 82.415 | 78.040 | 82.415 | 78.040 | – | – | – | – | yes | yes | no | yes | n/a |
-| 2 | 200 | no | 0.158 | 0.000 | 65 | 195 | 31 | 93 | 0.684 | 0.630 | 79.003 | 73.410 | 79.003 | 73.410 | – | – | – | – | no | yes | no | no | n/a |
-| 3 | 300 | no | 0.158 | 0.000 | 65 | 195 | 29 | 87 | 0.684 | 0.587 | 76.950 | 68.874 | 76.950 | 68.874 | – | – | – | – | no | yes | no | no | n/a |
-| 4 | 400 | no | 0.158 | 0.000 | 65 | 195 | 28 | 84 | 0.684 | 0.600 | 67.443 | 66.075 | 67.443 | 66.075 | – | – | – | – | no | yes | no | yes | n/a |
+| 1 | 100 | no | 0.165 | 0.000 | 65 | 195 | 38 | 114 | 0.707 | 0.640 | 82.415 | 78.040 | 82.415 | 78.040 | 0.008 | 0.058 | 0.031 | 0.107 | yes | yes | no | yes | n/a |
+| 2 | 200 | no | 0.158 | 0.000 | 65 | 195 | 31 | 93 | 0.684 | 0.630 | 79.003 | 73.410 | 79.003 | 73.410 | 0.004 | 0.044 | 0.024 | 0.082 | no | yes | no | no | n/a |
+| 3 | 300 | no | 0.158 | 0.000 | 65 | 195 | 29 | 87 | 0.684 | 0.587 | 76.950 | 68.874 | 76.950 | 68.874 | 0.001 | 0.052 | 0.026 | 0.102 | no | yes | no | no | n/a |
+| 4 | 400 | no | 0.158 | 0.000 | 65 | 195 | 28 | 84 | 0.684 | 0.600 | 67.443 | 66.075 | 67.443 | 66.075 | 0.001 | 0.048 | 0.019 | 0.101 | no | yes | no | yes | n/a |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -1475,10 +1475,10 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 100 | no | 0.165 | 0.000 | 65 | 195 | 36 | 108 | 0.524 | 0.528 | 72.167 | 63.134 | 72.167 | 63.134 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 2 | 200 | no | 0.158 | 0.000 | 65 | 195 | 21 | 63 | 0.488 | 0.435 | 72.183 | 62.311 | 72.183 | 62.311 | – | – | – | – | yes | yes | yes | no | n/a |
-| 3 | 300 | no | 0.158 | 0.000 | 54 | 162 | 20 | 60 | 0.439 | 0.413 | 74.176 | 65.057 | 74.176 | 65.057 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 4 | 400 | no | 0.158 | 0.000 | 47 | 141 | 18 | 54 | 0.480 | 0.400 | 66.321 | 66.848 | 66.321 | 66.848 | – | – | – | – | yes | yes | yes | yes | n/a |
+| 1 | 100 | no | 0.165 | 0.000 | 65 | 195 | 36 | 108 | 0.524 | 0.528 | 72.167 | 63.134 | 72.167 | 63.134 | -0.004 | -0.034 | 0.000 | -0.032 | yes | yes | yes | yes | n/a |
+| 2 | 200 | no | 0.158 | 0.000 | 65 | 195 | 21 | 63 | 0.488 | 0.435 | 72.183 | 62.311 | 72.183 | 62.311 | 0.061 | 0.007 | 0.083 | 0.012 | yes | yes | yes | no | n/a |
+| 3 | 300 | no | 0.158 | 0.000 | 54 | 162 | 20 | 60 | 0.439 | 0.413 | 74.176 | 65.057 | 74.176 | 65.057 | 0.085 | 0.041 | 0.118 | 0.066 | yes | yes | yes | yes | n/a |
+| 4 | 400 | no | 0.158 | 0.000 | 47 | 141 | 18 | 54 | 0.480 | 0.400 | 66.321 | 66.848 | 66.321 | 66.848 | 0.090 | 0.011 | 0.102 | 0.034 | yes | yes | yes | yes | n/a |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -1505,13 +1505,13 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | – | no | 0.115 | 0.000 | 65 | 65 | 65 | 65 | 0.882 | 0.803 | 52.039 | 47.433 | 52.039 | 47.433 | – | – | – | – | yes | yes | no | yes | n/a |
-| 2 | – | no | 0.113 | 0.000 | 65 | 65 | 65 | 65 | 0.855 | 0.707 | 52.059 | 47.254 | 52.059 | 47.254 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 3 | – | no | 0.112 | 0.000 | 65 | 65 | 61 | 61 | 0.829 | 0.645 | 51.775 | 47.039 | 51.775 | 47.039 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 4 | – | no | 0.111 | 0.000 | 65 | 65 | 58 | 58 | 0.753 | 0.649 | 51.346 | 46.827 | 51.346 | 46.827 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 5 | – | no | 0.110 | 0.000 | 65 | 65 | 55 | 55 | 0.707 | 0.653 | 50.868 | 46.572 | 50.868 | 46.572 | – | – | – | – | yes | yes | no | yes | n/a |
-| 6 | – | no | 0.110 | 0.000 | 65 | 65 | 53 | 53 | 0.641 | 0.560 | 50.382 | 46.437 | 50.382 | 46.437 | – | – | – | – | yes | yes | no | yes | n/a |
-| 7 | – | no | 0.109 | 0.000 | 65 | 65 | 51 | 51 | 0.620 | 0.554 | 50.045 | 46.429 | 50.045 | 46.429 | – | – | – | – | yes | yes | no | yes | n/a |
+| 1 | – | no | 0.115 | 0.000 | 65 | 65 | 65 | 65 | 0.882 | 0.803 | 52.039 | 47.433 | 52.039 | 47.433 | -0.021 | -0.026 | -0.009 | -0.013 | yes | yes | no | yes | n/a |
+| 2 | – | no | 0.113 | 0.000 | 65 | 65 | 65 | 65 | 0.855 | 0.707 | 52.059 | 47.254 | 52.059 | 47.254 | -0.025 | -0.019 | -0.008 | 0.002 | yes | yes | yes | yes | n/a |
+| 3 | – | no | 0.112 | 0.000 | 65 | 65 | 61 | 61 | 0.829 | 0.645 | 51.775 | 47.039 | 51.775 | 47.039 | -0.044 | -0.019 | -0.026 | 0.004 | yes | yes | yes | yes | n/a |
+| 4 | – | no | 0.111 | 0.000 | 65 | 65 | 58 | 58 | 0.753 | 0.649 | 51.346 | 46.827 | 51.346 | 46.827 | -0.045 | -0.033 | -0.025 | -0.019 | yes | yes | yes | yes | n/a |
+| 5 | – | no | 0.110 | 0.000 | 65 | 65 | 55 | 55 | 0.707 | 0.653 | 50.868 | 46.572 | 50.868 | 46.572 | -0.045 | -0.015 | -0.020 | 0.011 | yes | yes | no | yes | n/a |
+| 6 | – | no | 0.110 | 0.000 | 65 | 65 | 53 | 53 | 0.641 | 0.560 | 50.382 | 46.437 | 50.382 | 46.437 | -0.049 | -0.018 | -0.015 | 0.010 | yes | yes | no | yes | n/a |
+| 7 | – | no | 0.109 | 0.000 | 65 | 65 | 51 | 51 | 0.620 | 0.554 | 50.045 | 46.429 | 50.045 | 46.429 | -0.052 | -0.020 | -0.017 | 0.010 | yes | yes | no | yes | n/a |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -1550,13 +1550,13 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | – | no | 0.115 | 0.000 | 65 | 65 | 46 | 46 | 0.829 | 0.667 | 59.557 | 38.992 | 59.557 | 38.992 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 2 | – | no | 0.113 | 0.000 | 65 | 65 | 42 | 42 | 0.829 | 0.655 | 59.622 | 38.413 | 59.622 | 38.413 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 3 | – | no | 0.112 | 0.000 | 65 | 65 | 40 | 40 | 0.778 | 0.649 | 59.752 | 38.157 | 59.752 | 38.157 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 4 | – | no | 0.111 | 0.000 | 65 | 65 | 38 | 38 | 0.778 | 0.559 | 59.792 | 37.961 | 59.792 | 37.961 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 5 | – | no | 0.110 | 0.000 | 65 | 65 | 38 | 38 | 0.753 | 0.614 | 59.755 | 37.506 | 59.755 | 37.506 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 6 | – | no | 0.110 | 0.000 | 65 | 65 | 37 | 37 | 0.730 | 0.569 | 59.569 | 36.845 | 59.569 | 36.845 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 7 | – | no | 0.109 | 0.000 | 65 | 65 | 37 | 37 | 0.662 | 0.596 | 59.392 | 36.268 | 59.392 | 36.268 | – | – | – | – | yes | yes | yes | yes | n/a |
+| 1 | – | no | 0.115 | 0.000 | 65 | 65 | 46 | 46 | 0.829 | 0.667 | 59.557 | 38.992 | 59.557 | 38.992 | 0.012 | -0.003 | 0.030 | 0.002 | yes | yes | yes | yes | n/a |
+| 2 | – | no | 0.113 | 0.000 | 65 | 65 | 42 | 42 | 0.829 | 0.655 | 59.622 | 38.413 | 59.622 | 38.413 | 0.011 | -0.010 | 0.031 | -0.008 | yes | yes | yes | yes | n/a |
+| 3 | – | no | 0.112 | 0.000 | 65 | 65 | 40 | 40 | 0.778 | 0.649 | 59.752 | 38.157 | 59.752 | 38.157 | 0.012 | -0.014 | 0.032 | -0.012 | yes | yes | yes | yes | n/a |
+| 4 | – | no | 0.111 | 0.000 | 65 | 65 | 38 | 38 | 0.778 | 0.559 | 59.792 | 37.961 | 59.792 | 37.961 | 0.014 | -0.018 | 0.037 | -0.015 | yes | yes | yes | yes | n/a |
+| 5 | – | no | 0.110 | 0.000 | 65 | 65 | 38 | 38 | 0.753 | 0.614 | 59.755 | 37.506 | 59.755 | 37.506 | 0.014 | -0.017 | 0.038 | -0.017 | yes | yes | yes | yes | n/a |
+| 6 | – | no | 0.110 | 0.000 | 65 | 65 | 37 | 37 | 0.730 | 0.569 | 59.569 | 36.845 | 59.569 | 36.845 | 0.014 | -0.016 | 0.038 | -0.015 | yes | yes | yes | yes | n/a |
+| 7 | – | no | 0.109 | 0.000 | 65 | 65 | 37 | 37 | 0.662 | 0.596 | 59.392 | 36.268 | 59.392 | 36.268 | 0.018 | -0.016 | 0.041 | -0.014 | yes | yes | yes | yes | n/a |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -1595,13 +1595,13 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | – | no | 0.168 | 0.000 | 65 | 195 | 43 | 129 | 0.803 | 0.642 | 79.576 | 77.754 | 79.576 | 77.754 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 2 | – | no | 0.167 | 0.000 | 65 | 195 | 41 | 123 | 0.707 | 0.604 | 75.567 | 73.911 | 75.567 | 73.911 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 3 | – | no | 0.167 | 0.000 | 65 | 195 | 40 | 120 | 0.753 | 0.615 | 72.344 | 70.644 | 72.344 | 70.644 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 4 | – | no | 0.166 | 0.000 | 65 | 195 | 38 | 114 | 0.707 | 0.577 | 69.731 | 67.948 | 69.731 | 67.948 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 5 | – | no | 0.166 | 0.000 | 65 | 195 | 37 | 111 | 0.684 | 0.588 | 67.686 | 65.804 | 67.686 | 65.804 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 6 | – | no | 0.165 | 0.000 | 65 | 195 | 36 | 108 | 0.662 | 0.538 | 66.083 | 64.074 | 66.083 | 64.074 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 7 | – | no | 0.165 | 0.000 | 65 | 195 | 35 | 105 | 0.600 | 0.463 | 64.841 | 62.907 | 64.841 | 62.907 | – | – | – | – | yes | yes | yes | yes | n/a |
+| 1 | – | no | 0.168 | 0.000 | 65 | 195 | 43 | 129 | 0.803 | 0.642 | 79.576 | 77.754 | 79.576 | 77.754 | -0.008 | 0.001 | 0.012 | 0.005 | yes | yes | yes | yes | n/a |
+| 2 | – | no | 0.167 | 0.000 | 65 | 195 | 41 | 123 | 0.707 | 0.604 | 75.567 | 73.911 | 75.567 | 73.911 | -0.009 | -0.002 | -0.001 | 0.024 | yes | yes | yes | yes | n/a |
+| 3 | – | no | 0.167 | 0.000 | 65 | 195 | 40 | 120 | 0.753 | 0.615 | 72.344 | 70.644 | 72.344 | 70.644 | -0.013 | -0.007 | -0.004 | 0.018 | yes | yes | yes | yes | n/a |
+| 4 | – | no | 0.166 | 0.000 | 65 | 195 | 38 | 114 | 0.707 | 0.577 | 69.731 | 67.948 | 69.731 | 67.948 | -0.013 | -0.019 | -0.005 | 0.007 | yes | yes | yes | yes | n/a |
+| 5 | – | no | 0.166 | 0.000 | 65 | 195 | 37 | 111 | 0.684 | 0.588 | 67.686 | 65.804 | 67.686 | 65.804 | -0.004 | -0.013 | 0.006 | 0.006 | yes | yes | yes | yes | n/a |
+| 6 | – | no | 0.165 | 0.000 | 65 | 195 | 36 | 108 | 0.662 | 0.538 | 66.083 | 64.074 | 66.083 | 64.074 | -0.006 | -0.001 | 0.005 | 0.016 | yes | yes | yes | yes | n/a |
+| 7 | – | no | 0.165 | 0.000 | 65 | 195 | 35 | 105 | 0.600 | 0.463 | 64.841 | 62.907 | 64.841 | 62.907 | -0.013 | 0.011 | 0.019 | 0.033 | yes | yes | yes | yes | n/a |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -1640,13 +1640,13 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | link | step | under_trained | heldout_fvu | dead_fraction | U90_statistical | D90_statistical | U90_geometric | D90_geometric | support_stability_statistical | support_stability_geometric | theta_max_probe_plane_statistical | theta_max_encoding_plane_statistical | theta_max_probe_plane_geometric | theta_max_encoding_plane_geometric | S_feat_statistical | S_feat_geometric | max_per_month_fraction_statistical | max_per_month_fraction_geometric | circle_present_restricted_statistical | circle_present_restricted_geometric | circle_present_full_reconstruction | circle_present_raw | outside pooled control band |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | – | no | 0.168 | 0.000 | 65 | 195 | 42 | 126 | 0.829 | 0.776 | 69.032 | 60.397 | 69.032 | 60.397 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 2 | – | no | 0.167 | 0.000 | 65 | 195 | 40 | 120 | 0.753 | 0.574 | 69.699 | 61.812 | 69.699 | 61.812 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 3 | – | no | 0.167 | 0.000 | 65 | 195 | 39 | 117 | 0.662 | 0.615 | 70.876 | 63.667 | 70.876 | 63.667 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 4 | – | no | 0.166 | 0.000 | 65 | 195 | 37 | 111 | 0.620 | 0.439 | 72.662 | 66.607 | 72.662 | 66.607 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 5 | – | no | 0.166 | 0.000 | 65 | 195 | 37 | 111 | 0.542 | 0.464 | 74.591 | 69.636 | 74.591 | 69.636 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 6 | – | no | 0.165 | 0.000 | 65 | 195 | 38 | 114 | 0.506 | 0.431 | 76.619 | 72.833 | 76.619 | 72.833 | – | – | – | – | yes | yes | yes | yes | n/a |
-| 7 | – | no | 0.165 | 0.000 | 65 | 195 | 38 | 114 | 0.524 | 0.431 | 78.624 | 75.872 | 78.624 | 75.872 | – | – | – | – | no | no | yes | yes | n/a |
+| 1 | – | no | 0.168 | 0.000 | 65 | 195 | 42 | 126 | 0.829 | 0.776 | 69.032 | 60.397 | 69.032 | 60.397 | 0.001 | -0.049 | 0.005 | -0.029 | yes | yes | yes | yes | n/a |
+| 2 | – | no | 0.167 | 0.000 | 65 | 195 | 40 | 120 | 0.753 | 0.574 | 69.699 | 61.812 | 69.699 | 61.812 | 0.008 | -0.026 | 0.014 | -0.001 | yes | yes | yes | yes | n/a |
+| 3 | – | no | 0.167 | 0.000 | 65 | 195 | 39 | 117 | 0.662 | 0.615 | 70.876 | 63.667 | 70.876 | 63.667 | 0.013 | -0.018 | 0.021 | 0.008 | yes | yes | yes | yes | n/a |
+| 4 | – | no | 0.166 | 0.000 | 65 | 195 | 37 | 111 | 0.620 | 0.439 | 72.662 | 66.607 | 72.662 | 66.607 | 0.019 | -0.250 | 0.030 | -0.098 | yes | yes | yes | yes | n/a |
+| 5 | – | no | 0.166 | 0.000 | 65 | 195 | 37 | 111 | 0.542 | 0.464 | 74.591 | 69.636 | 74.591 | 69.636 | 0.023 | -0.281 | 0.031 | -0.099 | yes | yes | yes | yes | n/a |
+| 6 | – | no | 0.165 | 0.000 | 65 | 195 | 38 | 114 | 0.506 | 0.431 | 76.619 | 72.833 | 76.619 | 72.833 | 0.028 | -0.219 | 0.042 | -0.142 | yes | yes | yes | yes | n/a |
+| 7 | – | no | 0.165 | 0.000 | 65 | 195 | 38 | 114 | 0.524 | 0.431 | 78.624 | 75.872 | 78.624 | 75.872 | 0.027 | -0.223 | 0.046 | -0.135 | no | no | yes | yes | n/a |
 
 Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
@@ -1685,30 +1685,29 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 
 | chain | space | step | raw class (A3 / 1c) | featurizer-space statistical | geometric |
 |---|---|---|---|---|---|
-| G5_chain__T-lora4__april_august | sae_batchtopk | 300 | PARTIAL / PARTIAL | {'status': 'not computed (inputs missing)'} | {'status': 'not computed (inputs missing)'} |
-| G5_chain__T-lora4__april_august | bsf_vanilla | 300 | PARTIAL / PARTIAL | {'status': 'not computed (inputs missing)'} | {'status': 'not computed (inputs missing)'} |
-| G5_chain__T-lora16__april_august | sae_batchtopk | 200 | ONE_SIDED / PARTIAL | {'status': 'not computed (inputs missing)'} | {'status': 'not computed (inputs missing)'} |
-| G5_chain__T-lora16__april_august | bsf_vanilla | 200 | ONE_SIDED / PARTIAL | {'status': 'not computed (inputs missing)'} | {'status': 'not computed (inputs missing)'} |
-| G5_chain__T-lora64__april_august | sae_batchtopk | 500 | ONE_SIDED / PARTIAL | {'status': 'not computed (inputs missing)'} | {'status': 'not computed (inputs missing)'} |
-| G5_chain__T-lora64__april_august | bsf_vanilla | 500 | ONE_SIDED / PARTIAL | {'status': 'not computed (inputs missing)'} | {'status': 'not computed (inputs missing)'} |
-| G5_chain__T-full__april_august | sae_batchtopk | 700 | NONE / NONE | {'status': 'not computed (inputs missing)'} | {'status': 'not computed (inputs missing)'} |
-| G5_chain__T-full__april_august | bsf_vanilla | 700 | NONE / NONE | {'status': 'not computed (inputs missing)'} | {'status': 'not computed (inputs missing)'} |
-| G5_chain__T-lora16__tuesday_friday | sae_batchtopk | 500 | NONE / NONE | {'status': 'not computed (inputs missing)'} | {'status': 'not computed (inputs missing)'} |
-| G5_chain__T-lora16__tuesday_friday | bsf_vanilla | 500 | NONE / NONE | {'status': 'not computed (inputs missing)'} | {'status': 'not computed (inputs missing)'} |
-| NC_chain__NC-true-full__months | sae_batchtopk | 700 | NONE / NONE | {'status': 'not computed (inputs missing)'} | {'status': 'not computed (inputs missing)'} |
-| NC_chain__NC-true-full__months | bsf_vanilla | 700 | NONE / NONE | {'status': 'not computed (inputs missing)'} | {'status': 'not computed (inputs missing)'} |
-| NC_chain__NC-true-lora64__months | sae_batchtopk | 500 | NONE / NONE | {'status': 'not computed (inputs missing)'} | {'status': 'not computed (inputs missing)'} |
-| NC_chain__NC-true-lora64__months | bsf_vanilla | 500 | NONE / NONE | {'status': 'not computed (inputs missing)'} | {'status': 'not computed (inputs missing)'} |
-| NC_chain__NC-true-full__days_of_week | sae_batchtopk | 400 | NONE / NONE | {'status': 'not computed (inputs missing)'} | {'status': 'not computed (inputs missing)'} |
-| NC_chain__NC-true-full__days_of_week | bsf_vanilla | 400 | NONE / NONE | {'status': 'not computed (inputs missing)'} | {'status': 'not computed (inputs missing)'} |
-| NC_chain__NC-true-lora64__days_of_week | sae_batchtopk | 400 | NONE / NONE | {'status': 'not computed (inputs missing)'} | {'status': 'not computed (inputs missing)'} |
-| NC_chain__NC-true-lora64__days_of_week | bsf_vanilla | 400 | NONE / NONE | {'status': 'not computed (inputs missing)'} | {'status': 'not computed (inputs missing)'} |
+| G5_chain__T-lora4__april_august | sae_batchtopk | 300 | PARTIAL / PARTIAL | {'amendment3': 'PARTIAL', 'amendment1c': 'PARTIAL', 'B_m_featurizer': 0.11929692094181465} | {'amendment3': 'PARTIAL', 'amendment1c': 'PARTIAL', 'B_m_featurizer': 0.11929692094181465} |
+| G5_chain__T-lora4__april_august | bsf_vanilla | 300 | PARTIAL / PARTIAL | {'amendment3': 'PARTIAL', 'amendment1c': 'PARTIAL', 'B_m_featurizer': 0.11929692094181465} | {'amendment3': 'PARTIAL', 'amendment1c': 'PARTIAL', 'B_m_featurizer': 0.11929692094181465} |
+| G5_chain__T-lora16__april_august | sae_batchtopk | 200 | ONE_SIDED / PARTIAL | {'amendment3': 'PARTIAL', 'amendment1c': 'PARTIAL', 'B_m_featurizer': 0.11929692094181465} | {'amendment3': 'PARTIAL', 'amendment1c': 'PARTIAL', 'B_m_featurizer': 0.11929692094181465} |
+| G5_chain__T-lora16__april_august | bsf_vanilla | 200 | ONE_SIDED / PARTIAL | {'amendment3': 'PARTIAL', 'amendment1c': 'PARTIAL', 'B_m_featurizer': 0.11929692094181465} | {'amendment3': 'PARTIAL', 'amendment1c': 'PARTIAL', 'B_m_featurizer': 0.11929692094181465} |
+| G5_chain__T-lora64__april_august | sae_batchtopk | 500 | ONE_SIDED / PARTIAL | {'amendment3': 'ONE_SIDED', 'amendment1c': 'PARTIAL', 'B_m_featurizer': 0.11929692094181465} | {'amendment3': 'PARTIAL', 'amendment1c': 'PARTIAL', 'B_m_featurizer': 0.11929692094181465} |
+| G5_chain__T-lora64__april_august | bsf_vanilla | 500 | ONE_SIDED / PARTIAL | {'amendment3': 'PARTIAL', 'amendment1c': 'PARTIAL', 'B_m_featurizer': 0.11929692094181465} | {'amendment3': 'PARTIAL', 'amendment1c': 'PARTIAL', 'B_m_featurizer': 0.11929692094181465} |
+| G5_chain__T-full__april_august | sae_batchtopk | 700 | NONE / NONE | {'amendment3': 'PARTIAL', 'amendment1c': 'PARTIAL', 'B_m_featurizer': 0.11929692094181465} | {'amendment3': 'PARTIAL', 'amendment1c': 'PARTIAL', 'B_m_featurizer': 0.11929692094181465} |
+| G5_chain__T-full__april_august | bsf_vanilla | 700 | NONE / NONE | {'amendment3': 'PARTIAL', 'amendment1c': 'PARTIAL', 'B_m_featurizer': 0.11929692094181465} | {'amendment3': 'PARTIAL', 'amendment1c': 'PARTIAL', 'B_m_featurizer': 0.11929692094181465} |
+| G5_chain__T-lora16__tuesday_friday | sae_batchtopk | 500 | NONE / NONE | {'amendment3': 'NONE', 'amendment1c': 'NONE', 'B_m_featurizer': 0.055823746649657474} | {'amendment3': 'NONE', 'amendment1c': 'NONE', 'B_m_featurizer': 0.055823746649657474} |
+| G5_chain__T-lora16__tuesday_friday | bsf_vanilla | 500 | NONE / NONE | {'amendment3': 'NONE', 'amendment1c': 'NONE', 'B_m_featurizer': 0.055823746649657474} | {'amendment3': 'NONE', 'amendment1c': 'NONE', 'B_m_featurizer': 0.055823746649657474} |
+| NC_chain__NC-true-full__months | sae_batchtopk | 700 | NONE / NONE | {'amendment3': 'NONE', 'amendment1c': 'NONE', 'B_m_featurizer': 0.11929692094181465} | {'amendment3': 'NONE', 'amendment1c': 'NONE', 'B_m_featurizer': 0.11929692094181465} |
+| NC_chain__NC-true-full__months | bsf_vanilla | 700 | NONE / NONE | {'amendment3': 'NONE', 'amendment1c': 'NONE', 'B_m_featurizer': 0.11929692094181465} | {'amendment3': 'NONE', 'amendment1c': 'NONE', 'B_m_featurizer': 0.11929692094181465} |
+| NC_chain__NC-true-lora64__months | sae_batchtopk | 500 | NONE / NONE | {'amendment3': 'NONE', 'amendment1c': 'NONE', 'B_m_featurizer': 0.11929692094181465} | {'amendment3': 'NONE', 'amendment1c': 'NONE', 'B_m_featurizer': 0.11929692094181465} |
+| NC_chain__NC-true-lora64__months | bsf_vanilla | 500 | NONE / NONE | {'amendment3': 'NONE', 'amendment1c': 'NONE', 'B_m_featurizer': 0.11929692094181465} | {'amendment3': 'NONE', 'amendment1c': 'NONE', 'B_m_featurizer': 0.11929692094181465} |
+| NC_chain__NC-true-full__days_of_week | sae_batchtopk | 400 | NONE / NONE | {'amendment3': 'NONE', 'amendment1c': 'NONE', 'B_m_featurizer': 0.055823746649657474} | {'amendment3': 'NONE', 'amendment1c': 'NONE', 'B_m_featurizer': 0.055823746649657474} |
+| NC_chain__NC-true-full__days_of_week | bsf_vanilla | 400 | NONE / NONE | {'amendment3': 'NONE', 'amendment1c': 'NONE', 'B_m_featurizer': 0.055823746649657474} | {'amendment3': 'NONE', 'amendment1c': 'NONE', 'B_m_featurizer': 0.055823746649657474} |
+| NC_chain__NC-true-lora64__days_of_week | sae_batchtopk | 400 | NONE / NONE | {'amendment3': 'NONE', 'amendment1c': 'NONE', 'B_m_featurizer': 0.055823746649657474} | {'amendment3': 'NONE', 'amendment1c': 'NONE', 'B_m_featurizer': 0.055823746649657474} |
+| NC_chain__NC-true-lora64__days_of_week | bsf_vanilla | 400 | NONE / NONE | {'amendment3': 'NONE', 'amendment1c': 'NONE', 'B_m_featurizer': 0.055823746649657474} | {'amendment3': 'NONE', 'amendment1c': 'NONE', 'B_m_featurizer': 0.055823746649657474} |
 
 ## Flags
 
 - **days_disagree_with_months**: RQ2 days outcome S differs from the deciding months outcome E
 - **geometric_capture_differs**: geometric capture (secondary) gives B2
-- **featurizer_space_swap_inputs_missing**: featurizer_space_geometry/ is not in the metrics root: the section 4.5 featurizer-space swap metrics (S_feat, per-month fractions, B_feat, featurizer-space classes) need each link's restricted reconstruction of the concept prompts, which the manifold-metrics files do not contain. They are NOT computed; every other trajectory metric is.
 - **rq4_gpt2_descriptive**: no gate condition with a G5 chain is SWAP or PARTIAL under the adopted Amendment 3 rule: the section 5.5 TRACKS/MISSES rule does not apply; RQ4 GPT-2 is descriptive.
 
 ## Interpretation choices (literal readings; flagged)
@@ -1956,3 +1955,103 @@ Circle criteria per link (C1-C3 of pre-registration 01 A.4):
 - `/Users/dcao/Downloads/neuro_240/data/gate_runs/seeds__NC-true-lora64__months__seed0/geometry_metrics_by_checkpoint.jsonl` 2ea03e115e280b133fc24c72dd56648a2b681f5e4c2d217bf9faaf8f208242b3
 - `/Users/dcao/Downloads/neuro_240/data/gate_runs/seeds__NC-true-full__days_of_week__seed0/geometry_metrics_by_checkpoint.jsonl` 7616e9793df97ea95beaa279f8dc49244e61de1e798257f2b3a7da2e6b512d3f
 - `/Users/dcao/Downloads/neuro_240/data/gate_runs/seeds__NC-true-lora64__days_of_week__seed0/geometry_metrics_by_checkpoint.jsonl` 6498c247df921706ddede201bb68bf683fdf7a108ef74b8398da32718467452c
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora4__april_august__seed0__step00100__l32__fseed0__batchtopk_sae.npz` 3d71bc2b21a777a5e595b8539092d5fdc1ef8de01dcf402e492ba4d9180976bc
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora4__april_august__seed0__step00100__l32__fseed0__vanilla_bsf.npz` 3bb865d077accdc8a24dd9ad36e72463b7be0249bbc52096e09e31f1fe324205
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora4__april_august__seed0__step00200__l32__fseed0__batchtopk_sae.npz` 8020a341b119a222bc083032a8e1131891bd994e9e3945699578263f7d200712
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora4__april_august__seed0__step00200__l32__fseed0__vanilla_bsf.npz` d200fd838f9919103b14df5b3a2a5867e27971637c022b8733d069c2b124c802
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora4__april_august__seed0__step00300__l32__fseed0__batchtopk_sae.npz` f960483f22660ec7d6c239f84a380298c42f58568d838cfa21a6e7c9173bd8fc
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora4__april_august__seed0__step00300__l32__fseed0__vanilla_bsf.npz` ab18af04506fb9c6b1008e8eb76d6663456f25f25a5701b7513c71daa7aac293
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora16__april_august__seed0__step00100__l32__fseed0__batchtopk_sae.npz` 8427d852337d49454e2635cfe01e2250508bf4ed5555f3902943efc671ea6686
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora16__april_august__seed0__step00100__l32__fseed0__vanilla_bsf.npz` 9bcc7d38b08ee3a0181fb6b7cd180e2022faa236efe49093a2c0502e111f1bfa
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora16__april_august__seed0__step00200__l32__fseed0__batchtopk_sae.npz` 4afb69ef97e723b9ad31dec9d3dc1f809492801f11a1a570b3dd3696ac2eb00d
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora16__april_august__seed0__step00200__l32__fseed0__vanilla_bsf.npz` 189c5fca7516a7460939e54ab105c5c59124a7c7061454e1b0c4a9aad66a92c1
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora64__april_august__seed0__step00100__l32__fseed0__batchtopk_sae.npz` 8b1033f31b37b66cb533767db8797e436a3b59c9397941bc9a46df0c4229e08d
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora64__april_august__seed0__step00100__l32__fseed0__vanilla_bsf.npz` 6426d1ddce20cc5816b7f44792806da821d245c5290c5c3e669ae1c997eef509
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora64__april_august__seed0__step00200__l32__fseed0__batchtopk_sae.npz` 0fc2b0b5d9da55385adc13e9f08a8b1e1b3a3298418abfe6d9ec42a0a660aa84
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora64__april_august__seed0__step00200__l32__fseed0__vanilla_bsf.npz` 3b546d86e6dd933543718dec460e70646ebc503b4c5a42b6d4f40146a959c101
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora64__april_august__seed0__step00300__l32__fseed0__batchtopk_sae.npz` 34eca8dae769ade4ece993ffac0a6ce7e3ba3daf908b7a5089fbb434bc5e0748
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora64__april_august__seed0__step00300__l32__fseed0__vanilla_bsf.npz` ca357f45b6b784ec2d423fd627556f291781cf6cbf9038f96fe81ab8ac4097a9
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora64__april_august__seed0__step00400__l32__fseed0__batchtopk_sae.npz` 51f7b8b6d5f98ff018471c95727c4b537506f8bed33a5d3e6e92d7f98562be75
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora64__april_august__seed0__step00400__l32__fseed0__vanilla_bsf.npz` c1e61034d6251c74b3aced2a0fb712ff362a7bc4e8ffffcd214fb8b4ce004968
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora64__april_august__seed0__step00500__l32__fseed0__batchtopk_sae.npz` 9426a188fab8ff92c0afff824701bbc595ada8f2690238add36f98a56168ef76
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora64__april_august__seed0__step00500__l32__fseed0__vanilla_bsf.npz` f2932dbe2979562ad4f6a64e92d06aa395bc5ec10db729cc2f87326559884156
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-full__april_august__seed0__step00100__l32__fseed0__batchtopk_sae.npz` 3e2f4f94c083ca41ab64ca2e47fe3aaf66a2e61f86df584a773993570f15c8a0
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-full__april_august__seed0__step00100__l32__fseed0__vanilla_bsf.npz` 02105b63dfc704ef1c893fbc74674e2bd06d7ed01fca3040f27be40622262507
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-full__april_august__seed0__step00200__l32__fseed0__batchtopk_sae.npz` 2affa7bf2669a40ae69daa0a9994feba0f1db5e1342e82666840b77e0ded1bef
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-full__april_august__seed0__step00200__l32__fseed0__vanilla_bsf.npz` b89491606989cee9b1c5efb37c7459c5ca4161d29f278b64b1d58dd973f7d534
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-full__april_august__seed0__step00300__l32__fseed0__batchtopk_sae.npz` 1dcb293f4094e0ee1ddc1f15b26dcaaf869a9035220499766f7948cdee009763
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-full__april_august__seed0__step00300__l32__fseed0__vanilla_bsf.npz` 80857b2e52249f3b30a9f10a58c9dc24cccba80904dffc0c0126db1ae6c785ad
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-full__april_august__seed0__step00400__l32__fseed0__batchtopk_sae.npz` c0b4177270d626511c67afa99c6f25a1fc9df81deb58e6e52f85c30ff0020b14
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-full__april_august__seed0__step00400__l32__fseed0__vanilla_bsf.npz` 43416c8dbfd00f928c2225e999d4a40456c285ae5846fbf2c0b6fbcecf409c59
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-full__april_august__seed0__step00500__l32__fseed0__batchtopk_sae.npz` e2f2171154b0694b51089b84f5cc873c1b30ff3e98d1691cc8b9b8d0dd7af9fe
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-full__april_august__seed0__step00500__l32__fseed0__vanilla_bsf.npz` 6e9b40992a2fb426d2ecaa8841e6dc3b6772aa47270d9109715747bbff33031f
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-full__april_august__seed0__step00600__l32__fseed0__batchtopk_sae.npz` 063f9bcd2f6874769778860428a364a0ff1bb13db4fd1beb1759e45904fb482a
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-full__april_august__seed0__step00600__l32__fseed0__vanilla_bsf.npz` 30a17d0bc10f3b22b258fa5cb357b3be5bb4fda4e9c91ed71169b976f34c4737
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-full__april_august__seed0__step00700__l32__fseed0__batchtopk_sae.npz` dbe85357b4ee020ad9db13e701cca5e522321de0c4628f5cfba08f2e96b4f92f
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-full__april_august__seed0__step00700__l32__fseed0__vanilla_bsf.npz` a7e4e7382e647851cf05a7d3c0f0e38d5ebb1099e5d44807520b29bb9d23ddef
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora16__tuesday_friday__seed0__step00100__l32__fseed0__batchtopk_sae.npz` 31f7c7f284582c1d6d31d550da556c2a562f05e6b77d8604920e355c3822d04a
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora16__tuesday_friday__seed0__step00100__l32__fseed0__vanilla_bsf.npz` 16b3fb3100596c064341a2f90e6d543f0a7c3b99b50cd5c5359d3db35d285bf2
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora16__tuesday_friday__seed0__step00200__l32__fseed0__batchtopk_sae.npz` 4a82533b51c6719cda4cbbba3245bb46344b548a63857c8c80a3e27eaa1b7ecb
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora16__tuesday_friday__seed0__step00200__l32__fseed0__vanilla_bsf.npz` e6ac3d6c8aa9e7da6a654ed7145c43ceb94e775d8b2cefca41f3ea0814beae82
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora16__tuesday_friday__seed0__step00300__l32__fseed0__batchtopk_sae.npz` dc9b74516af117c012bf504d5b3c5531c0727aa9ae455af18150561f44f9f8be
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora16__tuesday_friday__seed0__step00300__l32__fseed0__vanilla_bsf.npz` 78789c011625818c4e6f2b44d5d18125bbebdbc5b1115adfae336d38fb0486db
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora16__tuesday_friday__seed0__step00400__l32__fseed0__batchtopk_sae.npz` 7e482cca84b406e875802c4e6e3a6ec80d21802231ef78496bbc8f9249002fc5
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora16__tuesday_friday__seed0__step00400__l32__fseed0__vanilla_bsf.npz` 46f01f9b6cf84656c902ffa188d12056f6a687425d50d450b5636f37dad0d2b0
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora16__tuesday_friday__seed0__step00500__l32__fseed0__batchtopk_sae.npz` 4f82509f8ee7929a47e43c24b66e27abfd6352a9f46b2c23be564bd24f69f74c
+- `results/featurizers_gpt2/featurizer_space_geometry/g5__seeds__T-lora16__tuesday_friday__seed0__step00500__l32__fseed0__vanilla_bsf.npz` 32c90d5e5988e41ef07a01fea0601e4f8bcd014b1de2001c5e2a9d2f0218f4ca
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-full__months__seed0__step00100__l32__fseed0__batchtopk_sae.npz` d5e95d026d0a97abf4b7b7b2ba0485ea61f2a8dbd5fd191e2f36e172c8e353de
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-full__months__seed0__step00100__l32__fseed0__vanilla_bsf.npz` 3fcae4d5fcfc7f702eef9b9857b923139ec11d703cde6846c3a677213b71f138
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-full__months__seed0__step00200__l32__fseed0__batchtopk_sae.npz` 167de21224a6a195799787d1339ee453a95badea77413e56f97e31795716d7df
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-full__months__seed0__step00200__l32__fseed0__vanilla_bsf.npz` 464655150f91c50949b0645716225ac3fab141e358d20859a4548a4c89791c6a
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-full__months__seed0__step00300__l32__fseed0__batchtopk_sae.npz` f9f35e46d5275e20a017bf382864d9ab4ed47ab027d3f8763cdaa1a3e34bbad7
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-full__months__seed0__step00300__l32__fseed0__vanilla_bsf.npz` c2da79a87a6c55fbd137c9ad6f32e624f0339d801235c829d6ae5b96f8a231fa
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-full__months__seed0__step00400__l32__fseed0__batchtopk_sae.npz` cc8b2d229a7cd044a727ccfe30c77bbe667ad8b35e6f16afb0363e9f430d699e
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-full__months__seed0__step00400__l32__fseed0__vanilla_bsf.npz` 9151fb7f60e55ed100c958427a40a0a46b5f891e029cb749dc94d7179d7f409a
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-full__months__seed0__step00500__l32__fseed0__batchtopk_sae.npz` c0caab410f01a8f2600508f5b2fb095401328252cedaaf36f753fa8e2c8cb424
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-full__months__seed0__step00500__l32__fseed0__vanilla_bsf.npz` 21192da12b78baf8f3a15d4bf34c29722978470615374aa3abf96dd26391aa76
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-full__months__seed0__step00600__l32__fseed0__batchtopk_sae.npz` 296734e2625a47055d5a2530761c5ce60402bf762b1b1385f69324df6351f56c
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-full__months__seed0__step00600__l32__fseed0__vanilla_bsf.npz` 2b291e613a03f14ba36e444bd279c5a6303c2b5afb3000fd63007f34fcdbc4c5
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-full__months__seed0__step00700__l32__fseed0__batchtopk_sae.npz` 997d5e9b634195fbc0b56b113f66b81b77aa54eae7f3b442739b883289b07ecb
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-full__months__seed0__step00700__l32__fseed0__vanilla_bsf.npz` ae28bdc66867ffbaee173da8e6349b64b147b7a22e0bd65218cd289e3a08c546
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-lora64__months__seed0__step00100__l32__fseed0__batchtopk_sae.npz` 1653fffcf32f33fe2378582c134f4e931481d91d48662e81ef35bc6337eaba76
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-lora64__months__seed0__step00100__l32__fseed0__vanilla_bsf.npz` df7db9510231d25d741152785972d80ff152cc28dc64c7d2d3431f4680f0be87
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-lora64__months__seed0__step00200__l32__fseed0__batchtopk_sae.npz` 7acd58699338c0ea695bf2ec5e43fe76b33b01f7f4d8025b711c7045d0d3a987
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-lora64__months__seed0__step00200__l32__fseed0__vanilla_bsf.npz` 297fae2a60f3df725012cdfe3ab53f0464ee1f663aba7f99736c4f5b4f09326d
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-lora64__months__seed0__step00300__l32__fseed0__batchtopk_sae.npz` 496d6bb0a4b5b51b7832c9d47ecb6e31d0d75a71c7429d7cac71379283cc8e2f
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-lora64__months__seed0__step00300__l32__fseed0__vanilla_bsf.npz` 9433ef73261aeb10a483f410e5cce6ac9a43999ea0db67171d1ffa137cb6ebb6
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-lora64__months__seed0__step00400__l32__fseed0__batchtopk_sae.npz` 13d72897f9a7e50652bce75e1b8374ea2d8947cfcc99dfdb27fab4b316d0d95d
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-lora64__months__seed0__step00400__l32__fseed0__vanilla_bsf.npz` de87ef0351b17995dbd47570c5a6441814dfa1c08d55754b3cae7df74c7f4f56
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-lora64__months__seed0__step00500__l32__fseed0__batchtopk_sae.npz` 8a70bc4ebffaa8f83b3ddb73c175b3f85228b5d0edbc3ec0f7667685a24ac568
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-lora64__months__seed0__step00500__l32__fseed0__vanilla_bsf.npz` ae9336818f7eaa3c7d25b65e460d7ce82baacbf0ec71fde5bfc05505f617a2a9
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-full__days_of_week__seed0__step00100__l32__fseed0__batchtopk_sae.npz` 7d033af5fe48e00a72fd40a3666a94fda6d06b6a708c5929ac5b7a253038b72e
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-full__days_of_week__seed0__step00100__l32__fseed0__vanilla_bsf.npz` fa65f566a2c962a785669a209e5e35d4c38b4291a92922d392904a22ce51fc06
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-full__days_of_week__seed0__step00200__l32__fseed0__batchtopk_sae.npz` ab9f9183d7d79caa941aad9d97fc72c3fe06b516d0488a8bba289c40f6aa61af
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-full__days_of_week__seed0__step00200__l32__fseed0__vanilla_bsf.npz` 44f3fbdfaf9e907ab7e3a91692bb76fd4edcc7160f978aeb6ba2931956355a1d
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-full__days_of_week__seed0__step00300__l32__fseed0__batchtopk_sae.npz` acbeb43098bf7988ff6199b777dc6320d470e1c0d54b8e8ee04d405007f5eb64
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-full__days_of_week__seed0__step00300__l32__fseed0__vanilla_bsf.npz` e138339caa0c9d11f55bfff7107c2af1b7e766c138e51d33c27c65b9ddc9c18c
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-full__days_of_week__seed0__step00400__l32__fseed0__batchtopk_sae.npz` eec911cc8dd4f5fc1a481a1056c3f8086e8bb3ebb1787dc8b1e9f8bd066af26c
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-full__days_of_week__seed0__step00400__l32__fseed0__vanilla_bsf.npz` 589f56227b17d59c68b51b0474509c87cfa64682ce692a72a930f1462e607e01
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-lora64__days_of_week__seed0__step00100__l32__fseed0__batchtopk_sae.npz` 27d78c754519657500e4016090b2635917d393f1b2d73abd453886abc119061f
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-lora64__days_of_week__seed0__step00100__l32__fseed0__vanilla_bsf.npz` d0a7a641c381b9fb819d619ce83ccbecdf34e4a11b2a38b2784f7402d07aa90a
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-lora64__days_of_week__seed0__step00200__l32__fseed0__batchtopk_sae.npz` 0d72218a09a9c9a0b7aef2e6d89d9fd99b1a30524b454a37cd7b9fe8c157b334
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-lora64__days_of_week__seed0__step00200__l32__fseed0__vanilla_bsf.npz` e358f1852dc9b3106ff8a5adc71fd4fbb08acf9060962c06bd22ec6e3c9f7669
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-lora64__days_of_week__seed0__step00300__l32__fseed0__batchtopk_sae.npz` 39abd18eb53f10eb86d42a3b3a523136f35f5294ea4cb2d0d63567467feded4b
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-lora64__days_of_week__seed0__step00300__l32__fseed0__vanilla_bsf.npz` 79d6b25b505551f21e6eca92103a32946821825cfc763f31410ff754fd086b5f
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-lora64__days_of_week__seed0__step00400__l32__fseed0__batchtopk_sae.npz` acec522f44949956e0941b1983868987c14013c94eedc2dfaea416c576f56b9d
+- `results/featurizers_gpt2/featurizer_space_geometry/nc__seeds__NC-true-lora64__days_of_week__seed0__step00400__l32__fseed0__vanilla_bsf.npz` 8fe0d06b0a69ae708ad552db2132c3133fac3a5210b8a14794cb70c05f120c93
+- `results/featurizers_gpt2/featurizer_space_geometry/g6__base_null_chain__link01__l32__fseed0__batchtopk_sae.npz` baaea8355de6e232b6b61004711ca6f186376fe92d1ae7d3322060d2498f4f82
+- `results/featurizers_gpt2/featurizer_space_geometry/g6__base_null_chain__link01__l32__fseed0__vanilla_bsf.npz` ded53a6d0965812458cf93d29359fb55544d076dfad2876d9a946c42fa0c0cc1
+- `results/featurizers_gpt2/featurizer_space_geometry/g6__base_null_chain__link02__l32__fseed0__batchtopk_sae.npz` 6e054d1b5e24b51e27c2deff572fd963071fdd6314ff64c1f3a9feab76c1fb30
+- `results/featurizers_gpt2/featurizer_space_geometry/g6__base_null_chain__link02__l32__fseed0__vanilla_bsf.npz` 7bf99b6885362d55a9c6f5f21d394cf85c7b6fbf9414b56d3891e1c287e0bfc8
+- `results/featurizers_gpt2/featurizer_space_geometry/g6__base_null_chain__link03__l32__fseed0__batchtopk_sae.npz` 7df3ac6df13b9b66a7cadb6670a1cac052e5581a4fa48754e8ac7bfe780974b3
+- `results/featurizers_gpt2/featurizer_space_geometry/g6__base_null_chain__link03__l32__fseed0__vanilla_bsf.npz` 95c8e54ad30b0c6f1bdb3154b02e62e0794a3e0f5235a020ae19d4a0c4b2d028
+- `results/featurizers_gpt2/featurizer_space_geometry/g6__base_null_chain__link04__l32__fseed0__batchtopk_sae.npz` 24572c0f8a91e37e0e2dfc28e104cea9bdc0ef17471ba85f8390c532d19926e6
+- `results/featurizers_gpt2/featurizer_space_geometry/g6__base_null_chain__link04__l32__fseed0__vanilla_bsf.npz` 01aeef05bf3518e8679859c1ccadbeb866fb30e0972953b7eb647e03f027fbaa
+- `results/featurizers_gpt2/featurizer_space_geometry/g6__base_null_chain__link05__l32__fseed0__batchtopk_sae.npz` 9cb19dd451d2bdd2db926cac0ae6bbee458108b777feea7463b2fcf536dbad93
+- `results/featurizers_gpt2/featurizer_space_geometry/g6__base_null_chain__link05__l32__fseed0__vanilla_bsf.npz` 02af66e7a81f91c02241d387a9e92775491c07c93119c1d8e2d8ee53f832fffd
+- `results/featurizers_gpt2/featurizer_space_geometry/g6__base_null_chain__link06__l32__fseed0__batchtopk_sae.npz` 9bcc72158f240f3d4272b88ba4a84ca9fbbcff71d4b73b5239be381cb1e055f9
+- `results/featurizers_gpt2/featurizer_space_geometry/g6__base_null_chain__link06__l32__fseed0__vanilla_bsf.npz` f055871308969e67108fa7fa5ac99408c15ca91f3c448ad5a5c1299a1b8e6aea
+- `results/featurizers_gpt2/featurizer_space_geometry/g6__base_null_chain__link07__l32__fseed0__batchtopk_sae.npz` c6269c4d33dcd92d5be175371dcfeaae58e6a93f906c9b456f667b71332083fa
+- `results/featurizers_gpt2/featurizer_space_geometry/g6__base_null_chain__link07__l32__fseed0__vanilla_bsf.npz` 9c2464514186b4b416f8ff01683fd08d0e2506bafec76649841167a6059cf085
+- `results/featurizers_gpt2/featurizer_space_geometry/base__batchtopk_sae__l32__seed0.npz` 2702dba79cf0a390ad15983a0cd17740736dd4a90d8d123d2d33cb168787e190
+- `results/featurizers_gpt2/featurizer_space_geometry/base__vanilla_bsf__l32__seed0.npz` 2f9225d6855d11f413da95d8f1f615c30b3294edd73b7e1b30b41408d3b080b9
