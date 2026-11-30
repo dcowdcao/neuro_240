@@ -5,10 +5,12 @@ Copied from neuro240-results:featurizers_gpt2/:
   sparsity_selection.json, run_provenance__*.json, timings__*.json   (top level)
   fits/*.json                                                         (training curves + held-out reconstruction)
   manifold_metrics/**/*.json                                          (G4 base-model + every chain link's metrics)
-  featurizer_space_geometry/*.npz                                     (only with --include-featurizer-space-geometry)
+  featurizer_space_geometry/*.npz                                     (only with --include-featurizer-space-geometry:
+                                                                       the section 4.5 swap inputs of the FSG jobs,
+                                                                       about 2.8 MB each, 100 files)
 Never copied: featurizer_states/ (*.pt, about 38 MB per fit), token_sets.npz, the smoke checkpoint, anything else.
 It never opens a result file: it prints counts and paths only, and compares the file counts with the pre-registered
-job list (108 fits, 105 metric files).
+job list (108 fits, 105 metric files; 100 geometry files when requested).
 
 Usage (Modal calls: `Volume.listdir` + `Volume.read_file`; run it only after the jobs have finished):
   .venv/bin/python scripts/download_featurizer_results_from_modal_volume.py
@@ -30,6 +32,7 @@ LOCAL_ROOT = REPO_ROOT / "results" / "featurizers_gpt2"
 SWAP_GEOMETRY_DIR = "featurizer_space_geometry"
 TOP_LEVEL_PREFIXES = ("run_provenance__", "timings__")
 EXPECTED_COUNTS = {"fits": 6 + 4 + 98, "manifold_metrics": 6 + 1 + 98}  # G1 + G3 + chain links; G4 + reference + links
+EXPECTED_GEOMETRY_COUNT = 2 + 98  # the two G1 seed-0 fits at the selected l + every chain link fit (FSG jobs)
 
 
 def category_of(relative: str, include_geometry: bool) -> str | None:
@@ -89,7 +92,8 @@ def download(volume, local_root: Path = LOCAL_ROOT, remote_root: str = REMOTE_RO
                 handle.write(chunk)
         partial.replace(target)
         counts[item["category"]] = counts.get(item["category"], 0) + 1
-    missing = {category: expected - counts.get(category, 0) for category, expected in EXPECTED_COUNTS.items()
+    expected_counts = {**EXPECTED_COUNTS, **({SWAP_GEOMETRY_DIR: EXPECTED_GEOMETRY_COUNT} if include_geometry else {})}
+    missing = {category: expected - counts.get(category, 0) for category, expected in expected_counts.items()
                if counts.get(category, 0) < expected}
     return {"copied": counts, "skipped": skipped, "short_of_expected": missing, "local_root": str(local_root)}
 
