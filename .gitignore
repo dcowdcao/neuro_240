@@ -32,6 +32,8 @@ results/gate_weights_cache/
 
 # Local caches / regenerable copies (sources: Modal Volume, results/manifold_trajectories/)
 results/gate_geometry_cache/
+# Layer-7 slices of the pre-registration 09 dense-checkpoint geometry files (~1.3 GB; source: the Modal Volume)
+results/gate_geometry_cache_dense_timing_layer7/
 results/manifold_explorer/data/
 # Per-checkpoint figure folders (several GB): kept locally + on the Modal Volume (manifest in each figure root)
 results/manifold_embeddings_*/*/checkpoints/
