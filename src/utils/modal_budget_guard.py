@@ -32,7 +32,7 @@ A100_40GB_USD_PER_SECOND = 0.000583
 CPU_USD_PER_PHYSICAL_CORE_SECOND = 0.0000131
 MEMORY_USD_PER_GIB_SECOND = 0.00000222
 TOTAL_BUDGET_USD = 250.0
-RESERVE_USD = 150.0
+RESERVE_USD = 125.0  # David, 2026-11-29: usable non-reserve budget raised from $100 to $125 (reserve >= $125) to launch pre-reg 04 (mod-13)
 
 PENDING_MARKER = "pending"
 EMPTY_CELL_MARKERS = {"", "—", "–", "-", "n/a"}

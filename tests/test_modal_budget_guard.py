@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+import src.utils.modal_budget_guard as guard  # noqa: E402
 from src.utils.modal_budget_guard import (
     A100_40GB_USD_PER_SECOND,
     COMPUTE_LEDGER_PATH,
@@ -77,7 +78,7 @@ def test_check_reports_spent_and_remaining(tmp_path):
     assert check.spent_on_item_usd == pytest.approx(1.70)
     assert check.total_spent_usd == pytest.approx(2.00)
     assert check.item_remaining_after_launch_usd == pytest.approx(20.0 - 1.70 - 2.0)
-    assert check.usable_total_remaining_after_launch_usd == pytest.approx(250.0 - 150.0 - 2.0 - 2.0)
+    assert check.usable_total_remaining_after_launch_usd == pytest.approx(250.0 - guard.RESERVE_USD - 2.0 - 2.0)
     assert check.num_pending_rows == 1
     assert check.violations == []
 
@@ -92,12 +93,12 @@ def test_refuses_when_item_cap_would_be_exceeded(tmp_path):
 def test_refuses_when_total_minus_reserve_would_be_exceeded(tmp_path):
     big_spend = "| 2026-12-03 | big | something large | Modal / H100 | 9 h | $95.00 | $95.00 | $96.20 | |"
     ledger = write_ledger(tmp_path, [BILLED_GATE, big_spend])
-    # gate: 1.20 + 4.00 is far below its $20 cap, but 96.20 + 4.00 > 250 - 150.
+    # gate: 1.20 + 4.00 is far below its $20 cap, but 96.20 + 4.00 > 250 - 150 (scenario pinned to a $150 reserve).
     with pytest.raises(BudgetExceededError, match="reserve"):
-        check_launch_within_budget("gate", 4.0, ledger_path=ledger)
-    assert check_launch_within_budget("gate", 3.80, ledger_path=ledger)
+        check_launch_within_budget("gate", 4.0, reserve_usd=150.0, ledger_path=ledger)
+    assert check_launch_within_budget("gate", 3.80, reserve_usd=150.0, ledger_path=ledger)
     with pytest.raises(BudgetExceededError, match="reserve"):
-        check_launch_within_budget("gate", 3.80, total_budget_usd=249.0, ledger_path=ledger)
+        check_launch_within_budget("gate", 3.80, total_budget_usd=249.0, reserve_usd=150.0, ledger_path=ledger)
 
 
 def test_compute_budget_check_does_not_raise_but_lists_violations(tmp_path):
