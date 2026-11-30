@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
 from modal_apps import run_gate_on_modal as gate_app
 from modal_apps import run_modular_arithmetic_on_modal as modular_app
 from src.training.finetune_gpt2_modular_arithmetic import ModularRunConfig
@@ -62,7 +64,25 @@ def test_c4_is_a_one_flag_fallback_with_2000_steps(grid):
         assert r4["config"] == {**r2["config"], "num_steps": 2000, "extra": {**r2["config"]["extra"], "cost_option": "C4"}}
     worst_c2 = gate_app.total_estimate_usd(runs_c2, worst_case=True)
     worst_c4 = gate_app.total_estimate_usd(runs_c4, worst_case=True)
-    assert worst_c4 < worst_c2 <= 15.0  # C2 about $14.85 and C4 about $12.05 worst case (estimates)
+    assert worst_c4 < worst_c2 <= 40.0  # both fit the counterfactual cap; C2 $16.76, C4 about $13.3 (estimates)
+
+
+def test_grid_minutes_are_the_smoke_test_rates_plus_the_metric_estimate(grid):
+    import json
+
+    measured = json.loads((REPO_ROOT / "results" / "modular_arithmetic_cost_estimate" / "measured_minutes_per_run.json").read_text())
+    for option in ("C2", "C4"):
+        for family in ("lora", "full"):
+            assert grid["expected_minutes_per_run"][option][family] == measured[option][family]["typical_minutes"]
+            assert grid["worst_case_minutes_per_run"][option][family] == measured[option][family]["worst_case_minutes"]
+            assert grid["worst_case_minutes_per_run"][option][family] == pytest.approx(
+                1.5 * grid["expected_minutes_per_run"][option][family], abs=0.011)
+    record = json.loads((REPO_ROOT / "results" / "modular_arithmetic_launch_records" / "20261129T193650Z_SMOKE_TEST.json").read_text())
+    smoke = record["extrapolated_full_runs"]
+    assert measured["C2"]["lora"]["training_minutes_measured_rates"] == pytest.approx(
+        smoke["main__mod13__lora16__seed0_SMOKE_TEST"]["minutes"])  # ~10.8 min, the launch record's extrapolation
+    assert measured["C2"]["full"]["training_minutes_measured_rates"] == pytest.approx(
+        smoke["main__scrambled_table__full__seed0_SMOKE_TEST"]["minutes"])  # ~13.1 min
 
 
 def test_learning_rates_are_the_gates_months_selection(grid):
@@ -157,11 +177,17 @@ def test_metrics_are_computed_in_the_container_and_failures_are_reported_not_rai
     assert not (broken / modular_app.METRICS_FILENAME).exists()
 
 
-def test_draft_grid_refuses_every_non_smoke_launch(grid):
-    assert grid["preregistered"] is False
+def test_frozen_grid_accepts_the_main_launch_and_a_draft_grid_would_refuse(grid):
+    import copy
+
+    assert grid["preregistered"] is True  # frozen 2026-11-29 (approved by David)
+    modular_app.refuse_unless_preregistered(grid, smoke_test=False)  # accepted
+    assert len(modular_app.plan_modular_launch(grid, smoke_test=False, only="main__*")) == 20
+    draft = copy.deepcopy(grid)
+    draft["preregistered"] = False
     with pytest.raises(SystemExit, match="DRAFT"):
-        modular_app.refuse_unless_preregistered(grid, smoke_test=False)
-    modular_app.refuse_unless_preregistered(grid, smoke_test=True)  # smoke tests are allowed
+        modular_app.refuse_unless_preregistered(draft, smoke_test=False)
+    modular_app.refuse_unless_preregistered(draft, smoke_test=True)  # smoke tests are always allowed
 
 
 def test_budget_item_is_the_counterfactual_allocation_and_its_cap_bounds_the_worst_case(grid):
@@ -186,6 +212,21 @@ def test_estimate_needs_no_modal_and_worst_case_covers_typical(grid):
     for option in ("C2", "C4"):
         assert modular_app.FULL_RUN_TIMEOUT_SECONDS >= 60 * max(grid["worst_case_minutes_per_run"][option].values())
     assert grid["gpu"] == modular_app.MODULAR_GPU == gate_app.GATE_GPU
+
+
+def test_wall_clock_estimate_runs_20_runs_in_waves_of_8(grid):
+    assert modular_app.MAX_CONCURRENT_CONTAINERS == 8  # <= the account-wide limit of 10 GPUs (COMPUTE_LEDGER.md)
+    toy = [{"expected_minutes": 10.0, "worst_case_minutes": 15.0} for _ in range(20)]
+    assert modular_app.estimated_wall_clock_minutes(toy) == pytest.approx(30.0)  # waves of 8, 8, 4
+    assert modular_app.estimated_wall_clock_minutes(toy, worst_case=True) == pytest.approx(45.0)
+    assert modular_app.estimated_wall_clock_minutes(toy, max_containers=10) == pytest.approx(20.0)
+    mixed = [{"expected_minutes": m, "worst_case_minutes": m} for m in [20.0] + [5.0] * 8]
+    assert modular_app.estimated_wall_clock_minutes(mixed) == pytest.approx(20.0)  # the long run overlaps the rest
+    runs = modular_app.plan_modular_launch(grid, smoke_test=False, only="main__*")
+    assert len(runs) == 20
+    longest = max(r["expected_minutes"] for r in runs)
+    assert 2 * min(r["expected_minutes"] for r in runs) <= modular_app.estimated_wall_clock_minutes(runs) <= 3 * longest
+    assert "waves" not in modular_app.wall_clock_line(runs) and "10 GPUs" in modular_app.wall_clock_line(runs)
 
 
 def test_only_patterns_select_runs(grid):

@@ -223,14 +223,53 @@ def options_table(timings: dict, sizes: dict, relative: dict) -> list[dict]:
     return table
 
 
+SMOKE_LAUNCH_RECORD = REPO_ROOT / "results" / "modular_arithmetic_launch_records" / "20261129T193650Z_SMOKE_TEST.json"
+SMOKE_RUN_BY_FAMILY = {"lora": "main__mod13__lora16__seed0_SMOKE_TEST", "full": "main__scrambled_table__full__seed0_SMOKE_TEST"}
+METRIC_SECONDS_JSON = OUTPUT_DIR / "metric_seconds.json"
+
+
+def minutes_per_run_from_smoke_test(cost_option: str) -> dict:
+    """MEASURED A100 rates from the timing smoke test (per training step, per checkpoint, per weight save, overhead)
+    plus the ESTIMATED in-container metric time (scripts/measure_modular_metric_seconds.py), for a full run of the cost
+    option. Worst case = WORST_CASE_FACTOR x typical."""
+    from src.analysis.modular_arithmetic_preregistered_decisions import is_circular_probe_anchor_step
+    from src.training.finetune_gpt2_modular_arithmetic import dense_checkpoint_steps
+    from src.utils.modular_arithmetic_run_settings import settings_for_cost_option
+
+    settings = settings_for_cost_option(cost_option)
+    steps = dense_checkpoint_steps(settings["num_steps"], tuple(tuple(s) for s in settings["checkpoint_segments"]))
+    extrapolated = json.loads(SMOKE_LAUNCH_RECORD.read_text())["extrapolated_full_runs"]
+    metric = json.loads(METRIC_SECONDS_JSON.read_text())
+    anchors = sum(is_circular_probe_anchor_step(s, settings["num_steps"]) for s in steps)
+    metric_seconds = metric["container_over_local_ratio"] * (
+        anchors * metric["local_seconds_anchor_checkpoint"] + (len(steps) - anchors) * metric["local_seconds_other_checkpoint"])
+    out = {"cost_option": cost_option, "num_steps": settings["num_steps"], "num_checkpoints": len(steps),
+           "metric_minutes_per_run_estimate": metric_seconds / 60}
+    for family, run_name in SMOKE_RUN_BY_FAMILY.items():
+        rates = extrapolated[run_name]
+        training_seconds = (settings["num_steps"] * rates["seconds_per_step"] + len(steps) * rates["seconds_per_checkpoint"]
+                            + (len(steps) - 1) * rates["seconds_per_weight_save"] + rates["overhead_seconds"])
+        typical = (training_seconds + metric_seconds) / 60
+        out[family] = {"training_minutes_measured_rates": training_seconds / 60, "typical_minutes": round(typical, 2),
+                       "worst_case_minutes": round(WORST_CASE_FACTOR * typical, 2)}
+    return out
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--from-smoke-test", action="store_true",
+                        help="per-run minutes for the grid from the measured timing smoke test + metric estimate")
     parser.add_argument("--reuse-local-measurements", action="store_true",
                         help="reuse relative_checkpoint_cost and storage sizes from the existing estimate.json")
     parser.add_argument("--relative-cost-json", type=Path, default=None,
                         help="a JSON with relative_checkpoint_cost()'s keys, measured separately")
     args = parser.parse_args()
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    if args.from_smoke_test:
+        measured = {option: minutes_per_run_from_smoke_test(option) for option in ("C2", "C4")}
+        (OUTPUT_DIR / "measured_minutes_per_run.json").write_text(json.dumps(measured, indent=2))
+        print(json.dumps(measured, indent=2))
+        return
     timings = gate_a100_timings()
     previous = json.loads((OUTPUT_DIR / "estimate.json").read_text()) if args.reuse_local_measurements else {}
     if args.relative_cost_json is not None:

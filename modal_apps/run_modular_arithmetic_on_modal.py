@@ -274,6 +274,30 @@ def extrapolate_full_run_minutes(checkpoint_timing: list[dict], total_seconds: f
             "overhead_seconds": overhead, "minutes": total / 60}
 
 
+def estimated_wall_clock_minutes(runs: list[dict], max_containers: int = MAX_CONCURRENT_CONTAINERS,
+                                 worst_case: bool = False) -> float:
+    """Wall clock of the launch when at most `max_containers` run at once (the Modal account allows 10 GPUs
+    account-wide, COMPUTE_LEDGER.md; this app uses 8): runs start in launch order, each as soon as a container frees
+    (greedy list scheduling). 20 C2 runs = waves of 8, 8 and 4."""
+    import heapq
+
+    slots = [0.0] * min(max_containers, len(runs))
+    heapq.heapify(slots)
+    finish = 0.0
+    for run in runs:
+        start = heapq.heappop(slots)
+        end = start + (run["worst_case_minutes"] if worst_case else run["expected_minutes"])
+        finish = max(finish, end)
+        heapq.heappush(slots, end)
+    return finish
+
+
+def wall_clock_line(runs: list[dict]) -> str:
+    return (f"WALL CLOCK (at most {MAX_CONCURRENT_CONTAINERS} containers at once; the account allows 10 GPUs in total): "
+            f"typical {estimated_wall_clock_minutes(runs):.1f} min, worst case "
+            f"{estimated_wall_clock_minutes(runs, worst_case=True):.1f} min for {len(runs)} run(s)")
+
+
 def refuse_unless_preregistered(grid: dict, smoke_test: bool) -> None:
     if not smoke_test and grid.get("preregistered") is not True:
         raise SystemExit("Refusing to launch: pre-registration 04 is a DRAFT (`preregistered: false` in the grid). "
@@ -288,7 +312,9 @@ def dry_estimate(only: str = "", grid: str = DEFAULT_GRID_PATH, smoke_test: bool
     print(f"{'SMOKE TEST' if smoke_test else 'PRE-REGISTRATION 04 RUNS'} (dry estimate): {len(runs)} run(s)")
     for line in estimate_lines(runs):
         print(line)
-    return estimate_summary(runs)
+    print(wall_clock_line(runs))
+    return {**estimate_summary(runs), "wall_clock_minutes": estimated_wall_clock_minutes(runs),
+            "worst_case_wall_clock_minutes": estimated_wall_clock_minutes(runs, worst_case=True)}
 
 
 # ----------------------------------------------------------------------------------------------- local entrypoint
@@ -312,6 +338,7 @@ def main(grid: str = DEFAULT_GRID_PATH, smoke_test: bool = False, only: str = ""
     print(f"price: ${A100_40GB_USD_PER_SECOND}/s for {MODULAR_GPU} (GPU only; container CPU/RAM billed on top)")
     for line in estimate_lines(runs):
         print(line)
+    print(wall_clock_line(runs))
     try:
         budget = compute_budget_check(budget_items[0], total_usd)
     except ValueError as error:  # e.g. modular_formation not yet allocated in COMPUTE_LEDGER.md
