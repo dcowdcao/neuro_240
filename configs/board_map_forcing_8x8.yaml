@@ -1,23 +1,26 @@
 # =====================================================================================================
 #  Map-forcing board experiment, 8x8: the configuration of docs/preregistration/07_board_map_forcing.md
-#  (pre-registration 07, DRAFT).
-#
-#  `preregistered: false` until the lead freezes pre-registration 07 (the lead flips it to `true` in the
-#  freeze commit). While it is false, scripts/run_board_walk_experiment.py refuses non-smoke runs of this file.
+#  (pre-registration 07, FROZEN 2026-11-29, approved by David; see its "Decisions at freeze").
 #
 #  Identical to configs/board_walk_experiment_8x8.yaml (pre-registration 02) except:
 #    experiment_name, preregistered, preregistration_status
 #    data.sequence_format / observation_probability / mid_path_num_moves_after_held_out_move (sparse observation)
+#    training.device: cuda (decided at freeze: Modal A100s instead of the laptop's MPS)
+#    analysis.paired_dense_experiment / q4_sign_test_significance_level (Q4)
 #  Same seeds, walks, held-out edges, model, optimizer, 20,000 steps and 54-checkpoint schedule, so every model is
 #  paired with the pre-registration 02 model of the same (topology, seed): only the observation mask differs.
 #
-#  Pipeline check:  .venv/bin/python scripts/run_board_walk_experiment.py --config configs/board_map_forcing_8x8.yaml --smoke-test
-#  One model:       .venv/bin/python scripts/run_board_walk_experiment.py --config configs/board_map_forcing_8x8.yaml --topology torus --seed 1
-#  Summary:         .venv/bin/python scripts/summarize_board_walk_experiment.py --config configs/board_map_forcing_8x8.yaml
+#  Pipeline check (CPU): .venv/bin/python scripts/run_board_walk_experiment.py --config configs/board_map_forcing_8x8.yaml --smoke-test
+#  Validity check, then the campaign (Modal; each after David's "go"; see the launcher's docstring):
+#    .venv/bin/modal run modal_apps/run_board_campaign_on_modal.py --validity-check --confirm-estimate-usd <worst case>
+#    .venv/bin/modal run modal_apps/run_board_campaign_on_modal.py --confirm-estimate-usd <worst case>
+#  Download + summary:
+#    .venv/bin/python scripts/download_board_campaign_from_modal_volume.py
+#    .venv/bin/python scripts/summarize_board_map_forcing_experiment.py --config configs/board_map_forcing_8x8.yaml
 # =====================================================================================================
 experiment_name: board_map_forcing_8x8
-preregistered: false
-preregistration_status: "Pre-registration 07 (docs/preregistration/07_board_map_forcing.md); DRAFT until the lead's freeze commit"
+preregistered: true   # frozen with docs/preregistration/07_board_map_forcing.md (suggested tag prereg-07-frozen)
+preregistration_status: "Pre-registration 07 (docs/preregistration/07_board_map_forcing.md); FROZEN 2026-11-29, approved by David"
 
 data:
   board_size: 8
@@ -54,7 +57,7 @@ training:
   linear_checkpoint_interval: 500
   training_log_interval: 50
   evaluation_batch_size: 512
-  device: mps
+  device: cuda                       # decided at freeze: Modal A100s (pre-registration 07 section 2.6); smoke runs use CPU
 
 geometry:
   sites: all
