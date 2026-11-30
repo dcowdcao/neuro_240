@@ -2231,5 +2231,230 @@
       }
     }
   ],
-  "status": "launching"
+  "status": "finished",
+  "results": [
+    {
+      "job_id": "P11_links__T-lora4__april_august",
+      "output_dir_on_volume": "featurizers_gpt2_dense_prereg11",
+      "app": "neuro240-featurizers",
+      "gpu_name": "NVIDIA A100-SXM4-40GB",
+      "cpu_count": 18,
+      "torch_version": "2.15.0+cu132",
+      "torch_cuda_version": "13.2",
+      "modal_task_id": "ta-01M8PM52VWC720M25Y257QHS8R",
+      "smoke_test": false,
+      "status": "completed",
+      "stage_seconds": {
+        "dense_timing__T-lora4__april_august__seed0": 125.53586959838867
+      },
+      "wall_clock_seconds": 992.138111114502,
+      "local_wall_clock_seconds": 1027.082878112793
+    },
+    {
+      "job_id": "P11_links__T-lora16__april_august",
+      "output_dir_on_volume": "featurizers_gpt2_dense_prereg11",
+      "app": "neuro240-featurizers",
+      "gpu_name": "NVIDIA A100-SXM4-40GB",
+      "cpu_count": 18,
+      "torch_version": "2.15.0+cu132",
+      "torch_cuda_version": "13.2",
+      "modal_task_id": "ta-01M8PM53NKPV12Z9ZM6RZPWM3R",
+      "smoke_test": false,
+      "status": "completed",
+      "stage_seconds": {
+        "dense_timing__T-lora16__april_august__seed0": 127.86351680755615
+      },
+      "wall_clock_seconds": 1175.679594039917,
+      "local_wall_clock_seconds": 1211.5070419311523
+    },
+    {
+      "job_id": "P11_links__T-lora64__april_august",
+      "output_dir_on_volume": "featurizers_gpt2_dense_prereg11",
+      "app": "neuro240-featurizers",
+      "gpu_name": "NVIDIA A100-SXM4-80GB",
+      "cpu_count": 18,
+      "torch_version": "2.15.0+cu132",
+      "torch_cuda_version": "13.2",
+      "modal_task_id": "ta-01M8PM54RWYHJYK6A4XNSMDSBR",
+      "smoke_test": false,
+      "status": "completed",
+      "stage_seconds": {
+        "dense_timing__T-lora64__april_august__seed0": 143.31631088256836
+      },
+      "wall_clock_seconds": 1255.0928189754486,
+      "local_wall_clock_seconds": 1292.5360157489777
+    },
+    {
+      "job_id": "P11_links__T-full__april_august",
+      "output_dir_on_volume": "featurizers_gpt2_dense_prereg11",
+      "app": "neuro240-featurizers",
+      "gpu_name": "NVIDIA A100-SXM4-40GB",
+      "cpu_count": 18,
+      "torch_version": "2.15.0+cu132",
+      "torch_cuda_version": "13.2",
+      "modal_task_id": "ta-01M8PM4BV7M6S5TWDN4A5JDZDR",
+      "smoke_test": false,
+      "status": "completed",
+      "stage_seconds": {
+        "dense_timing__T-full__april_august__seed0": 126.42353367805481
+      },
+      "wall_clock_seconds": 1035.1623544692993,
+      "local_wall_clock_seconds": 1292.3325610160828
+    },
+    {
+      "job_id": "P11_links__NC-true-full__months",
+      "output_dir_on_volume": "featurizers_gpt2_dense_prereg11",
+      "app": "neuro240-featurizers",
+      "gpu_name": "NVIDIA A100-SXM4-40GB",
+      "cpu_count": 18,
+      "torch_version": "2.15.0+cu132",
+      "torch_cuda_version": "13.2",
+      "modal_task_id": "ta-01M8PM4A5G17RSYRVFWJ3RH95R",
+      "smoke_test": false,
+      "status": "completed",
+      "stage_seconds": {
+        "dense_timing__NC-true-full__months__seed0": 137.57698583602905
+      },
+      "wall_clock_seconds": 1086.742915391922,
+      "local_wall_clock_seconds": 1292.3108170032501
+    },
+    {
+      "job_id": "P11_links__NC-true-lora64__months",
+      "output_dir_on_volume": "featurizers_gpt2_dense_prereg11",
+      "app": "neuro240-featurizers",
+      "gpu_name": "NVIDIA A100-SXM4-40GB",
+      "cpu_count": 18,
+      "torch_version": "2.15.0+cu132",
+      "torch_cuda_version": "13.2",
+      "modal_task_id": "ta-01M8PM54003HNYGW8S7WXNBGJR",
+      "smoke_test": false,
+      "status": "completed",
+      "stage_seconds": {
+        "dense_timing__NC-true-lora64__months__seed0": 136.30880761146545
+      },
+      "wall_clock_seconds": 967.1334476470947,
+      "local_wall_clock_seconds": 1292.2761750221252
+    },
+    {
+      "job_id": "P11_swap__base_model",
+      "output_dir_on_volume": "featurizers_gpt2_dense_prereg11",
+      "app": "neuro240-featurizers",
+      "gpu_name": null,
+      "cpu_count": 20,
+      "torch_version": "2.15.0+cu132",
+      "torch_cuda_version": "13.2",
+      "modal_task_id": "ta-01M8PM475TKAT3TQ1TCBW1MHPR",
+      "smoke_test": false,
+      "status": "completed",
+      "stage_seconds": {
+        "base_model": 75.74363613128662
+      },
+      "wall_clock_seconds": 86.75141644477844,
+      "local_wall_clock_seconds": 1292.1296031475067
+    },
+    {
+      "job_id": "P11_swap__T-lora4__april_august",
+      "output_dir_on_volume": "featurizers_gpt2_dense_prereg11",
+      "app": "neuro240-featurizers",
+      "gpu_name": null,
+      "cpu_count": 20,
+      "torch_version": "2.15.0+cu132",
+      "torch_cuda_version": "13.2",
+      "modal_task_id": "ta-01M8PNBP63N5JT1G9HZMG6QA2R",
+      "smoke_test": false,
+      "status": "completed",
+      "stage_seconds": {
+        "dense_timing__T-lora4__april_august__seed0": 67.66406297683716
+      },
+      "wall_clock_seconds": 1286.2893371582031,
+      "local_wall_clock_seconds": 1292.6814410686493
+    },
+    {
+      "job_id": "P11_swap__T-lora16__april_august",
+      "output_dir_on_volume": "featurizers_gpt2_dense_prereg11",
+      "app": "neuro240-featurizers",
+      "gpu_name": null,
+      "cpu_count": 20,
+      "torch_version": "2.15.0+cu132",
+      "torch_cuda_version": "13.2",
+      "modal_task_id": "ta-01M8PNBPMYHTWZ1F62NQ58DC7R",
+      "smoke_test": false,
+      "status": "completed",
+      "stage_seconds": {
+        "dense_timing__T-lora16__april_august__seed0": 59.89297437667847
+      },
+      "wall_clock_seconds": 1233.543210029602,
+      "local_wall_clock_seconds": 1292.6268951892853
+    },
+    {
+      "job_id": "P11_swap__T-lora64__april_august",
+      "output_dir_on_volume": "featurizers_gpt2_dense_prereg11",
+      "app": "neuro240-featurizers",
+      "gpu_name": null,
+      "cpu_count": 20,
+      "torch_version": "2.15.0+cu132",
+      "torch_cuda_version": "13.2",
+      "modal_task_id": "ta-01M8PNBPKZ7Y4YHVY37YDQVB1R",
+      "smoke_test": false,
+      "status": "completed",
+      "stage_seconds": {
+        "dense_timing__T-lora64__april_august__seed0": 58.14433717727661
+      },
+      "wall_clock_seconds": 1231.1104719638824,
+      "local_wall_clock_seconds": 1292.5879137516022
+    },
+    {
+      "job_id": "P11_swap__T-full__april_august",
+      "output_dir_on_volume": "featurizers_gpt2_dense_prereg11",
+      "app": "neuro240-featurizers",
+      "gpu_name": null,
+      "cpu_count": 20,
+      "torch_version": "2.15.0+cu132",
+      "torch_cuda_version": "13.2",
+      "modal_task_id": "ta-01M8PNBPG7ZTQW9KGM3YZTAB2R",
+      "smoke_test": false,
+      "status": "completed",
+      "stage_seconds": {
+        "dense_timing__T-full__april_august__seed0": 63.77357196807861
+      },
+      "wall_clock_seconds": 1468.1627016067505,
+      "local_wall_clock_seconds": 1475.436028957367
+    },
+    {
+      "job_id": "P11_swap__NC-true-full__months",
+      "output_dir_on_volume": "featurizers_gpt2_dense_prereg11",
+      "app": "neuro240-featurizers",
+      "gpu_name": null,
+      "cpu_count": 20,
+      "torch_version": "2.15.0+cu132",
+      "torch_cuda_version": "13.2",
+      "modal_task_id": "ta-01M8PNBPG79X33R07QV4B0V3XR",
+      "smoke_test": false,
+      "status": "completed",
+      "stage_seconds": {
+        "dense_timing__NC-true-full__months__seed0": 71.86787176132202
+      },
+      "wall_clock_seconds": 1418.872683763504,
+      "local_wall_clock_seconds": 1475.412927865982
+    },
+    {
+      "job_id": "P11_swap__NC-true-lora64__months",
+      "output_dir_on_volume": "featurizers_gpt2_dense_prereg11",
+      "app": "neuro240-featurizers",
+      "gpu_name": null,
+      "cpu_count": 20,
+      "torch_version": "2.15.0+cu132",
+      "torch_cuda_version": "13.2",
+      "modal_task_id": "ta-01M8PNBPA5DJCB4YHAXZ6SM8RR",
+      "smoke_test": false,
+      "status": "completed",
+      "stage_seconds": {
+        "dense_timing__NC-true-lora64__months__seed0": 77.2651150226593
+      },
+      "wall_clock_seconds": 1485.5765025615692,
+      "local_wall_clock_seconds": 1492.6833839416504
+    }
+  ],
+  "launch_wall_clock_seconds": 2787.4557178020477,
+  "finished_utc": "2026-11-30T17:07:03+00:00"
 }
