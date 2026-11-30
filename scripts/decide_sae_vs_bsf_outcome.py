@@ -9,7 +9,8 @@ geometry (--gate-runs-root; default data/gate_runs when that directory exists) f
   <output>/decision.json       everything: RQ2 tables and outcome, RQ4 trajectories, noise bands, classes, the
                                pretrained reference, flags, interpretation choices, provenance, sha256 of every input;
   <output>/decision_report.md  the same as tables, with every number and the representation_space labels.
-Boards (RQ2/RQ4) are reported as not run (deferred, decision 3).
+Boards (RQ2/RQ4) are reported as not run (deferred, decision 3), unless --board-decision gives the decision.json of
+scripts/decide_sae_vs_bsf_board_outcome.py (Amendment 2), whose outcomes are then embedded.
 
 Refuses (exit 2) on any missing or incomplete input, and on a dirty tracked tree (override with --allow-dirty-tree,
 which is recorded).
@@ -21,6 +22,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -44,6 +46,8 @@ def main(argv: list[str] | None = None, provenance: dict | None = None) -> int:
     parser.add_argument("--gate-decision", type=Path, default=REPO_ROOT / "results" / "gate_decision" / "decision.json")
     parser.add_argument("--gate-runs-root", type=Path, default=None,
                         help=f"gate runs with geometry_metrics_by_checkpoint.jsonl (default {DEFAULT_GATE_RUNS_ROOT} if it exists)")
+    parser.add_argument("--board-decision", type=Path, default=None,
+                        help="decision.json of the board decision (Amendment 2); default: boards reported as deferred")
     parser.add_argument("--allow-dirty-tree", action="store_true",
                         help="run from a tree with modified tracked files (recorded in decision.json)")
     args = parser.parse_args(argv)
@@ -59,7 +63,8 @@ def main(argv: list[str] | None = None, provenance: dict | None = None) -> int:
         gate_runs_root = DEFAULT_GATE_RUNS_ROOT
     provenance["gate_runs_root"] = str(gate_runs_root) if gate_runs_root else None
     try:
-        result = run_sae_vs_bsf_decision(args.metrics_root, args.gate_decision, gate_runs_root, provenance)
+        board_decision = json.loads(args.board_decision.read_text()) if args.board_decision else None
+        result = run_sae_vs_bsf_decision(args.metrics_root, args.gate_decision, gate_runs_root, provenance, board_decision)
     except SaeVsBsfDecisionInputError as error:
         print(str(error), file=sys.stderr)
         return 2

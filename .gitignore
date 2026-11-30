@@ -41,3 +41,5 @@ results/manifold_embeddings_*/*/checkpoints/
 results/manifold_embeddings_board_runs/*/trajectory_*.png
 # All-checkpoint trajectory grids of the gate runs (~0.3 MB each, ~350 files): local + Modal Volume; the videos and explorer show the same frames
 results/manifold_embeddings_gate_runs/*/trajectory_*.png
+# Board featurizer runner: per-job stdout/stderr logs (pre-registration 03, Amendment 2); the progress record schedule_progress.jsonl is kept
+results/featurizers_board/*/local_run_logs/

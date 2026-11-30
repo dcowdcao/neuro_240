@@ -465,3 +465,134 @@ The cost model predicted the two checkpoint fits it measured to within 1-3%. One
 BatchTopK SAE step at l = 8 is -3.0 ms after subtracting the forward pass, i.e. timing noise); it affects only the
 l = 8 estimate, and the worst case is set by l = 32. No featurizer was fit to a trained model and no metric was
 computed or read. Blocks are launched separately, each checked against the remaining `sae_bsf` cap ($25).
+
+### Amendment 2 (2026-11-30): boards on the map-forcing models (pre-registration 07)
+**Status: DRAFT, to be committed before any board featurizer is fit.** Drafted by Claude Code for the lead and David.
+The fitting scripts refuse to run while this section contains the word DRAFT
+(`scripts/train_featurizers_on_board_checkpoints.py`, `board_amendment_status`).
+
+**Why now.** Decision 3 at freeze deferred B1-B4 until a board model forms a map at the embedding site, to be added
+by amendment before any board featurizer is fit. Pre-registration 07 (map-forcing by sparse observation; FROZEN, tag
+`prereg-07-frozen`) trained 15 models whose maps form at that site. Its pre-registered raw-activation summary
+(`results/board_map_forcing_8x8/preregistered_summary/`) is public:
+- all 15 models are behaviourally valid;
+- own topology SELECTED at step 20,000 for flat_grid (3/3), torus (3/3) and cylinder (seeds 0 and 2);
+- Möbius and Klein bottle are not SELECTED (argmax class "gluing_confused" in 5 of 6, "gluing_omitted" in 1);
+- formation steps F_raw exist for the same 8 models.
+
+**Known when this was written.** Only that raw-activation summary. No SAE or BSF has been fit to a trained board
+model, and no featurizer metric of a trained board model has been computed. The only board fits so far are timing
+fits on the **untrained** step-0 checkpoints (the random initialisation). They were written outside `results/`, their
+metric values were not printed or read, and they were deleted.
+
+This amendment settles what decision 3 left open. Everything else in sections 2-5 and the Decisions at freeze stays as
+frozen.
+
+1. **Models.** The 15 map-forcing models of pre-registration 07 (`configs/board_map_forcing_8x8.yaml`): five
+   topologies × seeds 0, 1, 2. They replace "the board models (pre-registration 02)" wherever sections 1-5 use the
+   phrase. B1 fits the 5 seed-0 models, and B2 takes medians over them (section 3).
+   - **Out of scope:** the 15 dense-walk models of pre-registration 02 (no map at the site; decision 3's flat_grid-only
+     fallback is not used) and the GPT-2 board models of pre-registration 10 (LoRA on GPT-2, d = 768; the section 2.1
+     board sizes are for d = 128). The scripts refuse other board experiments.
+2. **Site (decision 4): `blocks.0.hook_resid_pre` only.** This is pre-registration 07's primary site (its section 3.2,
+   unchanged from pre-registration 02), the planned option of section 8 item 4, and the "embedding site" of decision 3
+   at freeze. No contextual sites, and none of pre-registration 07's current-location sites.
+3. **Checkpoints: all 54 saved checkpoints of every model.** These are steps 0, 10, 20, 30, 50, 75, 100, 150, 200, 300,
+   400, 500, 750, 1,000, 1,250, 1,500, 1,750, 2,000, then every 500 to 20,000 (pre-registration 07 section 2.5), as in
+   the B3 row of section 2.3. "Final checkpoint" means step 20,000. The weights are the campaign's own: 810 files,
+   1.38 GB, copied read-only from the Modal Volume `neuro240-results` (`board_runs/board_map_forcing_8x8/<model>/checkpoints/`).
+4. **Fit chain (decision 3): a cold start at every checkpoint, as in section 2.3.** Featurizer seed 0 for B3, the same
+   seed at every checkpoint (section 2.4).
+   - **The conflict.** Decision 3 at freeze calls "the drafted defaults (warm-start chain, embedding site)" the plan,
+     but the board default drafted in this document is a cold start. Section 2.3's B3 row says "cold start". Section 8
+     item 3 lists "cold-start fits at every checkpoint (planned)" against "a warm-start chain like GPT-2". The
+     warm-start chain is GPT-2's G5 design.
+   - **The reading.** We read "warm-start chain" in decision 3 as a slip for the drafted default, which is the cold
+     start. Four reasons:
+     - (a) Decision 3 leaves the fit chain to this amendment and names the drafted defaults as the plan. The only board
+       default drafted anywhere is the cold start. The frozen fit count (1,620 B3 fits of 2,000 steps), the plateau
+       check (5 held-out evaluations per fit) and the section 6 cost lines are all written for cold-start fits.
+     - (b) A board warm-start chain was never specified: there is no board link length (G5's 5M-token links have no
+       board analogue). Adopting one would mean choosing a new parameter now, after pre-registration 07's raw results
+       are public.
+     - (c) Cold starts make each checkpoint's fit independent of the earlier ones. The lag F_feat − F_raw then measures
+       the model, not the history of a chain (section 2.4: "checkpoints differ by the model"; section 9 lists the
+       path dependence of warm starts as a limitation).
+     - (d) On the laptop a warm-start chain costs the same unless its links are shortened, which would again be a new
+       choice.
+   - **Consequence.** Section 4.5's support stability stays a GPT-2-only metric, as drafted.
+5. **Featurizer data in the models' own format** (needed because pre-registration 07 changed the input format).
+   - The node paths are exactly those of section 2.2: 30,000 training and 3,000 held-out fresh walks from
+     `SeedSequence([20261130, model seed])` (children 0-1), avoiding held-out edges.
+   - Each model sees them in its training format. Every intermediate square is shown with p = 0.5; the start and final
+     squares are always shown. The observation masks come from children 2-3 of the same stream, which is disjoint from
+     every pre-registration 02 and 07 stream.
+   - Sequences are right-padded with the BOS id. Activations are every position ≥ 1 except padding (about 49 per walk
+     instead of 65), so about 1.46M training activations instead of 1.95M. The walks are the same at every checkpoint
+     of a model.
+   - Manifold points: the 64 node representations from pre-registration 07's 2,000 sparse validation walks (its
+     section 3.1), the representations its own summary is computed on.
+   - The board model's forward pass (caching) always runs on the CPU (TransformerLens warns that MPS may be silently
+     incorrect with torch 2.15). At this site it is a token plus position embedding.
+6. **Raw-activation references.**
+   - **F_raw** is pre-registration 07's formation step (`per_model/<model>.json`, `q2.formation_step`): pre-registration
+     02's section 4.3 rule at the primary site.
+   - **Raw geometry present** (section 5.1) is that file's `q1.selected`. **Behavioural validity** is its `valid`.
+   - **RQ2.** The compactness and D90 sign tests run over the behaviourally valid models (15). "PRESERVES in at least as
+     many / more replicates" counts only the models with raw geometry present (8), as the GPT-2 decision code does for
+     seeds.
+   - **RQ4** runs over the 8 models with F_raw defined. Power, stated in advance: the |lag| sign test reaches α = 0.05
+     only with 8 of 8 untied models in one direction (p = 0.008; 7 of 8 gives p = 0.07). "Tracks formation" needs
+     |lag| ≤ 1 in at least 5 of the 8.
+7. **Devices (new; the laptop replaces section 6's Modal plan for the boards).**
+   - Featurizers run on the Apple M4's MPS and CPU. Each model's B3 and B4 fits run in one worker on one device, so no
+     trajectory switches device. B1 runs one model per worker.
+   - Before the first fit, the runner checks MPS against the CPU (`src/featurizers/featurizer_device_equivalence.py`,
+     random inputs, no model). The forward reconstruction must agree within 1e-4, and a 20-step loss trajectory within
+     a relative 1e-3. If MPS fails, only CPU workers are used.
+   - At drafting the check gave forward differences of 3e-8 (SAE) and 0 (BSF), and loss-trajectory differences of
+     1.3e-7 and 8.5e-8.
+   - Every fit records its device, torch version, commit and dirty flag (section 2.4).
+8. **Unchanged, as frozen.**
+   - The section 2.1 recipe and sizes: SAE 1,024 latents, BSF 341 blocks × 3, lr 1e-3, batch 4,096, 2,000 steps per
+     fit, AuxK 1/32 (decision 4).
+   - Featurizer seed 0 for B1 and B3, and seeds 1 and 2 for B4 at the final checkpoint.
+   - Section 3's rule with tau_FVU 0.10, tau_dead 0.50 and l ∈ {2, 4, 8} (decision 1).
+   - Section 4's metrics, with 1,000 permutations and 1,000 bootstrap resamples. Statistical capture is primary
+     (decision 2).
+   - The board rules of sections 5.1-5.5. Every output is labelled `sae_batchtopk` or `bsf_vanilla` (decision 10).
+   - Fits: B1 30, B3 1,620, B4 60, so 1,710 fits (855 SAE/BSF pairs).
+9. **Decision code, committed with tests before any fit:** `src/analysis/sae_vs_bsf_board_preregistered_decision.py`
+   (entry point `scripts/decide_sae_vs_bsf_board_outcome.py`; tests on synthetic data). Its literal readings are listed
+   in its `INTERPRETATION_CHOICES` and written into every output. The main ones:
+   - a direction "favours" a featurizer iff p < 0.05, and fewer than 6 untied models counts as not significant;
+   - row Q's decisive fits are the 15 final-checkpoint, featurizer-seed-0 fits;
+   - preservation on a glued board needs own gluing SELECTED as well;
+   - NEVER counts as an infinite |lag|.
+
+   Also reported, descriptive only:
+   - every outcome without pre-registration 07's pilot-overlap models (flat_grid seed 0, torus seed 0), as its
+     decision at freeze 2 does;
+   - the RQ2 table over the 8 models with raw geometry only;
+   - the RQ2 table with featurizer seed 1 and with seed 2 (B4).
+10. **Compute (cost only; no data examined).** The whole schedule runs on the laptop at $0:
+    `scripts/run_board_featurizer_schedule_locally.py`. It is resumable: a finished fit is never redone. Measured on
+    the Apple M4 (torch 2.15; `results/featurizers_board_timing/laptop_timing_summary.json`):
+    - **Real pipeline, one MPS process, untrained step-0 checkpoint, l = 4.** SAE fit (2,000 steps) 49-51 s; BSF fit
+      18-19 s; section 4 metrics 3.3-3.7 s per featurizer; activation caching 8-9 s per checkpoint (CPU). About 1.49M
+      training and 0.15M held-out activations per model.
+    - **Concurrency (random-tensor step benchmarks).** Three MPS processes plus two 2-thread CPU processes (the runner's
+      default) give about 2.3× the SAE + BSF step throughput of one MPS process. Five CPU processes give 1.2×.
+    - **Projection.** About 9-11 h for B1 + B3 + B4 with the default workers (B1 about 15 min; then 15 one-model jobs:
+      about 2.2-2.7 h on an MPS worker, 4-5 h on a CPU worker). For comparison: 15-19 h on CPU workers only, 21-26 h
+      with one MPS process.
+    - **Untested parts of the projection.** The selected l changes the step time; only l = 4 was timed. The end-to-end
+      runner throughput could not be measured: the laptop went into lid-closed sleep on battery during the timing run,
+      and the affected numbers are excluded.
+    - **Conditions.** The run needs AC power and an open lid. The runner holds a `caffeinate` assertion and warns on
+      battery.
+    - **No reduction is needed.** The frozen text has no board reduction rule: section 6's cost guard covers G5 only,
+      and section 6.2 already foresaw about 33 h on the laptop.
+    - **Modal alternative (not planned).** Extrapolated from section 6.2's A100 assumption, it would cost about $17-24
+      (about 1-1.5 h on 8-10 containers). That is more than what is left of the `sae_bsf` cap, and it would need
+      David's "go".
