@@ -36,6 +36,7 @@ from __future__ import annotations
 import json
 import math
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -523,10 +524,12 @@ def _final_square_test_metrics(
             return None, None, 0
         return float(final_correct[selection].mean()), float(final_probability[selection].mean()), int(selection.sum())
 
-    per_edge = {}
+    per_edge, per_edge_run_length_1 = {}, {}
     for source, destination in sorted({tuple(map(int, edge)) for edge in target_directed_edges}):
         selection = (target_directed_edges[:, 0] == source) & (target_directed_edges[:, 1] == destination)
         per_edge[f"{source}->{destination}"] = float(final_correct[selection].mean())
+        single_move = selection & (moves == 1)  # the scored step is exactly pre-registration 02's test step
+        per_edge_run_length_1[f"{source}->{destination}"] = [int(final_correct[single_move].sum()), int(single_move.sum())]
     record = {}
     for class_infix, selection in (("", np.ones_like(is_seam)), ("seam_", is_seam), ("non_seam_", ~is_seam)):
         accuracy, probability, count = subset_metrics(selection)
@@ -534,6 +537,7 @@ def _final_square_test_metrics(
         record[f"held_out_{infix}{class_infix}edge_mean_correct_probability"] = probability
         record[f"held_out_{infix}{class_infix}edge_num_walks"] = count
     record[f"held_out_{infix}edge_accuracy_by_directed_edge"] = per_edge
+    record[f"held_out_{infix}edge_run_length_1_correct_and_total_by_directed_edge"] = per_edge_run_length_1
     record[f"held_out_{infix}edge_accuracy_by_moves_since_last_shown_square"] = _accuracy_by_moves_since_last_shown_square(final_correct, moves)
     return record
 
@@ -638,12 +642,14 @@ def train_board_walk_transformer(
     datasets: BoardWalkDatasets,
     config: BoardWalkTrainingConfig,
     output_directory: Path,
+    on_checkpoint: Callable[[int], None] | None = None,
 ) -> BoardWalkTrainingResult:
     """Train with AdamW; save checkpoints + one evaluation record per checkpoint.
 
     Writes ``checkpoints/step_XXXXXX.pt``, ``evaluation_records.jsonl`` and ``training_log.jsonl``
     (batch losses every ``training_log_interval`` steps, always including step 0) under
-    ``output_directory``. Existing JSONL files there are overwritten.
+    ``output_directory``. Existing JSONL files there are overwritten. ``on_checkpoint(step)``, if given, is called
+    after each checkpoint's weights and evaluation record are written (e.g. to commit a Modal Volume).
     """
     started = time.time()
     output_directory = Path(output_directory)
@@ -683,6 +689,8 @@ def train_board_walk_transformer(
             record["checkpoint_path"] = checkpoint_paths[step]
             evaluation_records.append(record)
             _append_jsonl(evaluation_path, record)
+            if on_checkpoint is not None:
+                on_checkpoint(step)
         if step == config.num_steps:
             break
 

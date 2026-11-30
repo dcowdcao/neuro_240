@@ -26,6 +26,7 @@ import json
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 
@@ -210,7 +211,10 @@ def analyze_checkpoint_geometry(
     return record
 
 
-def main() -> None:
+def main(argv: list[str] | None = None, on_checkpoint: Callable[[int], None] | None = None) -> dict:
+    """Run one (topology, seed). ``argv`` defaults to sys.argv[1:]. ``on_checkpoint(step)`` (optional) is called after
+    every checkpoint's weights + evaluation record and after every checkpoint's geometry record are written, e.g. to
+    commit a Modal Volume (modal_apps/run_board_campaign_on_modal.py). Returns the run summary."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--smoke-test", action="store_true", help="tiny run (<2 min CPU); output dir gets _SMOKE_TEST")
@@ -227,10 +231,24 @@ def main() -> None:
         "--allow-dirty-tree", action="store_true",
         help="permit a non-smoke run from a working tree with uncommitted changes (recorded in run_summary.json)",
     )
-    args = parser.parse_args()
+    parser.add_argument(
+        "--recorded-git-state", type=str, default=None,
+        help="JSON {git_commit, git_dirty, git_status_porcelain} recorded by a launcher, for containers without git "
+             "(modal_apps/run_board_campaign_on_modal.py); replaces reading git here, and is recorded as such",
+    )
+    parser.add_argument(
+        "--skip-geometry", action="store_true",
+        help="behaviour only: train and evaluate, but extract no representations and compute no geometry "
+             "(pre-registration 07 validity check)",
+    )
+    args = parser.parse_args(argv)
 
     started = time.time()
-    git_state = read_git_state(REPO_ROOT)  # read before writing any output
+    if args.recorded_git_state is not None:
+        recorded = json.loads(args.recorded_git_state)
+        git_state = {key: recorded[key] for key in ("git_commit", "git_dirty", "git_status_porcelain")}
+    else:
+        git_state = read_git_state(REPO_ROOT)  # read before writing any output
     config = yaml.safe_load(args.config.read_text())
     if args.smoke_test:
         config = deep_update(config, SMOKE_TEST_OVERRIDES)
@@ -305,26 +323,32 @@ def main() -> None:
     training_runtime = None
     if not args.skip_training:
         model = build_board_walk_transformer_from_architecture(architecture, seed=run_seeds["model_init"], device=device)
-        training_result = train_board_walk_transformer(model, architecture, datasets, training_config, run_directory)
+        training_result = train_board_walk_transformer(
+            model, architecture, datasets, training_config, run_directory, on_checkpoint=on_checkpoint
+        )
         training_runtime = training_result.runtime_seconds
         print(f"[board-walk] trained {training_config.num_steps} steps in {training_runtime:.1f} s", flush=True)
         del model
 
     homology_steps = set(int(step) for step in geometry_config["persistent_homology"].get("checkpoint_steps", []))
     homology_steps.add(checkpoint_steps[-1])
-    geometry_path = run_directory / "geometry_metrics.jsonl"
-    geometry_path.write_text("")
-    geometry_started = time.time()
-    for step in checkpoint_steps:
-        model, loaded_step = load_board_walk_checkpoint(checkpoint_path_for_step(run_directory / "checkpoints", step), device=device)
-        assert loaded_step == step
-        record = analyze_checkpoint_geometry(
-            model, datasets, geometry_config, board_size, step, step in homology_steps, run_directory
-        )
-        with geometry_path.open("a") as handle:
-            handle.write(json.dumps(record) + "\n")
-    geometry_runtime = time.time() - geometry_started
-    print(f"[board-walk] geometry for {len(checkpoint_steps)} checkpoints in {geometry_runtime:.1f} s", flush=True)
+    geometry_runtime = None
+    if not args.skip_geometry:
+        geometry_path = run_directory / "geometry_metrics.jsonl"
+        geometry_path.write_text("")
+        geometry_started = time.time()
+        for step in checkpoint_steps:
+            model, loaded_step = load_board_walk_checkpoint(checkpoint_path_for_step(run_directory / "checkpoints", step), device=device)
+            assert loaded_step == step
+            record = analyze_checkpoint_geometry(
+                model, datasets, geometry_config, board_size, step, step in homology_steps, run_directory
+            )
+            with geometry_path.open("a") as handle:
+                handle.write(json.dumps(record) + "\n")
+            if on_checkpoint is not None:
+                on_checkpoint(step)
+        geometry_runtime = time.time() - geometry_started
+        print(f"[board-walk] geometry for {len(checkpoint_steps)} checkpoints in {geometry_runtime:.1f} s", flush=True)
 
     held_out_records = datasets.metadata["held_out_directed_edges"]
     summary = {
@@ -366,9 +390,15 @@ def main() -> None:
             "checkpoints": "checkpoints/",
         },
     }
+    if args.recorded_git_state is not None:  # keys added only when used, so pre-registration 02 summaries are unchanged
+        summary["git_state_source"] = "recorded by the launcher (--recorded-git-state)"
+    if args.skip_geometry:
+        summary["geometry_skipped"] = True
+        summary["files"].pop("geometry_metrics")
     (run_directory / "run_summary.json").write_text(json.dumps(summary, indent=2))
     note = " (SMOKE TEST: not a result)" if args.smoke_test else ""
     print(f"[board-walk] done in {summary['total_runtime_seconds']:.1f} s{note}; summary: {run_directory / 'run_summary.json'}")
+    return summary
 
 
 if __name__ == "__main__":
