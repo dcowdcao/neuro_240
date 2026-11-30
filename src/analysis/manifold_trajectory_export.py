@@ -49,13 +49,23 @@ def sequentially_aligned(frames: list[np.ndarray]) -> list[np.ndarray]:
 
 
 def _fidelity_dict(fidelity) -> dict:
+    """Fidelity of one frame; the picture RSAs are named after the embedding's dimension (rsa_2d_* or rsa_3d_*)."""
+    dimension = f"{getattr(fidelity, 'embedding_dimensions', 2)}d"
     return {
         "trustworthiness": fidelity.trustworthiness,
         "stress_1": fidelity.stress_1,
-        "rsa_2d_vs_full": fidelity.rsa_to_original,
-        "rsa_2d_vs_reference": fidelity.rsa_embedding_to_reference,
+        f"rsa_{dimension}_vs_full": fidelity.rsa_to_original,
+        f"rsa_{dimension}_vs_reference": fidelity.rsa_embedding_to_reference,
         "rsa_full_vs_reference": fidelity.rsa_original_to_reference,
     }
+
+
+EMBEDDING_DIMENSIONS = (2, 3)  # 2-D entries keep the "<site or view>|<method>" key; 3-D entries add "|3d"
+DECIMALS_BY_DIMENSION = {2: 4, 3: 3}  # 3-D coordinates are rounded further to keep the files small
+
+
+def embedding_key(prefix: str, method: str, dimensions: int) -> str:
+    return f"{prefix}|{method}" if dimensions == 2 else f"{prefix}|{method}|{dimensions}d"
 
 
 # --------------------------------------------------------------------------- gate (GPT-2 calendar runs)
@@ -101,8 +111,9 @@ def _read_jsonl_by_step(path: Path) -> dict[int, dict]:
 
 
 def export_gate_run(geometry_directory: Path, synced_run_directory: Path, views=("centroids", "prompts"),
-                    methods=METHODS, seed: int = 0) -> dict:
-    """geometry_directory: geometry_step*.npz of one gate run; synced_run_directory: data/gate_runs/<run>/."""
+                    methods=METHODS, seed: int = 0, dimensions=EMBEDDING_DIMENSIONS) -> dict:
+    """geometry_directory: geometry_step*.npz of one gate run; synced_run_directory: data/gate_runs/<run>/.
+    Embeddings are keyed "<view>|<method>" (2-D) and "<view>|<method>|3d" (3-D)."""
     run_name = synced_run_directory.name
     parsed = GATE_RUN_NAME.match(run_name).groupdict()
     files = sorted(geometry_directory.glob("geometry_step*.npz"), key=lambda p: int(re.search(r"(\d+)", p.stem).group(1)))
@@ -127,17 +138,18 @@ def export_gate_run(geometry_directory: Path, synced_run_directory: Path, views=
         embeddings = {}
         for view in views:
             for method in methods:
-                frames, fidelities, value_index = [], [], None
-                for points in activations[concept]:
-                    view_points = centered_value_centroids(points) if view == "centroids" else points
-                    coordinates, value_index, _, fidelity = _embed_cyclic(view_points, method, seed, None)
-                    frames.append(coordinates)
-                    fidelities.append(_fidelity_dict(fidelity))
-                embeddings[f"{view}|{method}"] = {
-                    "frames": [_rounded(frame) for frame in sequentially_aligned(frames)],
-                    "fidelity": fidelities,
-                    "value_index": None if view == "centroids" else value_index.tolist(),
-                }
+                for n_components in dimensions:
+                    frames, fidelities, value_index = [], [], None
+                    for points in activations[concept]:
+                        view_points = centered_value_centroids(points) if view == "centroids" else points
+                        coordinates, value_index, _, fidelity = _embed_cyclic(view_points, method, seed, None, n_components)
+                        frames.append(coordinates)
+                        fidelities.append(_fidelity_dict(fidelity))
+                    embeddings[embedding_key(view, method, n_components)] = {
+                        "frames": [_rounded(frame, DECIMALS_BY_DIMENSION[n_components]) for frame in sequentially_aligned(frames)],
+                        "fidelity": fidelities,
+                        "value_index": None if view == "centroids" else value_index.tolist(),
+                    }
         concept_payloads[concept] = {
             "labels": list(CONCEPT_NAMES[concept]),
             "highlight_pair": highlight,
@@ -165,9 +177,9 @@ def export_gate_run(geometry_directory: Path, synced_run_directory: Path, views=
 # --------------------------------------------------------------------------- board models
 
 def export_board_run(run_directory: Path, per_model_summary_path: Path | None, sites=BOARD_SITES, methods=METHODS,
-                     seed: int = 0, experiment: str = "board") -> dict:
+                     seed: int = 0, experiment: str = "board", dimensions=EMBEDDING_DIMENSIONS) -> dict:
     """``experiment``: "board" (pre-registration 02) or "board_map_forcing" (pre-registration 07; same fields, plus the
-    mid-path held-out accuracy in the metrics)."""
+    mid-path held-out accuracy in the metrics). Embeddings are keyed "<site>|<method>" (2-D) and "<site>|<method>|3d"."""
     metadata = json.loads((run_directory / "dataset_metadata.json").read_text())
     topology, board_size = metadata["topology"], int(metadata["board_size"])
     files = sorted((run_directory / "node_representations").glob("step_*.npz"), key=lambda p: int(p.stem.split("_")[1]))
@@ -187,23 +199,25 @@ def export_board_run(run_directory: Path, per_model_summary_path: Path | None, s
     embeddings = {}
     for site in sites:
         for method in methods:
-            frames, fidelities, skipped = [], [], []
-            for step, points in zip(steps, points_by_site[site]):
-                if not np.all(np.isfinite(points)):
-                    skipped.append(step)
-                    frames.append(None)
-                    fidelities.append(None)
-                    continue
-                coordinates, fidelity = _embed_board(points, topology, board_size, method, seed, None)
-                frames.append(coordinates)
-                fidelities.append(_fidelity_dict(fidelity))
-            present = [frame for frame in frames if frame is not None]
-            aligned = iter(sequentially_aligned(present))
-            embeddings[f"{site}|{method}"] = {
-                "frames": [None if frame is None else _rounded(next(aligned)) for frame in frames],
-                "fidelity": fidelities,
-                "skipped_steps": skipped,
-            }
+            for n_components in dimensions:
+                frames, fidelities, skipped = [], [], []
+                for step, points in zip(steps, points_by_site[site]):
+                    if not np.all(np.isfinite(points)):
+                        skipped.append(step)
+                        frames.append(None)
+                        fidelities.append(None)
+                        continue
+                    coordinates, fidelity = _embed_board(points, topology, board_size, method, seed, None, n_components)
+                    frames.append(coordinates)
+                    fidelities.append(_fidelity_dict(fidelity))
+                present = [frame for frame in frames if frame is not None]
+                aligned = iter(sequentially_aligned(present))
+                embeddings[embedding_key(site, method, n_components)] = {
+                    "frames": [None if frame is None else _rounded(next(aligned), DECIMALS_BY_DIMENSION[n_components])
+                               for frame in frames],
+                    "fidelity": fidelities,
+                    "skipped_steps": skipped,
+                }
 
     def step_metrics(step: int) -> dict:
         evaluation = evaluations.get(step, {})

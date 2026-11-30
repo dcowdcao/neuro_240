@@ -1,4 +1,8 @@
-"""2-D embeddings (metric MDS, classical MDS, UMAP, PCA) of representation geometry, each with fidelity numbers.
+"""2-D or 3-D embeddings (metric MDS, classical MDS, UMAP, PCA) of representation geometry, each with fidelity numbers.
+
+Every method takes `n_components` (2 by default; 3 for the 3-D views). The fidelity numbers below are computed the
+same way for a 3-D embedding ("2-D" in their descriptions then reads "3-D"); `EmbeddingFidelity.embedding_dimensions`
+records which. Procrustes alignment works in any dimension.
 
 These are VISUALIZATIONS (DESIGN_CHANGES #4, update 2026-11-29). The pre-registered quantitative metrics
 (circle probe, swap metrics, RSA model selection) decide; a 2-D picture cannot separate e.g. a cylinder from a
@@ -21,7 +25,7 @@ Methods
 mds_embedding            metric MDS (SMACOF) on a precomputed distance matrix, n_init=4 random starts, fixed seed.
 classical_mds_embedding  Torgerson MDS; reuses board_representation_geometry.classical_mds_embedding.
 umap_embedding           UMAP with a fixed random_state (deterministic; UMAP then runs single-threaded).
-pca_embedding            top-2 principal components of the centered points.
+pca_embedding            top-2 (or top-n_components) principal components of the centered points.
 
 Recommended UMAP n_neighbors (recommended_umap_n_neighbors): n_neighbors must be <= n - 1.
   * value centroids (12 months, 7 days): min(5, n - 1) = 5. UMAP on 7-12 points is unreliable: its fuzzy
@@ -205,9 +209,10 @@ class EmbeddingFidelity:
     trustworthiness: float
     trustworthiness_n_neighbors: int
     stress_1: float | None  # Kruskal Stress-1; None for UMAP (arbitrary scale)
-    rsa_to_original: float  # Spearman(2-D distances, original distances)
-    rsa_embedding_to_reference: float | None = None  # Spearman(2-D distances, reference), e.g. cyclic distance
+    rsa_to_original: float  # Spearman(embedding distances, original distances)
+    rsa_embedding_to_reference: float | None = None  # Spearman(embedding distances, reference), e.g. cyclic distance
     rsa_original_to_reference: float | None = None  # Spearman(original distances, reference), same reference
+    embedding_dimensions: int = 2  # 2 or 3: the dimension of the embedding these numbers describe
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -217,7 +222,7 @@ class EmbeddingFidelity:
         parts = [f"trust {self.trustworthiness:.2f} (k={self.trustworthiness_n_neighbors})"]
         if self.stress_1 is not None:
             parts.append(f"Stress-1 {self.stress_1:.2f}")
-        parts.append(f"RSA 2-D vs full {self.rsa_to_original:.2f}")
+        parts.append(f"RSA {self.embedding_dimensions}-D vs full {self.rsa_to_original:.2f}")
         return " | ".join(parts)
 
 
@@ -229,7 +234,7 @@ def embedding_stress_or_trustworthiness(
     reference_distance_matrix: np.ndarray | None = None,
     n_neighbors: int | None = None,
 ) -> EmbeddingFidelity:
-    """Fidelity of a 2-D `embedding` of `original` ([n, d] points, or an [n, n] distance matrix if
+    """Fidelity of a 2-D or 3-D `embedding` of `original` ([n, d] points, or an [n, n] distance matrix if
     original_is_distance_matrix). Stress-1 only for scale-preserving methods (mds, classical_mds, pca, or
     method=None). `reference_distance_matrix` ([n, n], e.g. cyclic or geodesic) adds the two reference RSAs."""
     original_distances = (
@@ -250,6 +255,7 @@ def embedding_stress_or_trustworthiness(
         trustworthiness_n_neighbors=k,
         stress_1=stress,
         rsa_to_original=spearman_rsa(embedded_distances, original_distances),
+        embedding_dimensions=int(embedding.shape[1]),
     )
     if reference_distance_matrix is not None:
         reference = np.asarray(reference_distance_matrix, dtype=np.float64)
