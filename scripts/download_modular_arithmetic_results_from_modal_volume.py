@@ -131,8 +131,9 @@ def _sha256(path: Path) -> str:
 def download(volume, local_root: Path = LOCAL_ROOT, remote_root: str = REMOTE_ROOT, all_geometry: bool = False,
              include_weights: bool = False, force: bool = False, grid_path: Path | None = None,
              skip_existing: bool = False) -> dict:
-    """skip_existing: keep a local file whose size equals the volume's (e.g. adding --all-geometry to an anchors-only
-    download fetches only the 27 missing checkpoints per run); it is still hashed into the manifest."""
+    """skip_existing: keep every existing local record file (JSON / JSONL: local analyses may have added to it) and every
+    activation file whose size equals the volume's (e.g. adding --all-geometry to an anchors-only download fetches only
+    the 27 missing checkpoints per run); kept files are still hashed into the manifest."""
     local_root = Path(local_root)
     if local_root.exists() and any(local_root.iterdir()) and not (force or skip_existing):
         raise SystemExit(f"Refusing: {local_root} is not empty (pass --force to overwrite with the volume's files)")
@@ -147,7 +148,11 @@ def download(volume, local_root: Path = LOCAL_ROOT, remote_root: str = REMOTE_RO
     for item in planned:
         target = local_root / item["relative"]
         target.parent.mkdir(parents=True, exist_ok=True)
-        if skip_existing and target.exists() and item["bytes"] is not None and target.stat().st_size == item["bytes"]:
+        # an existing record file (JSON / JSONL) is always kept: local analyses add to them after the first download
+        # (e.g. pre-registration 04 Amendment 1's local circular probe in run_summary.json and the metrics JSONL);
+        # an existing activation file (.npz) is kept when its size equals the volume's
+        if skip_existing and target.exists() and (not target.name.endswith(".npz")
+                                                  or (item["bytes"] is not None and target.stat().st_size == item["bytes"])):
             counts["kept_existing"] = counts.get("kept_existing", 0) + 1
         else:
             partial = target.with_name(target.name + ".partial")
