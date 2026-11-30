@@ -312,3 +312,92 @@ def test_download_relocates_either_folder_layout_and_skips_unfinished_runs(tmp_p
     assert (run_directory / "node_representations" / "step_000000.npz").exists()
     assert not (run_directory / "node_representations" / "node_representations").exists()
     assert all(call[:3] == ["volume", "get", "--force"] for call in calls)
+
+
+# --------------------------------------------------------------------------- pre-registration 07 decision rules and summary
+
+from src.analysis import board_map_forcing_decisions as decisions  # noqa: E402
+from src.analysis.board_representation_geometry import classical_mds_embedding  # noqa: E402
+from src.data.board_topologies import SUPPORTED_TOPOLOGIES, compute_geodesic_distance_matrix  # noqa: E402
+
+
+def test_paired_step0_differences_detect_learned_structure_and_not_its_absence():
+    board = classical_mds_embedding(compute_geodesic_distance_matrix("torus", 8))
+    noise = np.random.default_rng(0).normal(size=board.shape)
+    learned = decisions.paired_step0_margin_difference(board, noise, 8, "torus", SUPPORTED_TOPOLOGIES, num_bootstrap_resamples=200)
+    assert learned.difference > 0 and learned.bootstrap_lower > 0 and decisions.step0_corrected_selected(True, learned)
+    assert not decisions.step0_corrected_selected(False, learned)  # must also be SELECTED at the final checkpoint
+    unchanged = decisions.paired_step0_margin_difference(board, board, 8, "torus", SUPPORTED_TOPOLOGIES, num_bootstrap_resamples=50)
+    assert unchanged.difference == 0 and unchanged.bootstrap_lower == 0 and not decisions.step0_corrected_selected(True, unchanged)
+    seam = decisions.paired_step0_seam_difference(board, noise, 8, "torus", "klein_bottle", num_bootstrap_resamples=200)
+    assert seam.statistic == "seam_difference" and seam.difference > 0 and seam.bootstrap_lower > 0
+    # the paired difference equals the difference of pre-registration 02's own point estimates
+    from src.analysis.board_representation_geometry import rsa_selection_statistics
+    margins = [rsa_selection_statistics(x, 8, "torus", SUPPORTED_TOPOLOGIES, num_permutations=0, num_bootstrap_resamples=1).margin
+               for x in (board, noise)]
+    assert learned.difference == pytest.approx(margins[0] - margins[1])
+
+
+def test_single_move_inference_uses_only_k1_walks_of_both_directions():
+    held_out = [{"source_node_index": 0, "destination_node_index": 1, "is_seam_crossing": False},
+                {"source_node_index": 1, "destination_node_index": 0, "is_seam_crossing": False},
+                {"source_node_index": 7, "destination_node_index": 0, "is_seam_crossing": True},
+                {"source_node_index": 0, "destination_node_index": 7, "is_seam_crossing": True}]
+    record = {"held_out_edge_run_length_1_correct_and_total_by_directed_edge": {"0->1": [20, 30], "1->0": [10, 30], "7->0": [0, 0], "0->7": [1, 4]}}
+    result = decisions.single_move_inference(record, held_out)
+    assert result["non_seam"]["edges"][0]["accuracy"] == pytest.approx(0.5) and result["non_seam"]["num_inferred"] == 1
+    assert result["seam"]["edges"][0]["accuracy"] == pytest.approx(0.25) and not result["seam"]["inferred"]
+    assert decisions.count_inferred_edges(result) == 1
+
+
+def test_paired_sign_test_and_mcnemar():
+    # pre-registration 07 D4: with 15 pairs and no ties, 12 in one direction is needed (two-sided p 0.035 vs 0.118)
+    assert decisions.paired_sign_test([1] * 12 + [-1] * 3)["outcome"] == decisions.INCREASES
+    assert decisions.paired_sign_test([1] * 11 + [-1] * 4)["outcome"] == decisions.NO_CONSISTENT_CHANGE
+    strong = decisions.paired_sign_test([2] * 12 + [0, None, -1])
+    assert strong["outcome"] == decisions.INCREASES and strong["ties"] == 1 and strong["num_pairs"] == 14
+    assert decisions.paired_sign_test([-1] * 13 + [1, 1])["outcome"] == decisions.DECREASES
+    assert decisions.paired_sign_test([None, 0])["sign_test_p_value"] is None
+    mcnemar = decisions.exact_mcnemar_test([True, True, False, True], [False, True, False, False])
+    assert (mcnemar["inferred_only_sparse"], mcnemar["inferred_only_dense"]) == (2, 0) and mcnemar["p_value"] == pytest.approx(0.5)
+
+
+def test_map_forcing_summary_end_to_end_on_smoke_runs_with_dense_twins(tmp_path):
+    import subprocess
+    import sys
+
+    def run(*arguments):
+        completed = subprocess.run([sys.executable, *arguments], capture_output=True, text=True, timeout=300, cwd=REPO_ROOT)
+        assert completed.returncode == 0, completed.stderr[-3000:]
+
+    dense_config = REPO_ROOT / "configs" / "board_walk_experiment_8x8.yaml"
+    for topology in ("flat_grid", "klein_bottle"):
+        run(str(REPO_ROOT / "scripts" / "run_board_walk_experiment.py"), "--config", str(CAMPAIGN_CONFIG_PATH), "--smoke-test",
+            "--topology", topology, "--results-root", str(tmp_path))
+        run(str(REPO_ROOT / "scripts" / "run_board_walk_experiment.py"), "--config", str(dense_config), "--smoke-test",
+            "--topology", topology, "--results-root", str(tmp_path))
+    run(str(REPO_ROOT / "scripts" / "summarize_board_walk_experiment.py"), "--config", str(dense_config), "--smoke-test",
+        "--results-root", str(tmp_path))
+    run(str(REPO_ROOT / "scripts" / "summarize_board_map_forcing_experiment.py"), "--config", str(CAMPAIGN_CONFIG_PATH),
+        "--smoke-test", "--results-root", str(tmp_path))
+    output = tmp_path / "board_map_forcing_8x8_SMOKE_TEST" / "preregistered_summary"
+    summary = json.loads((output / "experiment_summary.json").read_text())
+    assert summary["paired_dense_experiment"] == "board_walk_experiment_8x8_SMOKE_TEST" and summary["num_dense_twins_found"] == 2
+    assert summary["q1_outcome"] in {"A", "B", "C", "D", "E", "F", "M"} and "smoke-test runs" in summary["provenance"]["problems"]
+    present_pairs = [pair for pair in summary["q4"]["pairs"] if "missing" not in pair]
+    assert {(pair["topology"], pair["seed"]) for pair in present_pairs} == {("flat_grid", 0), ("klein_bottle", 0)}
+    assert summary["q4"]["inferred_edges"]["outcome"] in {decisions.INCREASES, decisions.DECREASES, decisions.NO_CONSISTENT_CHANGE}
+    assert summary["q4"]["secondary_mcnemar_over_edges"]["num_pairs"] == 2 * 4  # smoke: 4 held-out edges per model
+    assert summary["without_pilot_overlap_models"]["num_present"] == 1  # flat_grid seed 0 excluded, klein_bottle seed 0 kept
+    assert summary["without_pilot_overlap_models"]["per_topology"]["flat_grid"]["num_seeds"] == 2  # seeds 1, 2 (missing here)
+    klein = summary["per_topology"]["klein_bottle"]
+    assert klein["mid_path_seam_level"] in {"ALL", "MAJORITY", "NONE"}
+    assert set(klein["location_selected_level_by_site"]) == {"blocks.0.hook_resid_post", "blocks.1.hook_resid_post"}
+    model = json.loads((output / "per_model" / "klein_bottle_seed0.json").read_text())
+    extras = model["map_forcing"]
+    assert extras["mid_path"]["seam"]["num_edges"] == 2 and "single_move_final_move_test" in extras
+    site = extras["location_sites"]["blocks.1.hook_resid_post"]
+    assert {"final_statistics", "paired_step0_margin", "location_selected", "paired_step0_seam", "location_seam_selected"} <= set(site)
+    assert set(model["q2"]) >= {"formation_step", "accuracy_step"}  # pre-registration 02's per-model record is kept
+    table = (output / "outcome_table.md").read_text()
+    assert "Pre-registration 07 additions" in table and "Without the pilot-overlap models" in table
