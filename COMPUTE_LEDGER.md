@@ -2,6 +2,9 @@
 
 Budget: **~$250 total Modal spend; it cannot be refilled.** Every Modal launch needs an explicit "go" from
 David first. Rule: if a run costs more than 2× its estimate, stop and report.
+**GPU concurrency limit: at most 10 GPUs running at once, account-wide** (every app and every session combined,
+incl. the Pythia-160m work). Keep launchers' `max_containers` so that concurrent launches sum to <= 10; jobs beyond the
+limit queue (not billed), so stagger launches and plan wall-clock time accordingly.
 
 "Actual cost" is copied from the Modal dashboard (Usage page). It is never estimated or back-filled.
 Local CPU/MPS runs on David's laptop are logged too, at $0, so every result can be traced to a run.
@@ -15,7 +18,7 @@ Hard rule, unchanged: any run costing more than 2× its estimate → stop and te
 | `counterfactual` | More counterfactual experiments (priority 3) | ~$20 | $40 | not started |
 | `board` | Board toy models + interventions (priorities 2, 4) | $0 (laptop) | $15 (optional Modal speed-up) | not started |
 | `sae_bsf` | SAE/BSF, tier B+ (priority 5; raised from tier B by David, 2026-11-29) | ~$15 | $25 | not started |
-| `pythia_sae_bsf` | SAE/BSF at all 154 Pythia-160m checkpoints, L7 (pre-registration 06; David said go on 2026-11-29 after an estimate of $20-26, up to $38 if early checkpoints need more) | ~$32 typical ($26-43 depending on the selected sparsity; cost model in `src/featurizers/pythia_modal_launch_plan.py`) | $40 (the approved upper estimate; the chain's worst-case timeouts exceed it, so raising it needs David) | not started |
+| `pythia_sae_bsf` | SAE/BSF at all 154 Pythia-160m checkpoints, L7 (pre-registration 06; David said go on 2026-11-29 after an estimate of $20-26, up to $38 if early checkpoints need more) | ~$32 typical ($26-43 depending on the selected sparsity; cost model in `src/featurizers/pythia_modal_launch_plan.py`) | $70 (raised from $40 by David on 2026-11-29, after the revised estimate of $26-43 typical and $48-69 worst case: "thats okay, run it on modal") | not started |
 | `smoke` | Timing runs / smoke tests | ~$2 | $5 | not started |
 | | **Reserve (do not touch without asking)** | **≥ $150** | | |
 
