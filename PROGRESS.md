@@ -31,8 +31,8 @@ month circle.
 **Exploratory (not results):** board seam-prediction check; featurizer sparsity check; public-SAE reconstruction on our
 held-out text.
 
-**Visuals:** interactive explorer https://claude.ai/artifact/6ngbymfyUjb5fyaBZH85Me (version 6: calendar, calendar dense
-checkpoints, boards, map-forcing boards, mod-13; 2-D/3-D; raw activations); pre-reg 10 tab in progress. Videos in
+**Visuals:** interactive explorer https://claude.ai/artifact/6ngbymfyUjb5fyaBZH85Me (version 7: calendar, calendar dense
+checkpoints, boards, map-forcing boards, boards on GPT-2 (pre-reg 10), mod-13; 2-D/3-D; raw activations). Videos in
 `results/manifold_videos/`.
 
 ## Waiting on David
@@ -44,8 +44,7 @@ checkpoints, boards, map-forcing boards, mod-13; 2-D/3-D; raw activations); pre-
   4. more seeds for pre-reg 10 (optional arm, about $24-35) to make its paired contrasts testable.
 
 ## Next
-1. Explorer: pre-reg 10 tab (in progress, $0); republish.
-2. Draft the next pre-registration once David picks from the list above.
+1. Draft the next pre-registration once David picks from the list above.
 
 ## Update: dataset v2 built, gate pipeline smoke-tested (2026-11-28)
 - Gate dataset v2 (proposed Amendment 4) is built and tested; the training loop and metrics use it. The 70-run
