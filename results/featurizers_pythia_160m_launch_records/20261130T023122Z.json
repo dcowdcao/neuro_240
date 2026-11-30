@@ -1,0 +1,99 @@
+{
+  "app": "neuro240-pythia-featurizers",
+  "smoke_test": false,
+  "jobs": [
+    "P3_seeds",
+    "P4_chain",
+    "P5_cold",
+    "P6_null"
+  ],
+  "waves": [
+    [
+      "P3_seeds",
+      "P4_chain",
+      "P5_cold",
+      "P6_null"
+    ]
+  ],
+  "results_volume": "neuro240-results",
+  "output_dir": "featurizers_pythia_160m",
+  "budget_item": "pythia_sae_bsf",
+  "estimated_worst_case_total_usd": 52.15,
+  "estimated_typical_total_usd": 29.79,
+  "confirm_estimate_usd": 52.15,
+  "timing_source": "MEASURED on GPT-2 small: results/featurizers_gpt2_timing/timing_run.json",
+  "estimates": [
+    {
+      "job_id": "P3_seeds",
+      "resource": "gpu",
+      "typical_seconds": 1878.7528541232532,
+      "worst_case_seconds": 2431,
+      "typical_usd": 1.2112695401103437,
+      "worst_case_usd": 1.56731432,
+      "container_calls": 1
+    },
+    {
+      "job_id": "P4_chain",
+      "resource": "gpu",
+      "typical_seconds": 36080.740147942066,
+      "worst_case_seconds": 62283,
+      "typical_usd": 23.26197478818121,
+      "worst_case_usd": 40.15509576,
+      "container_calls": 1
+    },
+    {
+      "job_id": "P5_cold",
+      "resource": "gpu",
+      "typical_seconds": 3757.5057082465064,
+      "worst_case_seconds": 5117,
+      "typical_usd": 2.4225390802206874,
+      "worst_case_usd": 3.29903224,
+      "container_calls": 1
+    },
+    {
+      "job_id": "P6_null",
+      "resource": "gpu",
+      "typical_seconds": 2470.3751730681092,
+      "worst_case_seconds": 4183,
+      "typical_usd": 1.5927002815804714,
+      "worst_case_usd": 2.69686376,
+      "container_calls": 1
+    },
+    {
+      "job_id": "METRICS",
+      "resource": "cpu",
+      "typical_seconds": 32970.0,
+      "worst_case_seconds": 1320,
+      "typical_usd": 1.3029744,
+      "worst_case_usd": 4.434144,
+      "container_calls": 85
+    }
+  ],
+  "containers": {
+    "gpu": {
+      "gpu": "A100-40GB",
+      "cpu_cores": 2.0,
+      "memory_gib": 16
+    },
+    "cpu": {
+      "cpu_cores": 2.0,
+      "memory_gib": 6
+    }
+  },
+  "git_commit": "06fdffc343e26bc08bab3c3c4d1fc4ac1afc17a5",
+  "provenance": {
+    "git_commit": "06fdffc343e26bc08bab3c3c4d1fc4ac1afc17a5",
+    "git_branch": "gating-and-setup",
+    "git_tree_dirty": false,
+    "git_dirty_paths": [],
+    "git_untracked_paths": [
+      ".claude/",
+      "results/featurizers_pythia_160m_launch_records/chain_and_side_jobs_launch.log",
+      "results/manifold_trajectories/pythia_160m_pretraining_calendar_circles_SMOKE_TEST/"
+    ],
+    "utc_timestamp": "2026-11-30T02:31:05+00:00",
+    "python_version": "3.11.14",
+    "platform": "macOS-15.3.1-arm64-arm-64bit"
+  },
+  "status": "launching"
+}
