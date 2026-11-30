@@ -276,7 +276,9 @@ def test_cpu_smoke_run_writes_every_output_at_every_checkpoint(tmp_path):
     assert len(geometry_records) == 3
     for record in geometry_records:
         assert "RING_PRESENT" in record["primary_site__task_context"] and "RING_PRESENT" in record["primary_site__neutral"]
-    # the descriptive C3 probe only at anchor steps (0 and the final step here)
+    # Amendment 1: no probe in the (container) metric step; the local step adds it at anchor steps (0 and the final step)
+    assert all("min_probe_error_degrees" not in r["primary_site__task_context"] for r in geometry_records)
+    geometry_records = decisions.add_circular_probe_to_run_directory(tmp_path)
     assert "min_probe_error_degrees" in geometry_records[0]["primary_site__task_context"]
     assert "min_probe_error_degrees" not in geometry_records[1]["primary_site__task_context"]
     assert "min_probe_error_degrees" in geometry_records[2]["primary_site__task_context"]

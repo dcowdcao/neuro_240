@@ -1,4 +1,5 @@
-"""Decision rules of pre-registration 04 (DRAFT; docs/preregistration/04_modular_arithmetic_concept_formation.md).
+"""Decision rules of pre-registration 04 (FROZEN 2026-11-29, Amendment 1;
+docs/preregistration/04_modular_arithmetic_concept_formation.md).
 
 Pure functions over per-checkpoint records, plus `compute_modular_geometry_metrics_for_run_directory` (I/O). The
 formation-step logic, seed aggregation and the sign test are pre-registration 02's own functions
@@ -22,7 +23,13 @@ from src.analysis.board_walk_preregistered_decisions import (
     first_persistent_step,
     log10_lag,
 )
-from src.analysis.modular_arithmetic_geometry_metrics import PRIMARY_SITE, cheap_ring_metrics, ring_metrics
+from src.analysis.modular_arithmetic_geometry_metrics import (
+    CIRCULAR_PROBE_FIELDS,
+    PRIMARY_SITE,
+    cheap_ring_metrics,
+    circular_probe_fields,
+    ring_metrics,
+)
 
 VALIDITY_THRESHOLD = 0.90  # trained facts, test frames, exact match, final checkpoint
 # Held-out facts in the scored train frames (cost option C2: the first 4 of 16, every fact and core), exact match, BOTH
@@ -41,7 +48,8 @@ PRIMARY_KEY, SECONDARY_KEY = f"primary_site__{PRIMARY_PROMPT_FAMILY}", f"primary
 
 def is_circular_probe_anchor_step(step: int, final_step: int) -> bool:
     """The descriptive C3 probe (not part of any decision) is computed at step 0, every multiple of 100 and the final
-    step (19 of the 46 C2 checkpoints), to keep the in-container metric time small."""
+    step (19 of the 46 C2 checkpoints). Amendment 1: computed locally afterwards (add_circular_probe_to_run_directory),
+    not in the container."""
     return step == 0 or step % 100 == 0 or step == final_step
 # Controls are run with LoRA-16 and full fine-tuning only; LoRA-4 and LoRA-64 are judged against the LoRA-16 controls.
 MATCHED_CONTROL_METHOD = {"lora4": "lora16", "lora16": "lora16", "lora64": "lora16", "full": "full"}
@@ -51,12 +59,16 @@ MATCHED_CONTROL_METHOD = {"lora4": "lora16", "lora16": "lora16", "lora64": "lora
 
 def compute_modular_geometry_metrics_for_run_directory(run_directory, primary_site: str = PRIMARY_SITE,
                                                        rsa_permutations: int = 1000, bootstrap_resamples: int = 1000,
-                                                       probe_permutations: int = 0) -> list[dict]:
+                                                       probe_permutations: int = 0,
+                                                       include_circular_probe: bool = False) -> list[dict]:
     """For every geometry_step<N>.npz: the ring statistics (section 4.2) at the primary site for both prompt families
     (record keys primary_site__task_context = PRIMARY, primary_site__neutral = secondary), point estimates at every
-    site. The descriptive C3 probe runs at anchor steps only (is_circular_probe_anchor_step). Writes
-    geometry_metrics_by_checkpoint.jsonl. Resampling seeds are fixed per step. Run in the Modal container after
-    training (decision 8 at the freeze), or locally."""
+    site. Writes geometry_metrics_by_checkpoint.jsonl. Resampling seeds are fixed per step. Run in the Modal container
+    after training (decision 8 at the freeze), or locally.
+
+    The descriptive C3 probe: Amendment 1 moves it out of this step (include_circular_probe=False, the default and the
+    container's setting, IN_CONTAINER_CIRCULAR_PROBE); add_circular_probe_to_run_directory adds it later from the
+    saved activations. include_circular_probe=True computes it here at the same anchor steps (the frozen behaviour)."""
     run_directory = Path(run_directory)
     paths = sorted(run_directory.glob("geometry_step*.npz"))
     final_step = max(int(p.stem.replace("geometry_step", "")) for p in paths) if paths else 0
@@ -72,7 +84,7 @@ def compute_modular_geometry_metrics_for_run_directory(run_directory, primary_si
                 record[f"primary_site__{family}"] = ring_metrics(
                     activations[primary_index], rsa_permutations=rsa_permutations,
                     bootstrap_resamples=bootstrap_resamples, probe_permutations=probe_permutations, seed=step,
-                    circular_probe=is_circular_probe_anchor_step(step, final_step))
+                    circular_probe=include_circular_probe and is_circular_probe_anchor_step(step, final_step))
                 record[f"all_sites__{family}"] = {site: cheap_ring_metrics(activations[i]) for i, site in enumerate(sites)}
         records.append(record)
     with (run_directory / GEOMETRY_METRICS_FILENAME).open("w") as handle:
@@ -83,6 +95,51 @@ def compute_modular_geometry_metrics_for_run_directory(run_directory, primary_si
 
 def read_jsonl(path) -> list[dict]:
     return [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
+
+
+def has_circular_probe(family_record: dict) -> bool:
+    return all(field in family_record for field in CIRCULAR_PROBE_FIELDS)
+
+
+def add_circular_probe_to_run_directory(run_directory, primary_site: str = PRIMARY_SITE, probe_permutations: int = 0,
+                                        overwrite: bool = False) -> list[dict]:
+    """Amendment 1: the descriptive C3 probe, computed locally from the downloaded geometry_step<N>.npz files and added
+    to the existing geometry_metrics_by_checkpoint.jsonl records (fields CIRCULAR_PROBE_FIELDS under
+    primary_site__<family>), at the same anchor steps and with the same settings as the frozen in-container step
+    (no permutations, seed = step). Records of other steps are unchanged. Idempotent: anchors that already have the probe
+    are skipped unless `overwrite`. The file is rewritten atomically. Returns the updated records."""
+    run_directory = Path(run_directory)
+    metrics_path = run_directory / GEOMETRY_METRICS_FILENAME
+    records = read_jsonl(metrics_path)
+    final_step = max(record["step"] for record in records)
+    for record in records:
+        step = record["step"]
+        if not is_circular_probe_anchor_step(step, final_step):
+            continue
+        if not overwrite and all(has_circular_probe(record[f"primary_site__{f}"]) for f in PROMPT_FAMILIES):
+            continue
+        with np.load(run_directory / f"geometry_step{step:05d}.npz") as data:
+            sites = [str(s) for s in data["site_names"]]
+            primary_index = sites.index(primary_site)
+            for family, key in PROMPT_FAMILIES.items():
+                record[f"primary_site__{family}"].update(
+                    circular_probe_fields(data[key][primary_index], probe_permutations, seed=step))
+                record[f"primary_site__{family}"]["circular_probe_computed_by"] = "local step (Amendment 1)"
+    temporary = metrics_path.with_suffix(".jsonl.tmp")
+    with temporary.open("w") as handle:
+        for record in records:
+            handle.write(json.dumps(record) + "\n")
+    temporary.replace(metrics_path)
+    return records
+
+
+def circular_probe_completeness(geometry_records: list[dict]) -> dict:
+    """Which anchor steps have the descriptive probe (any source). The run summary reports it; nothing depends on it."""
+    final_step = max(record["step"] for record in geometry_records)
+    anchors = [r["step"] for r in geometry_records if is_circular_probe_anchor_step(r["step"], final_step)]
+    present = [r["step"] for r in geometry_records if r["step"] in anchors
+               and all(has_circular_probe(r[f"primary_site__{f}"]) for f in PROMPT_FAMILIES)]
+    return {"anchor_steps": anchors, "anchor_steps_with_probe": present, "complete": present == anchors}
 
 
 # --------------------------------------------------------------------------------------------- one run
@@ -153,6 +210,10 @@ def summarize_run(behaviour_records: list[dict], geometry_records: list[dict]) -
         "step0_max_ring_rho": geometry[0][PRIMARY_KEY]["max_ring_rho"],
         "step0_ring_minus_line": geometry[0][PRIMARY_KEY]["ring_minus_line"],
         "final_neutral_ring_minus_line": final_geometry[SECONDARY_KEY]["ring_minus_line"],
+        # descriptive R3 (Amendment 1: from the local probe step); None until that step has run
+        "final_min_probe_error_degrees": final_geometry[PRIMARY_KEY].get("min_probe_error_degrees"),
+        "step0_min_probe_error_degrees": geometry[0][PRIMARY_KEY].get("min_probe_error_degrees"),
+        "circular_probe": circular_probe_completeness(geometry),
         "held_out_still_rising_at_end": held_out_still_rising(behaviour),
     }
 

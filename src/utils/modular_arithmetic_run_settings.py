@@ -25,6 +25,10 @@ PREREGISTRATION_04_SETTINGS = dict(
     held_out_train_frames_scored=4, save_weights_every_checkpoint=True, save_predictions_every_checkpoint=True,
 )
 COST_OPTION_OVERRIDES = {"C2": {}, "C4": {"num_steps": 2000}}
+# Pre-registration 04 Amendment 1 (2026-11-29, compute only): the descriptive C3 circular probe (R3) is NOT computed
+# in the GPU container. It is computed afterwards, locally, from the saved activations
+# (scripts/compute_modular_arithmetic_probe_locally.py), at the same anchor checkpoints with the same settings.
+IN_CONTAINER_CIRCULAR_PROBE = False
 DEFAULT_COST_OPTION = "C2"
 
 

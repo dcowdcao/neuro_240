@@ -170,6 +170,10 @@ def test_metrics_are_computed_in_the_container_and_failures_are_reported_not_rai
     assert status["metrics_status"] == "completed" and status["metrics_checkpoints"] == 3 and fake.commits == 1
     assert (tmp_path / modular_app.METRICS_FILENAME).is_file() and (tmp_path / modular_app.RUN_SUMMARY_FILENAME).is_file()
     assert set(status) == {"metrics_status", "metrics_checkpoints", "metrics_seconds"}  # no metric values returned
+    import json
+
+    metrics = [json.loads(line) for line in (tmp_path / modular_app.METRICS_FILENAME).read_text().splitlines()]
+    assert all("min_probe_error_degrees" not in r["primary_site__task_context"] for r in metrics)  # Amendment 1
     broken = tmp_path / "broken"
     broken.mkdir()
     status = modular_app._compute_metrics_and_summary_in_container(broken)  # no behaviour log -> fails

@@ -405,6 +405,20 @@ def wrap_closure_ratio(centroids: np.ndarray) -> float:
 
 # --------------------------------------------------------------------------------------------- one checkpoint, one site
 
+CIRCULAR_PROBE_FIELDS = ("probe_error_degrees_by_step_size", "best_ring_step_size_probe", "min_probe_error_degrees",
+                         "probe_permutation_p", "R3_circular_probe_below_45_degrees_descriptive")
+
+
+def circular_probe_fields(activations_by_value: np.ndarray, probe_permutations: int = 0, seed: int = 0) -> dict:
+    """The descriptive R3 / C3 probe record fields (CIRCULAR_PROBE_FIELDS), shared by ring_metrics and the local probe
+    step of pre-registration 04 Amendment 1, so both produce identical keys and values."""
+    circular = ring_circular_probe(activations_by_value, probe_permutations, seed)
+    return {"probe_error_degrees_by_step_size": {str(k): v for k, v in circular.error_degrees_by_step_size.items()},
+            "best_ring_step_size_probe": circular.best_step_size, "min_probe_error_degrees": circular.min_error_degrees,
+            "probe_permutation_p": circular.permutation_p_value,
+            "R3_circular_probe_below_45_degrees_descriptive": bool(circular.min_error_degrees < CIRCULAR_PROBE_MAX_ERROR_DEGREES)}
+
+
 def ring_metrics(activations_by_value: np.ndarray, *, rsa_permutations: int = 1000, bootstrap_resamples: int = 1000,
                  circular_probe: bool = True, probe_permutations: int = 0, seed: int = 0,
                  include_descriptive: bool = True) -> dict:
@@ -435,13 +449,7 @@ def ring_metrics(activations_by_value: np.ndarray, *, rsa_permutations: int = 10
         r2 = bootstrap.ci_low > 0
     record.update(R1_ring_rsa=bool(r1), R2_ring_beats_line=bool(r2), RING_PRESENT=bool(r1 and r2))
     if circular_probe:
-        circular = ring_circular_probe(activations_by_value, probe_permutations, seed)
-        record.update(
-            probe_error_degrees_by_step_size={str(k): v for k, v in circular.error_degrees_by_step_size.items()},
-            best_ring_step_size_probe=circular.best_step_size, min_probe_error_degrees=circular.min_error_degrees,
-            probe_permutation_p=circular.permutation_p_value,
-            R3_circular_probe_below_45_degrees_descriptive=bool(circular.min_error_degrees < CIRCULAR_PROBE_MAX_ERROR_DEGREES),
-        )
+        record.update(circular_probe_fields(activations_by_value, probe_permutations, seed))
     if include_descriptive:
         record["rho_descriptive"] = rsa_against_candidates(centroids, descriptive_candidate_distance_matrices())
         power = fourier_power_fraction_by_frequency(centroids)

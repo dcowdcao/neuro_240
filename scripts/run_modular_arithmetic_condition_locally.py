@@ -18,6 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
 from src.analysis.modular_arithmetic_preregistered_decisions import (  # noqa: E402
+    add_circular_probe_to_run_directory,
     compute_modular_geometry_metrics_for_run_directory,
     read_jsonl,
     summarize_run,
@@ -32,7 +33,7 @@ from src.utils.modular_arithmetic_run_settings import (  # noqa: E402
 )
 from src.utils.run_provenance import collect_run_provenance, require_clean_tree_unless_smoke_test  # noqa: E402
 
-SMOKE_GEOMETRY_STATISTICS = dict(rsa_permutations=100, bootstrap_resamples=50, probe_permutations=100)
+SMOKE_GEOMETRY_STATISTICS = dict(rsa_permutations=100, bootstrap_resamples=50)
 
 
 def main() -> None:
@@ -63,8 +64,10 @@ def main() -> None:
     root = "modular_arithmetic_runs_SMOKE_TEST" if args.smoke_test else "modular_arithmetic_runs_local"
     output_dir = REPO_ROOT / "results" / root / run_name
     summary = run_modular_arithmetic_finetuning(config, output_dir, provenance)
-    geometry = compute_modular_geometry_metrics_for_run_directory(
-        output_dir, **(SMOKE_GEOMETRY_STATISTICS if args.smoke_test else {}))
+    # The same two stages as on Modal (pre-registration 04 Amendment 1): metrics without the C3 probe (the container
+    # step), then the descriptive probe added from the saved activations (the local step).
+    compute_modular_geometry_metrics_for_run_directory(output_dir, **(SMOKE_GEOMETRY_STATISTICS if args.smoke_test else {}))
+    geometry = add_circular_probe_to_run_directory(output_dir)
     run_summary = summarize_run(read_jsonl(output_dir / "behaviour_by_checkpoint.jsonl"), geometry)
     (output_dir / "run_summary.json").write_text(json.dumps(run_summary, indent=2))
     print(json.dumps({"run": {k: v for k, v in summary.items() if k != "checkpoint_steps"},

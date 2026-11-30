@@ -102,10 +102,13 @@ def _compute_metrics_and_summary_in_container(output_dir: Path) -> dict:
         read_jsonl,
         summarize_run,
     )
+    from src.utils.modular_arithmetic_run_settings import IN_CONTAINER_CIRCULAR_PROBE
 
     started = time.time()
     try:
-        geometry = compute_modular_geometry_metrics_for_run_directory(output_dir)
+        # Amendment 1: the descriptive C3 probe is computed afterwards, locally (compute_modular_arithmetic_probe_locally.py)
+        geometry = compute_modular_geometry_metrics_for_run_directory(
+            output_dir, include_circular_probe=IN_CONTAINER_CIRCULAR_PROBE)
         summary = summarize_run(read_jsonl(output_dir / "behaviour_by_checkpoint.jsonl"), geometry)
         (output_dir / RUN_SUMMARY_FILENAME).write_text(json.dumps(summary, indent=2))
         status = {"metrics_status": "completed", "metrics_checkpoints": len(geometry)}
