@@ -379,3 +379,46 @@ def test_report_has_every_section_and_labels(tmp_path):
         assert heading in report, heading
     assert "`sae_batchtopk`" in report and "`bsf_vanilla`" in report and "`raw_activations`" in report
     assert json.loads(json_path.read_text())["rq2"]["gpt2"]["outcome"] == "B1"
+
+
+def write_gate_runs(tmp_path) -> Path:
+    """Synthetic geometry_metrics_by_checkpoint.jsonl (raw S at L7) for every gate run with a chain."""
+    root = tmp_path / "gate_runs"
+    for run, last in {**plan.G5_TREATMENT_CHAINS, **plan.CONTROL_CHAINS}.items():
+        arm = decision.GATE_RUN_ARM[run]
+        concept = decision.ARM_CONCEPT[arm]
+        lines = [json.dumps({"step": step, "sites": {decision.PRIMARY_SITE: {concept: {arm: {
+            "S": step / 1000, "S_per_value": [step / 1000] * 2, "order_flipped": False, "R": 1.0}}}}})
+            for step in range(0, last + 1, 100)]
+        (root / run).mkdir(parents=True)
+        (root / run / "geometry_metrics_by_checkpoint.jsonl").write_text("\n".join(lines) + "\n")
+    return root
+
+
+def test_raw_s_by_checkpoint_from_gate_runs(tmp_path):
+    root, gate = build_root(tmp_path)
+    without = decision.run_sae_vs_bsf_decision(root, gate)
+    assert "raw_s_by_checkpoint_not_read" in {f["code"] for f in without["flags"]}
+    result = decision.run_sae_vs_bsf_decision(root, gate, write_gate_runs(tmp_path))
+    raw = result["rq4"]["gpt2"]["raw_S_by_checkpoint"]
+    assert raw["G5_chain__T-lora64__april_august"]["500"]["S"] == 0.5 and len(raw["G5_chain__T-lora64__april_august"]) == 5
+    assert "G6_chain__base_null" not in raw
+    with pytest.raises(decision.SaeVsBsfDecisionInputError, match="geometry_metrics_by_checkpoint.jsonl is missing"):
+        decision.run_sae_vs_bsf_decision(root, gate, tmp_path / "empty_gate_runs")
+
+
+def test_decision_script_refuses_dirty_tree_and_missing_inputs_then_writes_outputs(tmp_path, capsys):
+    import scripts.decide_sae_vs_bsf_outcome as cli
+
+    root, gate = build_root(tmp_path)
+    common = ["--metrics-root", str(root), "--gate-decision", str(gate), "--output", str(tmp_path / "out")]
+    dirty = {"git_commit": "x", "git_tree_dirty": True, "git_dirty_paths": ["a.py"]}
+    assert cli.main(common, provenance=dirty) == 2
+    assert "dirty" in capsys.readouterr().err
+    clean = {"git_commit": "x", "git_tree_dirty": False, "git_dirty_paths": []}
+    assert cli.main(["--metrics-root", str(tmp_path / "nowhere"), "--gate-decision", str(gate)], provenance=clean) == 2
+    assert "sparsity_selection.json is missing" in capsys.readouterr().err
+    assert cli.main(common + ["--gate-runs-root", str(write_gate_runs(tmp_path))], provenance=clean) == 0
+    assert (tmp_path / "out" / "decision.json").exists() and (tmp_path / "out" / "decision_report.md").exists()
+    assert cli.main(common + ["--allow-dirty-tree"], provenance=dirty) == 0
+    assert json.loads((tmp_path / "out" / "decision.json").read_text())["provenance"]["allow_dirty_tree_flag"] is True

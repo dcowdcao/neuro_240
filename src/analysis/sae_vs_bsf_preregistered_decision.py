@@ -757,6 +757,9 @@ def run_sae_vs_bsf_decision(metrics_root: Path, gate_decision_path: Path, gate_r
         flags.append(_flag("text_source_fallback", f"text sources used: {sources} (pre-registered fallback; must be reported)"))
     trajectories, trajectory_flags = analyze_trajectories(inputs)
     flags += trajectory_flags
+    if not trajectories["raw_S_by_checkpoint"]:
+        flags.append(_flag("raw_s_by_checkpoint_not_read", "no gate runs root was given: S_raw(t) at every checkpoint "
+                           "(section 5.5 'also reported') is not in this report; only the best-step raw classes are"))
     reference = inputs.metrics[PRETRAINED_REFERENCE_LABEL]
     reference_summary = {concept: {
         "U90": {m: units_to_threshold_or_cap(reference[concept]["capture"][m]) for m in METHODS},
