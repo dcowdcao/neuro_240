@@ -296,3 +296,18 @@ def test_launcher_runs_every_smoke_job_through_its_container_op(tmp_path, monkey
     configs = plan.configurations(smoke=True)
     assert sorted(p.stem for p in (root / "swap_metrics").glob("*.json")) == sorted(plan.link_label(c, "smoke_run", 100) for c in configs)
     assert len(list((root / "manifold_metrics").glob("*.json"))) == len(configs) and commits
+
+
+def test_metrics_stage_resumes_by_keeping_configurations_already_written(smoke_run, capsys):
+    directory, ids, run = smoke_run
+    paths = sorted((directory / "manifold_metrics").glob("p08__*.json"))
+    assert paths
+    before = {p.name: p.read_bytes() for p in paths}
+    removed = paths[0]
+    removed.unlink()
+    run("metrics", "--config-ids", *ids)
+    output = capsys.readouterr().out
+    assert output.count("already on the volume, kept (resume)") == len(paths) - 1
+    after = {p.name: p.read_bytes() for p in sorted((directory / "manifold_metrics").glob("p08__*.json"))}
+    assert set(after) == set(before)
+    assert all(after[name] == before[name] for name in before if name != removed.name)

@@ -275,6 +275,11 @@ def stage_metrics(args, model) -> None:
     concepts = cache_calendar_concept_activations(model, args.site)
     for config in configs:
         started = time.time()
+        if (args.output_dir / "manifold_metrics" / f"{config.label}.json").exists():
+            # resume (2026-11-30, after P08_metrics__bsf3 hit its timeout with 4 of 5 configurations written): metrics
+            # are a deterministic function of the fit state, so a configuration already written is kept, not recomputed
+            print(f"[prereg08] metrics {config.label}: already on the volume, kept (resume)", flush=True)
+            continue
         featurizer, normalizer, _ = load_featurizer_from_state(torch.load(config_state_path(args, config), weights_only=False), args.device)
         payload = prereg03_script.manifold_metrics_for(args, featurizer, normalizer, concepts)
         selectivity = {}
