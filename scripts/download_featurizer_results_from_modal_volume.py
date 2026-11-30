@@ -8,6 +8,9 @@ Copied from neuro240-results:featurizers_gpt2/:
   featurizer_space_geometry/*.npz                                     (only with --include-featurizer-space-geometry:
                                                                        the section 4.5 swap inputs of the FSG jobs,
                                                                        about 2.8 MB each, 100 files)
+  swap_metrics/*.json                                                 (pre-registration 08 / 11 swap readouts)
+Pre-registration 11 (--preset prereg11): featurizers_gpt2_dense_prereg11/ -> results/featurizers_gpt2_dense_prereg11/,
+  with its expected counts (121 links x 2 featurizers of fits, swap readouts and, with the geometry flag, arrays).
 Never copied: featurizer_states/ (*.pt, about 38 MB per fit), token_sets.npz, the smoke checkpoint, anything else.
 It never opens a result file: it prints counts and paths only, and compares the file counts with the pre-registered
 job list (108 fits, 105 metric files; 100 geometry files when requested).
@@ -33,6 +36,13 @@ SWAP_GEOMETRY_DIR = "featurizer_space_geometry"
 TOP_LEVEL_PREFIXES = ("run_provenance__", "timings__")
 EXPECTED_COUNTS = {"fits": 6 + 4 + 98, "manifold_metrics": 6 + 1 + 98}  # G1 + G3 + chain links; G4 + reference + links
 EXPECTED_GEOMETRY_COUNT = 2 + 98  # the two G1 seed-0 fits at the selected l + every chain link fit (FSG jobs)
+SWAP_DIR = "swap_metrics"
+PREREG11_LINK_FITS = (6 * 20 + 1) * 2  # six dense runs x steps 10-200, + the base-model link; two featurizers
+PRESETS = {  # remote root, local root, expected counts, expected geometry count
+    "prereg03": (REMOTE_ROOT, LOCAL_ROOT, EXPECTED_COUNTS, EXPECTED_GEOMETRY_COUNT),
+    "prereg11": ("featurizers_gpt2_dense_prereg11", REPO_ROOT / "results" / "featurizers_gpt2_dense_prereg11",
+                 {"fits": PREREG11_LINK_FITS, SWAP_DIR: PREREG11_LINK_FITS}, PREREG11_LINK_FITS),
+}
 
 
 def category_of(relative: str, include_geometry: bool) -> str | None:
@@ -47,6 +57,8 @@ def category_of(relative: str, include_geometry: bool) -> str | None:
         return "fits" if len(parts) == 2 and parts[1].endswith(".json") else None
     if parts[0] == "manifold_metrics":
         return "manifold_metrics" if parts[-1].endswith(".json") else None
+    if parts[0] == SWAP_DIR:
+        return SWAP_DIR if len(parts) == 2 and parts[1].endswith(".json") else None
     if parts[0] == SWAP_GEOMETRY_DIR and include_geometry:
         return SWAP_GEOMETRY_DIR if len(parts) == 2 and parts[1].endswith(".npz") else None
     return None
@@ -77,7 +89,7 @@ def plan_downloads(entries, remote_root: str = REMOTE_ROOT, include_geometry: bo
 
 
 def download(volume, local_root: Path = LOCAL_ROOT, remote_root: str = REMOTE_ROOT, include_geometry: bool = False,
-             force: bool = False) -> dict:
+             force: bool = False, expected: dict = EXPECTED_COUNTS, expected_geometry: int = EXPECTED_GEOMETRY_COUNT) -> dict:
     local_root = Path(local_root)
     if local_root.exists() and any(local_root.iterdir()) and not force:
         raise SystemExit(f"{local_root} is not empty: pass --force to overwrite it with the volume's files")
@@ -92,7 +104,7 @@ def download(volume, local_root: Path = LOCAL_ROOT, remote_root: str = REMOTE_RO
                 handle.write(chunk)
         partial.replace(target)
         counts[item["category"]] = counts.get(item["category"], 0) + 1
-    expected_counts = {**EXPECTED_COUNTS, **({SWAP_GEOMETRY_DIR: EXPECTED_GEOMETRY_COUNT} if include_geometry else {})}
+    expected_counts = {**expected, **({SWAP_GEOMETRY_DIR: expected_geometry} if include_geometry else {})}
     missing = {category: expected - counts.get(category, 0) for category, expected in expected_counts.items()
                if counts.get(category, 0) < expected}
     return {"copied": counts, "skipped": skipped, "short_of_expected": missing, "local_root": str(local_root)}
@@ -100,15 +112,19 @@ def download(volume, local_root: Path = LOCAL_ROOT, remote_root: str = REMOTE_RO
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--local-root", type=Path, default=LOCAL_ROOT)
-    parser.add_argument("--remote-root", default=REMOTE_ROOT)
+    parser.add_argument("--preset", choices=sorted(PRESETS), default="prereg03",
+                        help="which run's folders and expected counts (prereg03: the chains; prereg11: the dense links)")
+    parser.add_argument("--local-root", type=Path, default=None)
+    parser.add_argument("--remote-root", default=None)
     parser.add_argument("--include-featurizer-space-geometry", action="store_true")
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args(argv)
+    remote_root, local_root, expected, expected_geometry = PRESETS[args.preset]
     import modal
 
     volume = modal.Volume.from_name(VOLUME_NAME)
-    outcome = download(volume, args.local_root, args.remote_root, args.include_featurizer_space_geometry, args.force)
+    outcome = download(volume, args.local_root or local_root, args.remote_root or remote_root,
+                       args.include_featurizer_space_geometry, args.force, expected, expected_geometry)
     print(f"[download] copied {outcome['copied']} into {outcome['local_root']}")
     print(f"[download] left on the volume: {outcome['skipped']}")
     if outcome["short_of_expected"]:

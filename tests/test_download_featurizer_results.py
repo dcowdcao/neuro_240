@@ -90,3 +90,13 @@ def test_categories():
     assert helper.category_of("featurizer_states/a.pt", True) is None
     assert helper.category_of("token_sets.npz", True) is None
     assert helper.category_of("notes.json", False) is None
+
+
+def test_swap_readouts_are_copied_and_the_prereg11_preset_expects_every_link():
+    downloader = helper
+
+    assert downloader.category_of("swap_metrics/p08__sae_k48_owt__seed0__base_model__step00000.json", False) == "swap_metrics"
+    assert downloader.category_of("swap_metrics/nested/x.json", False) is None
+    remote, local, expected, geometry = downloader.PRESETS["prereg11"]
+    assert remote == "featurizers_gpt2_dense_prereg11" and local.name == remote
+    assert expected == {"fits": 242, "swap_metrics": 242} and geometry == 242
