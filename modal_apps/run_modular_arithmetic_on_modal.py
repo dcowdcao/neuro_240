@@ -334,7 +334,8 @@ def dry_estimate(only: str = "", grid: str = DEFAULT_GRID_PATH, smoke_test: bool
 # ----------------------------------------------------------------------------------------------- local entrypoint
 
 @app.local_entrypoint()
-def main(grid: str = DEFAULT_GRID_PATH, smoke_test: bool = False, only: str = "", confirm_estimate_usd: float = 0.0) -> None:
+def main(grid: str = DEFAULT_GRID_PATH, smoke_test: bool = False, only: str = "", confirm_estimate_usd: float = 0.0,
+         spawn_only: bool = False) -> None:
     from modal_apps.run_gate_on_modal import confirmation_matches_estimate, estimate_lines, total_estimate_usd
     from src.utils.modal_budget_guard import A100_40GB_USD_PER_SECOND, append_pending_launch_row, compute_budget_check
     from src.utils.run_provenance import collect_run_provenance, require_clean_tree_unless_smoke_test
@@ -387,6 +388,15 @@ def main(grid: str = DEFAULT_GRID_PATH, smoke_test: bool = False, only: str = ""
     if not smoke_test:  # the Modal timeout = this launch's worst case (pre-registration 13's runs exceed 45 min)
         remote_function = remote_function.with_options(
             timeout=max(FULL_RUN_TIMEOUT_SECONDS, int(60 * max(r["worst_case_minutes"] for r in runs)) + 300))
+    if spawn_only:  # fire-and-forget: the runs keep going if this laptop sleeps or loses the network (2026-11-30)
+        calls = {r["run_name"]: remote_function.spawn(r["config"], smoke_test, provenance).object_id for r in runs}
+        record.update(status="spawned", function_call_ids=calls,
+                      spawned_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"))
+        record_path.write_text(json.dumps(record, indent=2))
+        print(f"spawned {len(calls)} run(s) (detached; completion = run_complete.json on the volume); launch record: {record_path}")
+        for name, call_id in calls.items():
+            print(f"  {name}: {call_id}")
+        return
     results = []
     for run, result in zip(runs, remote_function.starmap([(r["config"], smoke_test, provenance) for r in runs],
                                                          return_exceptions=True)):

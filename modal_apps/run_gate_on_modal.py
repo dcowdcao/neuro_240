@@ -656,7 +656,8 @@ def confirmation_matches_estimate(confirm_estimate_usd: float, total_usd: float)
 
 @app.local_entrypoint()
 def main(
-    grid: str = DEFAULT_GRID_PATH, smoke_test: bool = False, only: str = "", confirm_estimate_usd: float = 0.0
+    grid: str = DEFAULT_GRID_PATH, smoke_test: bool = False, only: str = "", confirm_estimate_usd: float = 0.0,
+    spawn_only: bool = False,
 ) -> None:
     from src.utils.modal_budget_guard import (
         A100_40GB_USD_PER_SECOND,
@@ -736,6 +737,15 @@ def main(
     print(f"launch record: {record_path}\nledger row appended (fill in the dashboard cost later):\n  {ledger_row}")
 
     remote_function = run_one_gate_condition_smoke if smoke_test else run_one_gate_condition
+    if spawn_only:  # fire-and-forget: the runs keep going if this laptop sleeps or loses the network (2026-11-30)
+        calls = {r["run_name"]: remote_function.spawn(r["config"], smoke_test, provenance).object_id for r in runs}
+        record.update(status="spawned", function_call_ids=calls,
+                      spawned_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"))
+        record_path.write_text(json.dumps(record, indent=2))
+        print(f"spawned {len(calls)} run(s) (detached; completion = run_complete.json on the volume); launch record: {record_path}")
+        for name, call_id in calls.items():
+            print(f"  {name}: {call_id}")
+        return
     launch_started = time.time()
     results = []
     for run, result in zip(runs, remote_function.starmap(
