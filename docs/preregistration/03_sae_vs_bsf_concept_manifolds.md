@@ -576,5 +576,23 @@ frozen.
    - the RQ2 table over the 8 models with raw geometry only;
    - the RQ2 table with featurizer seed 1 and with seed 2 (B4).
 10. **Compute (cost only; no data examined).** The whole schedule runs on the laptop at $0:
-    `scripts/run_board_featurizer_schedule_locally.py`. It is resumable: a finished fit is never redone. Timings and the
-    projected wall clock: see the note below.
+    `scripts/run_board_featurizer_schedule_locally.py`. It is resumable: a finished fit is never redone. Measured on
+    the Apple M4 (torch 2.15; `results/featurizers_board_timing/laptop_timing_summary.json`):
+    - **Real pipeline, one MPS process, untrained step-0 checkpoint, l = 4.** SAE fit (2,000 steps) 49-51 s; BSF fit
+      18-19 s; section 4 metrics 3.3-3.7 s per featurizer; activation caching 8-9 s per checkpoint (CPU). About 1.49M
+      training and 0.15M held-out activations per model.
+    - **Concurrency (random-tensor step benchmarks).** Three MPS processes plus two 2-thread CPU processes (the runner's
+      default) give about 2.3× the SAE + BSF step throughput of one MPS process. Five CPU processes give 1.2×.
+    - **Projection.** About 9-11 h for B1 + B3 + B4 with the default workers (B1 about 15 min; then 15 one-model jobs:
+      about 2.2-2.7 h on an MPS worker, 4-5 h on a CPU worker). For comparison: 15-19 h on CPU workers only, 21-26 h
+      with one MPS process.
+    - **Untested parts of the projection.** The selected l changes the step time; only l = 4 was timed. The end-to-end
+      runner throughput could not be measured: the laptop went into lid-closed sleep on battery during the timing run,
+      and the affected numbers are excluded.
+    - **Conditions.** The run needs AC power and an open lid. The runner holds a `caffeinate` assertion and warns on
+      battery.
+    - **No reduction is needed.** The frozen text has no board reduction rule: section 6's cost guard covers G5 only,
+      and section 6.2 already foresaw about 33 h on the laptop.
+    - **Modal alternative (not planned).** Extrapolated from section 6.2's A100 assumption, it would cost about $17-24
+      (about 1-1.5 h on 8-10 containers). That is more than what is left of the `sae_bsf` cap, and it would need
+      David's "go".

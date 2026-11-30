@@ -8,9 +8,13 @@ Jobs (each one subprocess of scripts/train_featurizers_on_board_checkpoints.py):
           use one device (Amendment 2: devices are never mixed within a model's trajectory).
 
 Workers: --workers is a comma-separated list of <device>:<torch threads> slots, e.g. mps:1,mps:1,mps:1,cpu:2,cpu:2
-(the default, measured fastest on the Apple M4 for these fits; see the Amendment 2 timing note). Each free worker takes
-the next pending job. Resumable: a job whose outputs all exist is skipped, and inside a job every finished fit is
-skipped, so the same command picks up where an interrupted run stopped.
+(the default: the highest combined SAE + BSF step throughput of the mixes measured on the Apple M4, about 2.3x one MPS
+process; see the Amendment 2 compute note). Each free worker takes the next pending job. Resumable: a job whose outputs
+all exist is skipped, and inside a job every finished fit is skipped, so the same command picks up where an interrupted
+run stopped (Ctrl-C stops the workers; a fit in progress is redone).
+
+Power (macOS): the runner holds `caffeinate -ims` while it runs and warns on battery. Lid-closed sleep on battery cannot
+be prevented and stalls every fit, so run it plugged in with the lid open (expected wall clock: about 9-11 h).
 
 Writes, under --output-root (default results/featurizers_board/<experiment>):
   the stage outputs (see the training script), schedule_progress.jsonl (one line per job start / end: worker, device,
@@ -35,6 +39,7 @@ import fnmatch
 import heapq
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -260,6 +265,27 @@ def check_featurizer_device_equivalence(device: str, output_root: Path) -> dict:
     return result
 
 
+def keep_laptop_awake() -> dict:
+    """macOS: hold a `caffeinate -ims` assertion for this process's lifetime and warn when on battery.
+
+    Measured while drafting Amendment 2: with the lid closed on battery the laptop sleeps ("Clamshell Sleep") and the
+    fits stall (a 50 s fit took 600 s). caffeinate cannot prevent lid-closed sleep on battery, so the run needs AC
+    power and an open lid (or an external display)."""
+    status = {"platform": sys.platform, "caffeinate": False, "on_battery": None}
+    if sys.platform != "darwin":
+        return status
+    if shutil.which("caffeinate"):
+        subprocess.Popen(["caffeinate", "-ims", "-w", str(os.getpid())])
+        status["caffeinate"] = True
+    try:
+        status["on_battery"] = "Battery Power" in subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True).stdout
+    except OSError:
+        pass
+    if status["on_battery"]:
+        print("[schedule] WARNING: on battery power. Plug in and keep the lid open: lid-closed sleep stalls every fit.", flush=True)
+    return status
+
+
 def check_real_run_allowed(config: dict) -> None:
     from src.utils.run_provenance import collect_run_provenance
 
@@ -315,6 +341,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     started = time.time()
+    from src.utils.run_provenance import collect_run_provenance
+
+    power = keep_laptop_awake()
+    append_progress(args.output_root, {"event": "run_start", "workers": [w.name for w in workers], "blocks": sorted(blocks),
+                                       "runs_root": str(args.runs_root), "untrained_step_0_timing": args.untrained_step_0_timing,
+                                       "power": power, "provenance": collect_run_provenance(), "unix_time": started})
     for device in sorted({worker.device for worker in workers} - {"cpu"}):
         check_featurizer_device_equivalence(device, args.output_root)
     failures = []
