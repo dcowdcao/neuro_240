@@ -265,6 +265,36 @@ def engels_circle_probe(activations_by_value: np.ndarray, step_size: int, pca_co
                                    float(np.mean(np.concatenate(errors))), explained)
 
 
+def engels_circle_probes_all_step_sizes(activations_by_value: np.ndarray, pca_components: int = ENGELS_PCA_COMPONENTS,
+                                        modulus: int = MODULUS) -> list[EngelsCircleProbeResult]:
+    """engels_circle_probe for every k = 1..6 at once: the PCA (whole set, and per leave-one-value-out fold) does not
+    depend on k, so it is fitted once and the least squares is solved for all 12 target columns together (14 SVDs
+    instead of 84). Identical results to calling engels_circle_probe per k (unit-tested)."""
+    num_values, num_prompts, _ = activations_by_value.shape
+    features = activations_by_value.reshape(num_values * num_prompts, -1).astype(np.float64)
+    values = np.repeat(np.arange(num_values), num_prompts)
+    frequencies = np.array([2 * math.pi * k / modulus for k in FOURIER_STEP_SIZES])
+    phase = values[:, None] * frequencies[None, :]
+    targets = np.concatenate([np.cos(phase), np.sin(phase)], axis=1)  # [n, 6 cos | 6 sin]
+    mean, components, explained = _pca_fit(features, pca_components)
+    projected = (features - mean) @ components.T
+    predictions = projected @ np.linalg.lstsq(projected, targets, rcond=None)[0]
+    r_squared = 1 - ((targets - predictions) ** 2).mean(axis=0) / ((targets - targets.mean(axis=0)) ** 2).mean(axis=0)
+    errors = [[] for _ in FOURIER_STEP_SIZES]
+    count = len(FOURIER_STEP_SIZES)
+    for held_out in range(num_values):
+        train = values != held_out
+        fold_mean, fold_components, _ = _pca_fit(features[train], pca_components)
+        solution = np.linalg.lstsq((features[train] - fold_mean) @ fold_components.T, targets[train], rcond=None)[0]
+        predicted = (features[~train] - fold_mean) @ fold_components.T @ solution
+        for index, w in enumerate(frequencies):
+            angle_error = np.degrees(np.arctan2(predicted[:, count + index], predicted[:, index]) - w * held_out)
+            errors[index].append(np.abs((angle_error + 180.0) % 360.0 - 180.0))
+    return [EngelsCircleProbeResult(k, float(r_squared[i]), float(r_squared[count + i]),
+                                    float((r_squared[i] + r_squared[count + i]) / 2), float(np.mean(np.concatenate(errors[i]))),
+                                    explained) for i, k in enumerate(FOURIER_STEP_SIZES)]
+
+
 def engels_circle_probe_subspace(activations_by_value: np.ndarray, step_size: int,
                                  pca_components: int = ENGELS_PCA_COMPONENTS) -> dict[str, np.ndarray]:
     """The quantities Engels' intervention code keeps per layer: the PCA mean and components, the probe's QR factors
@@ -376,14 +406,14 @@ def wrap_closure_ratio(centroids: np.ndarray) -> float:
 # --------------------------------------------------------------------------------------------- one checkpoint, one site
 
 def ring_metrics(activations_by_value: np.ndarray, *, rsa_permutations: int = 1000, bootstrap_resamples: int = 1000,
-                 probe_permutations: int = 200, seed: int = 0, permutation_tests_only_if_rsa_passes: bool = True,
+                 circular_probe: bool = True, probe_permutations: int = 0, seed: int = 0,
                  include_descriptive: bool = True) -> dict:
-    """All pre-registered ring statistics for one [13, n_prompts, d] array, plus descriptive ones.
+    """The pre-registered ring statistics for one [13, n_prompts, d] array, plus descriptive ones.
 
-    RING_PRESENT = R1 (max-k RSA permutation p <= 0.01) and R2 (ring-minus-line 95% bootstrap lower bound > 0) and
-    R3 (min-k C3 probe error < 45 deg with family-wise permutation p <= 0.01). With
-    `permutation_tests_only_if_rsa_passes`, the probe permutation test runs only where R1 and R2 pass, which cannot
-    change RING_PRESENT (it needs all three) and saves most of the cost.
+    RING_PRESENT = R1 (max-k RSA, family-wise label-permutation p <= 0.01) and R2 (ring-minus-line 95% prompt-bootstrap
+    lower bound > 0). Pre-registration 04 as frozen (David, 2026-11-29): the C3 circular probe ("R3") is DESCRIPTIVE
+    only, because it already passes its 45-degree bar on base GPT-2. It is computed when `circular_probe` is true (the
+    error per k, and the < 45 deg flag); `probe_permutations` > 0 adds a descriptive family-wise p-value.
     """
     for name, count, alpha in (("rsa_permutations", rsa_permutations, RING_RSA_ALPHA),
                                ("probe_permutations", probe_permutations, CIRCULAR_PROBE_ALPHA)):
@@ -398,24 +428,20 @@ def ring_metrics(activations_by_value: np.ndarray, *, rsa_permutations: int = 10
         "ring_rsa_permutation_p": rsa.permutation_p_value,
     }
     r1 = rsa.permutation_p_value is not None and rsa.permutation_p_value <= RING_RSA_ALPHA
+    r2 = False
     if bootstrap_resamples > 0:
         bootstrap = ring_minus_line_bootstrap(activations_by_value, bootstrap_resamples, seed)
         record.update(ring_minus_line_ci_low=bootstrap.ci_low, ring_minus_line_ci_high=bootstrap.ci_high)
         r2 = bootstrap.ci_low > 0
-    else:
-        r2 = False
-    probe = LeaveOneValueOutCircularProbe(activations_by_value)
-    run_probe_permutations = probe_permutations if (r1 and r2) or not permutation_tests_only_if_rsa_passes else 0
-    circular = ring_circular_probe(activations_by_value, run_probe_permutations, seed, probe=probe)
-    record.update(
-        probe_error_degrees_by_step_size={str(k): v for k, v in circular.error_degrees_by_step_size.items()},
-        best_ring_step_size_probe=circular.best_step_size, min_probe_error_degrees=circular.min_error_degrees,
-        probe_permutation_p=circular.permutation_p_value,
-    )
-    r3 = (circular.min_error_degrees < CIRCULAR_PROBE_MAX_ERROR_DEGREES and circular.permutation_p_value is not None
-          and circular.permutation_p_value <= CIRCULAR_PROBE_ALPHA)
-    record.update(R1_ring_rsa=bool(r1), R2_ring_beats_line=bool(r2), R3_circular_probe=bool(r3),
-                  RING_PRESENT=bool(r1 and r2 and r3))
+    record.update(R1_ring_rsa=bool(r1), R2_ring_beats_line=bool(r2), RING_PRESENT=bool(r1 and r2))
+    if circular_probe:
+        circular = ring_circular_probe(activations_by_value, probe_permutations, seed)
+        record.update(
+            probe_error_degrees_by_step_size={str(k): v for k, v in circular.error_degrees_by_step_size.items()},
+            best_ring_step_size_probe=circular.best_step_size, min_probe_error_degrees=circular.min_error_degrees,
+            probe_permutation_p=circular.permutation_p_value,
+            R3_circular_probe_below_45_degrees_descriptive=bool(circular.min_error_degrees < CIRCULAR_PROBE_MAX_ERROR_DEGREES),
+        )
     if include_descriptive:
         record["rho_descriptive"] = rsa_against_candidates(centroids, descriptive_candidate_distance_matrices())
         power = fourier_power_fraction_by_frequency(centroids)
@@ -425,7 +451,7 @@ def ring_metrics(activations_by_value: np.ndarray, *, rsa_permutations: int = 10
             str(k): normalized_dirichlet_energy(centroids, ring_graph_edges(k)) for k in FOURIER_STEP_SIZES}
         record["normalized_dirichlet_energy_number_line"] = normalized_dirichlet_energy(centroids, number_line_graph_edges())
         record["wrap_closure_ratio"] = wrap_closure_ratio(centroids)
-        engels = [engels_circle_probe(activations_by_value, k) for k in FOURIER_STEP_SIZES]
+        engels = engels_circle_probes_all_step_sizes(activations_by_value)
         record["engels_probe_mean_r_squared_by_step_size"] = {str(e.step_size): e.mean_r_squared for e in engels}
         record["engels_probe_lovo_error_degrees_by_step_size"] = {
             str(e.step_size): e.leave_one_value_out_error_degrees for e in engels}

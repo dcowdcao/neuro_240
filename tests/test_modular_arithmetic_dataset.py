@@ -84,10 +84,25 @@ def test_answers_follow_each_arms_table():
 
 # ----------------------------------------------------------------------------------------------- scrambled table
 
-def test_scrambled_table_is_the_pinned_balanced_random_table_from_its_seed():
+def test_scrambled_table_is_the_pinned_balanced_symmetric_table_from_its_seed():
     table = np.array(dataset.SCRAMBLED_TABLE)
-    assert np.array_equal(table, dataset.generate_balanced_random_table(dataset.SCRAMBLED_TABLE_SEED))
+    assert np.array_equal(table, dataset.generate_balanced_symmetric_random_table(dataset.SCRAMBLED_TABLE_SEED))
+    assert np.array_equal(table, table.T)  # commutative, like Z_13 (David's decision at the freeze)
     assert np.bincount(table.ravel(), minlength=13).tolist() == [13] * 13  # every answer exactly 13 times
+    assert sorted(np.diag(table).tolist()) == list(range(13))  # forced by symmetry + balance for odd 13
+    off_diagonal = table[np.triu_indices(13, k=1)]
+    assert np.bincount(off_diagonal, minlength=13).tolist() == [6] * 13
+    with pytest.raises(ValueError):
+        dataset.generate_balanced_symmetric_random_table(0, num_values=12)
+
+
+def test_scrambled_arm_has_as_many_distinct_facts_as_mod13():
+    held_out = dataset.held_out_ordered_pairs()
+    for arm in ("mod13", "scrambled_table"):
+        table = dataset.answer_table(arm)
+        assert all(table[a, b] == table[b, a] for a in range(13) for b in range(13))
+    trained_unordered = {tuple(sorted(p)) for p in itertools.product(range(13), range(13)) if p not in held_out}
+    assert len(trained_unordered) == 91 - 28  # the same 63 distinct trained facts in every arm
 
 
 def test_scrambled_table_is_not_latin_so_not_a_relabeling_of_z13():
@@ -100,13 +115,24 @@ def test_scrambled_table_is_not_latin_so_not_a_relabeling_of_z13():
     for _ in range(5):  # every relabeling of rows, columns and symbols of Z_13 stays Latin
         rows, columns, symbols = rng.permutation(13), rng.permutation(13), rng.permutation(13)
         assert dataset.is_latin_square(symbols[cyclic[np.ix_(rows, columns)]])
-    assert int((table == cyclic).sum()) < 20  # chance agreement with Z_13 is 13 cells
+    assert int((table == cyclic).sum()) == 20  # reported in the pre-registration; chance is 13 of 169 cells
 
 
 # ----------------------------------------------------------------------------------------------- held-out facts
 
 def test_held_out_pairs_are_pinned_and_reproduced_by_the_seeded_selection():
     assert dataset.select_held_out_unordered_pairs() == dataset.HELD_OUT_UNORDERED_PAIRS
+
+
+def test_one_shared_pinned_held_out_set_across_arms_and_seeds(pools):
+    # Decision 5 at the freeze: the held-out facts are pinned, identical for every arm, and no seed enters the data.
+    import inspect
+
+    expected = set(dataset.held_out_ordered_pairs())
+    for arm in dataset.ARMS:
+        held = {(s.a, s.b) for name in dataset.SCORING_SETS if name.startswith("held_out") for s in pools[arm][name]}
+        assert held == expected
+    assert "seed" not in inspect.signature(dataset.build_modular_arithmetic_dataset).parameters  # only fixed sample_seed
 
 
 def test_held_out_facts_are_about_30_percent_closed_under_commutation_and_stratified_by_wrap():
@@ -169,7 +195,7 @@ def test_mod13_held_out_facts_are_deducible_by_elimination_but_the_scrambled_tab
     assert mod13["latin_elimination"] == pytest.approx(0.5767, abs=1e-3)
     scrambled = dataset.held_out_chance_baselines("scrambled_table")
     assert scrambled["latin_elimination"] is None  # the rule does not apply to a non-Latin table ...
-    assert dataset.row_column_elimination_excludes_the_true_answer_fraction("scrambled_table") > 0.5  # ... it would err
+    assert dataset.row_column_elimination_excludes_the_true_answer_fraction("scrambled_table") == 0.5  # ... it would err
     assert dataset.row_column_elimination_excludes_the_true_answer_fraction("mod13") == 0.0
     assert scrambled["uniform"] == pytest.approx(1 / 13)
     assert scrambled["proportional_guess"] < 0.12 and scrambled["best_constant_guess"] <= 0.16

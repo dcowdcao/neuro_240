@@ -8,14 +8,16 @@ fine-tuning. Three arms share operands, held-out facts, sentence frames and stat
   * ``plain_addition``  (line)     a + b = c, no wrap (answers 0..24). The wording is text-matched to ``mod13``: the
                                    modulus "13" becomes "100" ("mod 100", "a 100-hour clock"), which never wraps for
                                    these operands, so the two arms differ only in the wrap and the modulus number.
-  * ``scrambled_table`` (no structure) c = T[a, b] for a fixed random table T with BALANCED answer frequencies (each
-                                   answer 0..12 exactly 13 times over the 169 cells, otherwise a uniformly random
-                                   arrangement, seeded). It is not a Latin square (rows and columns repeat answers), so
-                                   it is not a relabeling (isotope) of Z_13, and its held-out facts cannot be deduced by
-                                   row/column elimination. Wording is IDENTICAL to ``mod13`` ("mod 13", "13-hour
-                                   clock"); only answers differ, so a ring caused by the wording alone would show up here.
-                                   (Design change, lead's decision 2026-11-29: this replaces a symmetric Latin square,
-                                   whose held-out facts were 60% deducible by elimination.)
+  * ``scrambled_table`` (no structure) c = T[a, b] for a fixed random SYMMETRIC table T (T[a, b] = T[b, a]) with
+                                   BALANCED answer frequencies: each answer 0..12 exactly 13 times over the 169 cells,
+                                   which for odd 13 forces exactly once on the diagonal and 6 times among the 78
+                                   off-diagonal pairs; otherwise uniformly random, seeded. Like Z_13 it is commutative,
+                                   so it has the same 91 distinct (unordered) facts. It is not a Latin square (rows
+                                   repeat answers), so it is not a relabeling (isotope) of Z_13, and its held-out facts
+                                   cannot be deduced by row/column elimination. Wording is IDENTICAL to ``mod13``.
+                                   (Design history, 2026-11-29: first a symmetric Latin square, whose held-out facts were
+                                   60% deducible by elimination; then the lead's balanced non-Latin table; at the freeze
+                                   David required it to be symmetric.)
 
 Wordings are COMPOSED, as in the gate's v3 dataset (src/data/generate_gate_calendar_arithmetic_dataset.py, Amendment
 10): an arithmetic CORE (6: 4 numeric, 2 "13-hour clock") inside a sentence FRAME (24). The frames are split 16 / 4 / 4
@@ -53,7 +55,7 @@ ARM_MODULUS_IN_WORDING = {"mod13": 13, "plain_addition": 100, "scrambled_table":
 # Seeds fixed in the pre-registration 04 draft before any data existed.
 MODULAR_FRAME_SPLIT_SEED = 2026112904
 HELD_OUT_PAIRS_SEED = 2026112913
-SCRAMBLED_TABLE_SEED = 2026112917
+SCRAMBLED_TABLE_SEED = 2026112918  # fixed at the freeze, before any run
 HELD_OUT_FRACTION = 0.30
 
 # Arithmetic cores: noun phrases naming the result. {a}, {b} = operands; {m} = the arm's modulus number;
@@ -131,20 +133,20 @@ NUMBER_CONTEXT_TEMPLATES: tuple[str, ...] = (
 
 # Pinned outputs of the seeded generators below (unit-tested to match), so the data cannot drift if the generator
 # code changes. Fixed in the pre-registration 04 draft before any model saw these data.
-SCRAMBLED_TABLE: tuple[tuple[int, ...], ...] = (  # generate_balanced_random_table(SCRAMBLED_TABLE_SEED)
-    (0, 8, 10, 3, 12, 8, 12, 12, 1, 10, 3, 5, 9),
-    (9, 9, 0, 5, 10, 12, 10, 5, 11, 3, 2, 7, 11),
-    (3, 10, 11, 6, 8, 1, 0, 4, 4, 8, 3, 1, 7),
-    (10, 1, 1, 0, 1, 5, 0, 2, 9, 3, 7, 5, 4),
-    (5, 2, 8, 11, 9, 7, 12, 9, 5, 3, 3, 3, 6),
-    (7, 4, 9, 9, 3, 4, 4, 8, 1, 0, 3, 9, 11),
-    (9, 4, 8, 7, 6, 6, 0, 10, 10, 11, 8, 4, 6),
-    (2, 6, 9, 9, 3, 12, 6, 11, 5, 10, 6, 11, 6),
-    (7, 1, 7, 0, 12, 12, 7, 0, 4, 10, 10, 11, 12),
-    (1, 8, 5, 11, 1, 0, 8, 2, 2, 2, 12, 12, 11),
-    (9, 6, 2, 12, 2, 7, 0, 11, 6, 1, 2, 2, 4),
-    (0, 10, 8, 5, 8, 5, 10, 6, 3, 7, 6, 2, 2),
-    (1, 11, 5, 5, 4, 7, 7, 12, 4, 1, 0, 4, 8),
+SCRAMBLED_TABLE: tuple[tuple[int, ...], ...] = (  # generate_balanced_symmetric_random_table(SCRAMBLED_TABLE_SEED)
+    (0, 4, 0, 12, 10, 1, 1, 11, 12, 10, 10, 7, 10),
+    (4, 11, 7, 8, 6, 6, 7, 12, 2, 0, 9, 1, 11),
+    (0, 7, 5, 5, 0, 3, 2, 6, 4, 0, 9, 5, 2),
+    (12, 8, 5, 9, 4, 0, 9, 3, 11, 6, 4, 11, 5),
+    (10, 6, 0, 4, 3, 8, 7, 12, 6, 10, 4, 8, 5),
+    (1, 6, 3, 0, 8, 7, 8, 4, 3, 9, 2, 12, 1),
+    (1, 7, 2, 9, 7, 8, 12, 8, 8, 3, 7, 1, 7),
+    (11, 12, 6, 3, 12, 4, 8, 8, 10, 2, 2, 11, 3),
+    (12, 2, 4, 11, 6, 3, 8, 10, 1, 0, 9, 3, 11),
+    (10, 0, 0, 6, 10, 9, 3, 2, 0, 4, 6, 1, 12),
+    (10, 9, 9, 4, 4, 2, 7, 2, 9, 6, 2, 5, 9),
+    (7, 1, 5, 11, 8, 12, 1, 11, 3, 1, 5, 10, 5),
+    (10, 11, 2, 5, 5, 1, 7, 3, 11, 12, 9, 5, 6),
 )
 # select_held_out_unordered_pairs(HELD_OUT_PAIRS_SEED): 28 unordered = 50 ordered pairs (23 wrap, 27 do not).
 HELD_OUT_UNORDERED_PAIRS: tuple[tuple[int, int], ...] = (
@@ -228,11 +230,20 @@ def is_latin_square(square: np.ndarray) -> bool:
         and all(sorted(column) == symbols for column in square.T.tolist())
 
 
-def generate_balanced_random_table(seed: int = SCRAMBLED_TABLE_SEED, num_values: int = MODULUS) -> np.ndarray:
-    """A uniformly random arrangement of the multiset {0..n-1} x n over the n x n cells: every answer appears exactly n
-    times, nothing else is constrained. Pinned in SCRAMBLED_TABLE."""
-    multiset = np.repeat(np.arange(num_values), num_values)
-    return np.random.default_rng(seed).permutation(multiset).reshape(num_values, num_values)
+def generate_balanced_symmetric_random_table(seed: int = SCRAMBLED_TABLE_SEED, num_values: int = MODULUS) -> np.ndarray:
+    """A random symmetric table with every answer exactly num_values times (num_values odd): the diagonal is a random
+    permutation (each answer once) and the multiset {0..n-1} x (n-1)/2 is arranged at random over the n(n-1)/2
+    off-diagonal pairs, mirrored. Pinned in SCRAMBLED_TABLE."""
+    if num_values % 2 == 0:
+        raise ValueError("an odd size is needed for every answer to appear exactly n times in a symmetric table")
+    rng = np.random.default_rng(seed)
+    table = np.empty((num_values, num_values), dtype=int)
+    table[np.arange(num_values), np.arange(num_values)] = rng.permutation(num_values)
+    rows, columns = np.triu_indices(num_values, k=1)
+    values = rng.permutation(np.repeat(np.arange(num_values), (num_values - 1) // 2))
+    table[rows, columns] = values
+    table[columns, rows] = values
+    return table
 
 
 # --------------------------------------------------------------------------------------------- held-out facts
