@@ -307,8 +307,55 @@ def select_held_out_unordered_pairs(seed: int = HELD_OUT_PAIRS_SEED, fraction: f
     raise RuntimeError("could not select held-out pairs satisfying the constraints")
 
 
-def held_out_ordered_pairs() -> frozenset[tuple[int, int]]:
-    return frozenset(ordered for pair in HELD_OUT_UNORDERED_PAIRS for ordered in ordered_pairs_of(pair))
+# Pre-registration 13 (the mod-13 rerun): 85% of the facts trained. Its held-out pairs are a seeded subset of
+# pre-registration 04's (so its held-out items stay comparable), 15% of the ordered pairs in each stratum (sum wraps:
+# 12 of 78; does not wrap: 14 of 91) = 26 held out, 143 trained. Fixed by select_held_out_subset(HELD_OUT_SUBSET_SEED)
+# before any pre-registration 13 run (checked by the tests).
+HELD_OUT_SUBSET_SEED = 2026113013
+HELD_OUT_SUBSET_FRACTION = 0.15
+
+
+def select_held_out_subset(base_pairs=None, fraction: float = HELD_OUT_SUBSET_FRACTION, seed: int = HELD_OUT_SUBSET_SEED,
+                           max_attempts: int = 1000) -> tuple[tuple[int, int], ...]:
+    """round(fraction x stratum size) ORDERED pairs per stratum (of ALL 169), chosen among `base_pairs` (unordered;
+    default: pre-registration 04's held-out pairs) in a seeded order, exactly, with training coverage intact."""
+    base = HELD_OUT_UNORDERED_PAIRS if base_pairs is None else tuple(base_pairs)
+    totals = {w: sum(len(ordered_pairs_of(p)) for p in unordered_pairs() if sum_wraps(*p) == w) for w in (True, False)}
+    targets = {w: int(round(fraction * n)) for w, n in totals.items()}
+    strata = {w: [p for p in base if sum_wraps(*p) == w] for w in (True, False)}
+    for child in np.random.SeedSequence(seed).spawn(max_attempts):
+        rng = np.random.default_rng(child)
+        chosen, exact = [], True
+        for wraps in (True, False):
+            count = 0
+            for index in rng.permutation(len(strata[wraps])):
+                pair = strata[wraps][int(index)]
+                size = len(ordered_pairs_of(pair))
+                if count + size <= targets[wraps]:
+                    chosen.append(pair)
+                    count += size
+                if count == targets[wraps]:
+                    break
+            exact = exact and count == targets[wraps]
+        held_out = {ordered for pair in chosen for ordered in ordered_pairs_of(pair)}
+        if exact and not training_coverage_problems(held_out):
+            return tuple(sorted(chosen))
+    raise RuntimeError("could not select a held-out subset satisfying the constraints")
+
+
+HELD_OUT_SETS = ("prereg04", "prereg13_85pct_trained")  # pre-registration 04's (70% trained) | pre-registration 13's
+
+
+def held_out_unordered_pairs(held_out_set: str = "prereg04") -> tuple[tuple[int, int], ...]:
+    if held_out_set == "prereg04":
+        return HELD_OUT_UNORDERED_PAIRS
+    if held_out_set == "prereg13_85pct_trained":
+        return select_held_out_subset()
+    raise ValueError(f"unknown held-out set {held_out_set!r}; choose from {HELD_OUT_SETS}")
+
+
+def held_out_ordered_pairs(held_out_set: str = "prereg04") -> frozenset[tuple[int, int]]:
+    return frozenset(ordered for pair in held_out_unordered_pairs(held_out_set) for ordered in ordered_pairs_of(pair))
 
 
 def latin_elimination_chance(arm: str) -> float | None:
@@ -375,12 +422,13 @@ def compose_statement_text(frame: str, core: str, a: int, b: int, answer: int, m
     return frame.replace("{core}", core_text).replace("{c}", str(answer))
 
 
-def build_arm_statements(arm: str, frame_split_seed: int = MODULAR_FRAME_SPLIT_SEED) -> list[ModularArithmeticStatement]:
+def build_arm_statements(arm: str, frame_split_seed: int = MODULAR_FRAME_SPLIT_SEED,
+                         held_out_set: str = "prereg04") -> list[ModularArithmeticStatement]:
     """Every (frame, core, a, b) statement of the arm, tagged with its frame split and fact split."""
     table = answer_table(arm)
     modulus_in_wording = ARM_MODULUS_IN_WORDING[arm]
     split_of_frame = {f: s for s, frames in split_modular_frame_indices(frame_split_seed).items() for f in frames}
-    held_out = held_out_ordered_pairs()
+    held_out = held_out_ordered_pairs(held_out_set)
     statements = []
     for frame_index, frame in enumerate(FRAMES):
         for core_index, core in enumerate(CORES):
@@ -400,13 +448,14 @@ def build_arm_statements(arm: str, frame_split_seed: int = MODULAR_FRAME_SPLIT_S
 
 
 def build_modular_arithmetic_dataset(arm: str, train_sample_per_fact: int = 2, sample_seed: int = 12345,
-                                     frame_split_seed: int = MODULAR_FRAME_SPLIT_SEED) -> dict[str, list[ModularArithmeticStatement]]:
+                                     frame_split_seed: int = MODULAR_FRAME_SPLIT_SEED,
+                                     held_out_set: str = "prereg04") -> dict[str, list[ModularArithmeticStatement]]:
     """{"train": trained facts x train frames x all cores, plus the SCORING_SETS}.
 
     trained_facts__train_frames_sample: `train_sample_per_fact` random training statements per trained fact (seeded),
     for training accuracy. The other scoring sets are complete.
     """
-    statements = build_arm_statements(arm, frame_split_seed)
+    statements = build_arm_statements(arm, frame_split_seed, held_out_set)
     by_split: dict[str, list[ModularArithmeticStatement]] = {}
     for statement in statements:
         key = f"{'trained_facts' if statement.fact_split == 'trained' else 'held_out_facts'}__{statement.frame_split}_frames"

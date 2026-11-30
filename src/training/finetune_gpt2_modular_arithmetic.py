@@ -86,6 +86,7 @@ class ModularRunConfig:
     max_statements_per_scoring_set: int | None = None  # None = every statement (smoke tests subsample)
     held_out_train_frames_scored: int | None = None  # None = all 16 train frames; k = the first k (cost option e)
     save_weights_every_checkpoint: bool = True
+    held_out_set: str = "prereg04"  # pre-registration 13: "prereg13_85pct_trained" (85% of the facts trained)
     save_predictions_every_checkpoint: bool = True
     device: str = "cpu"
     extra: dict = field(default_factory=dict)
@@ -288,7 +289,7 @@ def run_modular_arithmetic_finetuning(config: ModularRunConfig, output_dir: Path
     if checkpoint_steps[0] != 0 or checkpoint_steps[-1] != config.num_steps:
         raise ValueError("checkpoint_steps must start at 0 and end at num_steps")
 
-    pool = build_modular_arithmetic_dataset(config.arm)
+    pool = build_modular_arithmetic_dataset(config.arm, held_out_set=config.held_out_set)
     scoring = subsample_scoring_sets(pool, config.max_statements_per_scoring_set,
                                      held_out_train_frames_scored=config.held_out_train_frames_scored)
     prepared_sets = {name: prepare_scoring_set(tokenizer, statements, answer_values(config.arm))

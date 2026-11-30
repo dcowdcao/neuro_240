@@ -192,9 +192,13 @@ def expand_modular_run_grid(grid: dict) -> list[dict]:
     from src.utils.modular_arithmetic_run_settings import settings_for_cost_option
 
     cost_option = grid["cost_option"]
-    settings = settings_for_cost_option(cost_option)
+    settings = {**settings_for_cost_option(cost_option), **grid.get("config_overrides", {})}  # pre-registration 13
+    phase_settings = grid.get("phase_settings", {})  # pre-registration 13: per-phase overrides and minutes
+    selected_learning_rates = grid.get("selected_learning_rates", {})
     runs = []
     for phase, blocks in grid["phases"].items():
+        phase_overrides = phase_settings.get(phase, {}).get("overrides", {})
+        phase_minutes = phase_settings.get(phase, {})
         for block in blocks:
             if block["arm"] not in ARMS:
                 raise ValueError(f"unknown arm {block['arm']!r}; arms: {ARMS}")
@@ -203,20 +207,28 @@ def expand_modular_run_grid(grid: dict) -> list[dict]:
                 kind = spec["method"]
                 if (kind == "lora") != (spec["lora_rank"] is not None):
                     raise ValueError(f"{method_name}: lora_rank must be set for (and only for) LoRA")
-                expected = float(grid["expected_minutes_per_run"][cost_option][kind])
-                worst = float(grid["worst_case_minutes_per_run"][cost_option][kind])
+                expected = float((phase_minutes.get("expected_minutes") or grid["expected_minutes_per_run"][cost_option])[kind])
+                worst = float((phase_minutes.get("worst_case_minutes") or grid["worst_case_minutes_per_run"][cost_option])[kind])
+                learning_rate = spec["learning_rate"]
+                blocked = None
+                if learning_rate == "selected":  # pre-registration 13: the main runs use the sweep's choice
+                    learning_rate = selected_learning_rates.get(method_name)
+                    if learning_rate is None:
+                        blocked = (f"{method_name}: learning rate not selected yet (run the lr_sweep phase, then fill "
+                                   f"selected_learning_rates.{method_name} in the grid)")
                 if worst < expected:
                     raise ValueError(f"worst case {worst} < typical {expected} minutes for {kind}")
                 for seed in block["seeds"]:
                     run_name = f"{phase}__{block['arm']}__{method_name}__seed{seed}"
-                    config = {**settings, "run_name": run_name, "arm": block["arm"], "method": kind,
-                              "lora_rank": spec["lora_rank"], "learning_rate": float(spec["learning_rate"]),
+                    config = {**settings, **phase_overrides, "run_name": run_name, "arm": block["arm"], "method": kind,
+                              "lora_rank": spec["lora_rank"],
+                              "learning_rate": None if learning_rate is None else float(learning_rate),
                               "seed": int(seed),
                               "extra": {"phase": phase, "method_name": method_name, "cost_option": cost_option,
                                         "preregistration": grid["preregistration"]}}
                     runs.append({"run_name": run_name, "phase": phase, "arm": block["arm"], "method": method_name,
                                  "gpu": grid["gpu"], "expected_minutes": expected, "worst_case_minutes": worst,
-                                 "budget_item": grid["budget_item"], "config": config})
+                                 "budget_item": grid["budget_item"], "config": config, "blocked": blocked})
     names = [r["run_name"] for r in runs]
     duplicates = sorted({n for n in names if names.count(n) > 1})
     if duplicates:
@@ -252,6 +264,9 @@ def plan_modular_launch(grid: dict, smoke_test: bool, only: str) -> list[dict]:
             raise ValueError(f"smoke_test.runs not in the grid: {missing}")
         return make_smoke_test_runs(grid, [by_name[name] for name in wanted])
     selected = select_runs(runs, only)
+    blocked = [r["blocked"] for r in selected if r.get("blocked")]
+    if blocked and not smoke_test:  # pre-registration 13: no main run before its learning rate is selected
+        raise SystemExit("Refusing: " + "; ".join(sorted(set(blocked))))
     return make_smoke_test_runs(grid, selected) if smoke_test else selected
 
 
@@ -292,7 +307,12 @@ def wall_clock_line(runs: list[dict]) -> str:
             f"{estimated_wall_clock_minutes(runs, worst_case=True):.1f} min for {len(runs)} run(s)")
 
 
-def refuse_unless_preregistered(grid: dict, smoke_test: bool) -> None:
+def refuse_unless_preregistered(grid: dict, smoke_test: bool, runs: list[dict] | None = None) -> None:
+    """Non-smoke launches need `preregistered: true`, except runs that are all in a phase the grid lists under
+    `allowed_before_freeze` (pre-registration 13's lr_sweep, whose selection rule is committed before it runs)."""
+    allowed_phases = set(grid.get("allowed_before_freeze", []))
+    if runs and allowed_phases and all(r["phase"] in allowed_phases for r in runs):
+        return
     if not smoke_test and grid.get("preregistered") is not True:
         raise SystemExit("Refusing to launch: pre-registration 04 is a DRAFT (`preregistered: false` in the grid). "
                          "Only --smoke-test is allowed until the lead freezes it.")
@@ -303,7 +323,7 @@ def dry_estimate(only: str = "", grid: str = DEFAULT_GRID_PATH, smoke_test: bool
     from modal_apps.run_gate_on_modal import estimate_lines, estimate_summary
 
     runs = plan_modular_launch(load_modular_run_grid(grid), smoke_test, only)
-    print(f"{'SMOKE TEST' if smoke_test else 'PRE-REGISTRATION 04 RUNS'} (dry estimate): {len(runs)} run(s)")
+    print(f"{'SMOKE TEST' if smoke_test else 'PRE-REGISTERED RUNS'} (dry estimate): {len(runs)} run(s)")
     for line in estimate_lines(runs):
         print(line)
     print(wall_clock_line(runs))
@@ -320,15 +340,15 @@ def main(grid: str = DEFAULT_GRID_PATH, smoke_test: bool = False, only: str = ""
     from src.utils.run_provenance import collect_run_provenance, require_clean_tree_unless_smoke_test
 
     grid_config = load_modular_run_grid(grid)
-    refuse_unless_preregistered(grid_config, smoke_test)
     runs = plan_modular_launch(grid_config, smoke_test, only)
+    refuse_unless_preregistered(grid_config, smoke_test, runs)
     if not runs:
         raise SystemExit("No runs selected.")
     budget_items = sorted({r["budget_item"] for r in runs})
     if len(budget_items) != 1:
         raise SystemExit(f"one launch must use one budget item, got {budget_items}")
     typical_usd, total_usd = total_estimate_usd(runs), total_estimate_usd(runs, worst_case=True)
-    print(f"{'SMOKE TEST' if smoke_test else 'PRE-REGISTRATION 04 RUNS'}: {len(runs)} run(s) from {grid}")
+    print(f"{'SMOKE TEST' if smoke_test else 'PRE-REGISTERED RUNS'}: {len(runs)} run(s) from {grid}")
     print(f"price: ${A100_40GB_USD_PER_SECOND}/s for {MODULAR_GPU} (GPU only; container CPU/RAM billed on top)")
     for line in estimate_lines(runs):
         print(line)
@@ -364,6 +384,9 @@ def main(grid: str = DEFAULT_GRID_PATH, smoke_test: bool = False, only: str = ""
               f"commit {provenance['git_commit'][:7]}")
     print(f"launch record: {record_path}\nledger row appended:\n  {ledger_row}")
     remote_function = run_one_modular_condition_smoke if smoke_test else run_one_modular_condition
+    if not smoke_test:  # the Modal timeout = this launch's worst case (pre-registration 13's runs exceed 45 min)
+        remote_function = remote_function.with_options(
+            timeout=max(FULL_RUN_TIMEOUT_SECONDS, int(60 * max(r["worst_case_minutes"] for r in runs)) + 300))
     results = []
     for run, result in zip(runs, remote_function.starmap([(r["config"], smoke_test, provenance) for r in runs],
                                                          return_exceptions=True)):
