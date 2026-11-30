@@ -283,6 +283,8 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
   const SPACE = { raw_activations: "Raw activations (residual stream)", sae_batchtopk: "SAE (BatchTopK)", bsf_vanilla: "BSF (block-sparse)" };
   const SPACE_SHORT = { raw_activations: "raw activations", sae_batchtopk: "SAE", bsf_vanilla: "BSF" };
   const FEATURIZER_INDEX = "gate_featurizer_space";
+  // SAE / BSF data folder of each calendar tab: pre-registration 03 chains (first tab), pre-registration 11 links (dense tab)
+  const FEATURIZER_INDEX_BY_EXP = { gate: FEATURIZER_INDEX, gate_dense_timing: "gate_dense_timing_featurizer_space" };
   const PY_FEATURIZER_INDEX = "pythia_pretraining_featurizer_space";  // data/<this>/<space>/<concept>.json
   const state = { exp: "gate", index: null, payload: null, concept: null, i: 0, t: 0, playing: false, raf: null, dims: 2, space: "raw_activations" };
   const isFeaturizerSpace = () => state.space !== "raw_activations";
@@ -666,12 +668,17 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       rows.push([`Circle test passed (C1–C3)`, null]);
       rows.push(["Raw activations", fmt(m.circle_present_raw)]);
       rows.push([`${name}, selected units only (this picture)`, fmt(m.circle_present_featurizer_selected_units)]);
-      rows.push([`${name}, full reconstruction`, fmt(m.circle_present_full_reconstruction)]);
+      if (m.circle_present_full_reconstruction != null) rows.push([`${name}, full reconstruction`, fmt(m.circle_present_full_reconstruction)]);
       rows.push([`This checkpoint's ${name}`, null]);
-      rows.push(["Selected units", units == null ? "–" : units > 64 ? "64 (90% capture not reached)" : `${units} (90% capture)`]);
-      rows.push([`${unit}-prompt reconstruction error (FVU)`, fmt(m.concept_prompt_fvu)]);
-      rows.push(["Held-out reconstruction error (FVU)", fmt(m.heldout_reconstruction_fvu)]);
-      rows.push(["Selected units shared with step 0 (Jaccard)", fmt(m.support_overlap_with_step0)]);
+      if (m.selected_units != null) {  // pre-registration 11 links: capture up to 256 units
+        rows.push(["Selected units", `${m.selected_units}` + (units == null ? " (90% capture not reached)" : " (90% capture)")]);
+        if (m.capture_plateau != null) rows.push(["Month variance captured by them", pct(m.capture_plateau)]);
+      } else {
+        rows.push(["Selected units", units == null ? "–" : units > 64 ? "64 (90% capture not reached)" : `${units} (90% capture)`]);
+      }
+      if (m.concept_prompt_fvu != null) rows.push([`${unit}-prompt reconstruction error (FVU)`, fmt(m.concept_prompt_fvu)]);
+      if (m.heldout_reconstruction_fvu != null) rows.push(["Held-out reconstruction error (FVU)", fmt(m.heldout_reconstruction_fvu)]);
+      if (m.support_overlap_with_step0 != null) rows.push(["Selected units shared with step 0 (Jaccard)", fmt(m.support_overlap_with_step0)]);
     } else if (group() === "gate") {
       const c = p.concepts[state.concept], m = c.metrics[i], pair = c.metrics_arm.split("_").map((w) => w[0].toUpperCase() + w.slice(1));
       rows.push(["Swapped-calendar accuracy (test)", pct(m.counterfactual_test_exact_match)]);
@@ -781,12 +788,13 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     if (group() === "gate") fillRuns(exp);
     fillSpaces(); fillSeeds(); load();
   }
-  // SAE / BSF pictures exist for the first tab's seed-0 runs that pre-registration 03 fitted a featurizer chain on
-  const featurizerRuns = (space) => ((state.index && state.index[FEATURIZER_INDEX]) || []).filter((r) => r.space === space);
+  // SAE / BSF pictures exist for the seed-0 runs of the first tab (pre-registration 03 chains) and of the dense tab
+  // (pre-registration 11 links)
+  const featurizerRuns = (space) => ((state.index && state.index[FEATURIZER_INDEX_BY_EXP[state.exp]]) || []).filter((r) => r.space === space);
   function spaceAvailable(space) {
     if (space === "raw_activations") return true;
     if (group() === "pythia") return ((state.index && state.index[PY_FEATURIZER_INDEX]) || []).some((r) => r.space === space && r.concept === $("sel-py-concept").value);
-    if (state.exp !== "gate") return false;
+    if (!FEATURIZER_INDEX_BY_EXP[state.exp]) return false;
     const [c, t] = $("sel-run").value.split("|");
     return featurizerRuns(space).some((r) => r.condition === c && r.target === t);
   }
@@ -797,7 +805,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       option.disabled = !ok;
       option.textContent = SPACE[option.value] + (option.value === "raw_activations" ? ""
         : group() === "pythia" ? (ok ? ": one per checkpoint, L7" : ": not fitted for this concept")
-        : ok ? ": seed 0 only" : state.exp !== "gate" ? ": first and Pythia tabs only" : ": not fitted on this run");
+        : ok ? ": seed 0 only" : !FEATURIZER_INDEX_BY_EXP[state.exp] ? ": calendar and Pythia tabs only" : ": not fitted on this run");
     }
     $("sel-space").value = state.space;
   }
@@ -870,7 +878,18 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     return `The two swapped ${unit} are drawn larger, in orange. If fine-tuning rearranged the circle to match the swapped calendar, they would trade places. In the April↔August runs they move partway toward each other and the rest of the circle loosens; in the Tuesday↔Friday runs the day circle loses its order instead. Compare with a control run, where the circle stays in calendar order.`;
   }
   // must match the pre-registration 03 record (results/sae_vs_bsf_decision) and the exported metrics
+  // must match pre-registration 11 (docs/preregistration/11_featurizer_space_dense_timing.md) and its decision report
+  function denseFeaturizerLook(p) {
+    const name = SPACE_SHORT[p.activation_space];
+    const what = `The dense-checkpoint run seen through the <b>pre-registration 08 winning ${name}</b> (${name === "SAE" ? "BatchTopK, k = 48" : "blocks of 3, 16 active"}).
+      Each dot is a month prompt's layer-7 activation <b>rebuilt from only the ${name} units selected for months</b> (those capturing 90% of the month variance, up to 256).
+      At every checkpoint from 0 to 200 (every 10 steps) a fresh ${name} link is fitted, each starting from the same base fit, so drift does not build up along the run;
+      step 0 is that link on the unchanged base model. Switch to <i>Raw activations</i> to compare: the question (pre-registration 11) is whether the swap appears in ${name} space at the same checkpoint as in the raw activations (steps 30–90 in pre-registration 09).`;
+    const control = p.condition.startsWith("T-") ? "" : ` Control run: the swap score should stay near 0 in both spaces; these runs set the ${name}-space noise band.`;
+    return what + control + ` Only seed 0 has ${name} links (pre-registration 11, scope B).`;
+  }
   function featurizerLook(p) {
+    if (p.experiment === "gate_dense_timing") return denseFeaturizerLook(p);
     const name = SPACE_SHORT[p.activation_space], unit = state.concept === "months" ? "month" : "day";
     const what = `Each dot is a ${unit} prompt's layer-7 activation <b>rebuilt from only the ${name} units selected for ${unit}s</b>
       (pre-registration 03: the units that capture 90% of the ${unit} variance, at most 64). There is one ${name} per checkpoint, each
@@ -926,7 +945,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     $("run-title").textContent = "Loading…";
     let payload;
     const path = space === "raw_activations" ? `data/${exp}/${name}.json`
-      : `data/${group() === "pythia" ? PY_FEATURIZER_INDEX : FEATURIZER_INDEX}/${space}/${name}.json`;
+      : `data/${group() === "pythia" ? PY_FEATURIZER_INDEX : FEATURIZER_INDEX_BY_EXP[exp]}/${space}/${name}.json`;
     try { payload = await getJSON(path); }
     catch (e) { if (state.exp === exp) $("run-title").textContent = `Could not load ${name}. Check that the data files were published.`; return; }
     if (state.exp !== exp || currentRunName() !== name || state.space !== space) return;  // the selection changed while this run was loading
@@ -937,9 +956,11 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       $("field-concept").hidden = concepts.length < 2;
       if (cs.options.length !== concepts.length || ![...cs.options].every((o, k) => o.value === concepts[k])) cs.replaceChildren(...concepts.map((c) => new Option(TARGET[c], c)));
       state.concept = concepts.includes(cs.value) ? cs.value : concepts[0];
-      $("run-title").textContent = `${COND[p.condition]} · ${TARGET[p.target]} · seed ${p.seed} · ${SPACE_SHORT[space]} space`;
-      $("run-chip").textContent = ARM_ROLE[p.target] || "control";
-      $("run-chip2").textContent = `GPT-2 layer 7 · ${p.steps.length} checkpoints with a fitted ${SPACE_SHORT[space]} (step 0, then every 100 steps)`;
+      const denseSpace = exp === "gate_dense_timing";
+      $("run-title").textContent = `${COND[p.condition]} · ${TARGET[p.target]} · seed ${p.seed} · ${SPACE_SHORT[space]} space` + (denseSpace ? " · dense checkpoints" : "");
+      $("run-chip").textContent = (denseSpace ? ARM_ROLE_DENSE : ARM_ROLE)[p.target] || "control";
+      $("run-chip2").textContent = `GPT-2 layer 7 · ${p.steps.length} checkpoints with a fitted ${SPACE_SHORT[space]} ` +
+        (denseSpace ? "(every 10 steps, 0–200)" : "(step 0, then every 100 steps)");
       $("look").innerHTML = featurizerLook(p);
     } else if (group() === "gate") {
       const dense = exp === "gate_dense_timing";
