@@ -1,17 +1,21 @@
 # Pre-registration 04: Watching a concept manifold form in GPT-2 small (addition mod 13)
 
-**Status: DRAFT, not frozen.** Nothing in this document has been approved. The lead freezes it by tagging a commit
-(suggested `prereg-04-frozen`) and, in that commit, flipping `preregistered: true` in
-`configs/modular_arithmetic_run_grid.yaml`. Until then the launcher refuses every non-smoke launch. After the freeze,
-changes go in **Amendments** with a date and a reason, made before the data they affect are examined.
+**Status: FROZEN 2026-11-29, approved by David.**
+- **The freeze commit** is the one tagged `prereg-04-frozen`. The lead creates the tag. In that commit
+  `configs/modular_arithmetic_run_grid.yaml` has `preregistered: true`, so the launcher accepts the main launch.
+- **David's decisions at the freeze** are recorded in section 10. Where they changed the draft, the sections below
+  are updated to match, and section 10 lists every change.
+- **Any later change** goes in **Amendments** with a date and a reason, made before the data it affects are examined.
 
-**What has been executed so far (all $0, local CPU):**
-- **Step 0** on base GPT-2 (section 6). This is the only real result.
-- **Pipeline smoke tests.** These were 6-step runs (LoRA-16 mod13; full-FT scrambled) and a 2-step pytest run. Their
-  printed trained-fact numbers and run summaries were read only to check the pipeline; 6 steps say nothing about a
-  3,000-step run.
-- **Metric checks** on planted geometries (appendix A) and timing measurements on base GPT-2 (section 8).
-- No fine-tuning run of this experiment exists.
+**What had been executed before the freeze:**
+- **Step 0** on base GPT-2 (section 6; CPU, $0). This is the only real result.
+- **Pipeline smoke tests** (local CPU, $0): 6-step runs (LoRA-16 mod13; full-FT scrambled) and a 2-step pytest run.
+  Their printed trained-fact numbers and run summaries were read only to check the pipeline; 6 steps say nothing about
+  a 3,000-step run.
+- **A Modal timing smoke test** (2 runs of 20 steps; $0.07 actual; launch record
+  `results/modular_arithmetic_launch_records/20261129T193650Z_SMOKE_TEST.json`). Only its timings are used (section 8).
+- **Metric checks** on planted geometries (appendix A) and timing measurements (section 8).
+- No fine-tuning run of this experiment had been trained past 20 steps.
 
 Authors: David Cao, Sophie Chen (analysis code drafted with Claude Code).
 
@@ -25,9 +29,11 @@ group Z_13. Pre-registration 02's formation-step logic (persistence, sign test) 
 
 ## 1. Questions
 
-- **Q1 (does a ring form?).** Does fine-tuning on a + b mod 13 make the number-token geometry of 0..12 at L7 a mod-13
-  ring (for some Fourier step size k), and specifically for the cyclic structure? The second part means the
-  line-control and scrambled-control fine-tunes, with the same operands, wording and step budget, must not produce it.
+- **Q1 (does a ring form?).** Does fine-tuning on a + b mod 13 make the geometry of the number tokens 0..12 at L7 a
+  mod-13 ring (for some Fourier step size k), and specifically for the cyclic structure?
+  - "Number-token geometry" here means the operand position in task prompts, the primary family (section 3).
+  - "Specifically" means the line-control and scrambled-control fine-tunes, with the same operands, wording and step
+    budget, must not produce the ring.
 - **Q2 (structure generalization).** Does the model answer held-out facts (pairs never trained in any wording)? How
   does that relate to the ring: ring and generalization, generalization without a ring (for example a line plus a
   "subtract 13" rule), or a ring without generalization?
@@ -95,16 +101,21 @@ Code:
   - `plain_addition` replaces the modulus 13 by 100 ("mod 100", "a 100-hour clock"). These operands never wrap
     modulo 100, so the line control keeps the clock and modulus words and differs from `mod13` only in the wrap and in
     one number. (This wording choice is mine. See decision 5, section 10.)
-- **The scrambled table** is pinned in code (`SCRAMBLED_TABLE`, generated with seed 2026112917).
-  - **Design change, the lead's decision, 2026-11-29, made before any data existed.** It replaces the first draft's
-    random symmetric Latin square (design log below).
-  - **Construction:** a uniformly random arrangement of the multiset {0..12} x 13 over the 169 cells. Every answer
-    0..12 appears exactly 13 times; nothing else is constrained.
-  - **It is not a Latin square:** all 13 rows and all 13 columns repeat some answer. Any relabeling of rows, columns
-    and symbols of Z_13 stays Latin, so **no relabeling turns this table into Z_13**.
-  - It agrees with the Z_13 table in 9 of 169 cells, against 13 expected by chance. It is not symmetric (21 of 169
-    cells equal their transpose), so (a, b) and (b, a) are separate facts here. They are still held out together.
+- **The scrambled table** is pinned in code (`SCRAMBLED_TABLE`, generated with seed 2026112918, fixed at the freeze).
+  - **It is symmetric:** T[a, b] = T[b, a], as David decided at the freeze. Like Z_13 it is commutative, so it has the
+    same 91 distinct (unordered) facts. With the shared held-out set, every arm trains the same 63 distinct facts.
+  - **It is balanced:** every answer 0..12 appears exactly 13 times. In a symmetric 13 x 13 table this forces each
+    answer exactly once on the diagonal and 6 times among the 78 off-diagonal pairs. The construction is a random
+    diagonal permutation plus a random arrangement of the off-diagonal multiset, mirrored.
+  - **It is not a Latin square:** all 13 rows repeat some answer. Any relabeling of rows, columns and symbols of Z_13
+    stays Latin, so **no relabeling turns this table into Z_13**.
+  - It agrees with the Z_13 table in 20 of 169 cells (10 unordered facts), against 13 expected by chance. Agreements
+    come in pairs in a symmetric table. The seed was fixed before this was looked at and was not re-drawn.
   - All of this is unit-tested.
+  - **Design history (2026-11-29, before any data):**
+    1. the first draft's random symmetric Latin square, whose held-out facts were 60% deducible by elimination;
+    2. then the lead's balanced non-Latin table (asymmetric);
+    3. then, at the freeze, David's balanced symmetric non-Latin table (this one).
 
 ### 2.3 Held-out facts (structure generalization)
 - **Held out:** 50 of the 169 ordered pairs (29.6%), chosen by UNORDERED pair, so (a, b) and (b, a) go together and
@@ -112,7 +123,9 @@ Code:
   seed 2026112913).
 - **Stratified by wrap.** 23 of the 78 pairs with a + b >= 13 are held out, and 27 of the 91 without. Wrap pairs are
   the **critical** items for `mod13`: there the mod-13 answer differs from the ordinary sum.
-- **Never trained.** Held-out facts are not trained in any frame. All three arms share the same held-out pairs.
+- **Never trained.** Held-out facts are not trained in any frame.
+- **One set for everything.** All three arms and all seeds share this one pinned held-out set (decision 5 at the freeze;
+  unit-tested).
 - **Coverage.** Every operand 0..12 appears in both positions in training. Every answer value of every arm appears
   in training. Each mod-13 and scrambled answer is the answer of at least 6 trained facts; each plain-addition answer
   of at least 1.
@@ -130,24 +143,25 @@ Code:
   | arm | uniform guess | Latin elimination | best constant guess | proportional guess |
   |---|---|---|---|---|
   | mod13 | 1/13 = 0.077 | **0.577** (wrap items only: 0.616) | 0.14 | 0.10 |
-  | scrambled_table | 0.077 | does not apply | 0.14 | 0.090 |
+  | scrambled_table | 0.077 | does not apply | 0.14 | 0.098 |
   | plain_addition | 1/25 = 0.040 | 0.092 | 0.14 | 0.081 |
 
   - **Latin elimination.** A guesser that knows the trained facts, and knows that no row or column repeats an answer,
     excludes every answer already used in row a or column b. With 30% held out this often leaves 1 or 2
     candidates: in mod13, 14 of the 50 held-out facts are fully determined and 20 have 2 candidates.
-    - For the scrambled table the rule's premise is false. It would wrongly exclude the true answer for 80% of the
+    - For the scrambled table the rule's premise is false. It would wrongly exclude the true answer for 50% of the
       held-out facts.
   - **Best constant guess and proportional guess.** A guesser that knows each answer's frequency in the arm, and the
     trained facts, knows how many held-out facts carry each answer, r_c. The best constant guess scores max_c r_c / 50;
     guessing in proportion to r_c scores sum_c (r_c / 50)^2.
-  - **So the scrambled control's held-out facts are unpredictable,** at about 1/13 (0.077-0.14).
+  - **So the scrambled control's held-out facts are unpredictable,** at about 1/13 (0.077-0.14). These are the
+    symmetric table's baselines, recomputed at the freeze.
   - **mod13's held-out facts are 58% deducible by elimination,** without using the cyclic structure. Fixed here: the
     generalization bar is **0.90**, and the elimination baseline is reported next to every mod13 held-out accuracy.
     A structure-specific claim needs held-out accuracy well above 0.577, and the scrambled arm not generalizing (D2).
   - **Design log.** The first draft's scrambled control was a random symmetric Latin square: Latin, and not isotopic to
     any group by Albert's theorem. Its held-out facts were 60.3% deducible by the same elimination, so it could not
-    serve as a "held-out facts are unpredictable" control. The lead replaced it on 2026-11-29 (above).
+    serve as a "held-out facts are unpredictable" control. It was replaced on 2026-11-29 (section 2.2).
 
 ### 2.4 Conditions (20 runs; cost option C2, chosen by the lead on 2026-11-29)
 | arm | methods | seeds | runs |
@@ -172,7 +186,13 @@ The protocol is the gate's (pre-registration 01, Amendments 7c, 9, 11), reusing 
 - **Loss:** answer-only. Total = mean answer cross-entropy (the single answer token) + 1.0 x mean WikiText-2
   cross-entropy.
 - **Batch:** 24 statements + 8 WikiText-2 chunks of 64 tokens.
-- **Optimizer:** AdamW with weight decay 0. 50 warmup steps, then a constant learning rate.
+- **Optimizer:** AdamW with **weight decay 0.1** on every trainable parameter, in all conditions. This was David's
+  decision at the freeze; the gate used 0. 50 warmup steps, then a constant learning rate.
+  - What the decay does depends on the method. For LoRA it decays the A/B matrices toward 0, i.e. toward the base
+    model; for full fine-tuning it decays the weights toward 0.
+  - Over 3,000 steps at a constant LR, the decay alone multiplies a weight by exp(−3,000 x lr x 0.1). That is about
+    0.74 at the LoRA LR of 1e-3, about 0.91 at 3e-4, and about 0.99 for full fine-tuning at 3e-5 (arithmetic, not
+    measured).
 - **Dropout:** GPT-2's default dropout of 0.1 is active during training, as in the gate.
 
 **Stopping rule: a FIXED budget of 3,000 optimizer steps for every run, no early stopping.**
@@ -187,14 +207,17 @@ The protocol is the gate's (pre-registration 01, Amendments 7c, 9, 11), reusing 
     methods. No stopping decision can depend on the outcome.
 - **Why 3,000.**
   - It is 4-15x the gate's typical time to learn its task (best validation step 200-700, measured).
-  - With option C2's other savings, the 20-run grid fits about $15 worst case (estimate, section 8).
-  - The 2,000-step fallback (C4) is one flag away if the timing smoke test shows C2 would exceed the budget.
+  - With option C2's other savings, the 20-run grid fits the budget (section 8).
+  - The 2,000-step fallback (C4) is kept as one flag.
+- **No extension (decision 1 at the freeze).** The budget is fixed at 3,000 steps. If a valid mod13 run's held-out
+  exact match is still rising at the end, it is **reported**, not extended. "Still rising" means a gain of >= 0.05
+  over the last 1,000 steps (mean of the two strata; `held_out_still_rising` in the run summary).
 - **The trade-off, stated in advance.**
   - Power et al. needed 10^5-10^6 steps from scratch with weight decay 1. Nanda et al. report that their networks "do
     not grok ... without weight decay or some other form of regularization".
-  - We fine-tune a pretrained model at weight decay 0, with dropout as the only regularizer.
+  - We fine-tune a pretrained model with weight decay 0.1 (decision 2 at the freeze) and dropout 0.1, for 3,000 steps.
   - **A "no generalization" or "no ring" result therefore means "not within 3,000 steps under this protocol", never
-    "cannot".** An extension is decision 2 (section 10).
+    "cannot".**
 - **Secondary analysis checkpoints** (reported, cannot change an outcome):
   - the best trained-fact validation checkpoint: the gate's Amendment 9 rule, min_delta 0.01, applied after the fact;
   - the accuracy step A (section 4.4), as a matched-behaviour comparison.
@@ -236,24 +259,29 @@ The protocol is the gate's (pre-registration 01, Amendments 7c, 9, 11), reusing 
 
 ## 3. Representations and sites
 
-### 3.1 Primary prompt family: neutral number contexts
-- **Prompts.** 24 templates (`NUMBER_CONTEXT_TEMPLATES`, e.g. "Please turn to page {}", "The elevator stopped at floor
-  {}"). The number token " n" is the last token.
-- **What is excluded.** No template contains arithmetic, clock or modulus words, and none appears in training.
-- **Representation.** For each value n, the centroid is the mean over the 24 contexts. Centroids are centred over the
-  13 values, and distances are Euclidean in the full 768 dimensions. This is the same convention as pre-registration
-  01: the number *concept* across contexts, analogous to the gate's month activations.
-- **Arrays:** `number_activations` has shape [13 sites, 13 values, 24 contexts, 768].
+The roles of the two families were swapped at the freeze (decision 7): the draft had neutral contexts primary.
 
-### 3.2 Secondary prompt family: task-context operand
+### 3.1 PRIMARY prompt family: task-context operand
 - **Prompts.** The prefix of a held-out-frame statement up to and including its first operand. There are 8 validation
   and test frames x 2 core openings ("{a} ..." and "the sum of {a} ..."), giving 16 prompts per value
   (`task_context_operand_prompts`).
 - **Properties.** These prefixes contain no answer and no modulus, so they are identical for all three arms, and they
   were never trained.
-- **Use.** This family is reported and has its own formation step. It cannot change any outcome in section 5, except
-  the descriptive sub-label NO_RING_TASK_CONTEXT_ONLY.
-- **Arrays:** `number_activations_task_context` has shape [13, 13, 16, 768].
+- **Representation.** For each value n, the centroid is the mean over the 16 prompts. Centroids are centred over the 13
+  values, and distances are Euclidean in the full 768 dimensions.
+- **Use.** Every decision in section 5 (RING, the formation step F) uses this family. This is where the model
+  represents an operand while doing the task.
+- **Arrays:** `number_activations_task_context` has shape [13 sites, 13 values, 16 prompts, 768]. In the metrics file
+  the record key is `primary_site__task_context`.
+
+### 3.2 Secondary prompt family: neutral number contexts
+- **Prompts.** 24 templates (`NUMBER_CONTEXT_TEMPLATES`, e.g. "Please turn to page {}", "The elevator stopped at floor
+  {}"). The number token " n" is the last token.
+- **What is excluded.** No template contains arithmetic, clock or modulus words, and none appears in training.
+- **Representation.** As above, over 24 contexts. This is the number *concept* across contexts, the gate's convention.
+- **Use.** Reported, with its own formation step (`formation_step_neutral`). It cannot change any outcome in section 5,
+  except the descriptive sub-label NO_RING_NEUTRAL_CONTEXT_ONLY.
+- **Arrays:** `number_activations` has shape [13, 13, 24, 768]; record key `primary_site__neutral`.
 
 ### 3.3 Sites
 - **Primary site: L7.** L7 = `blocks.6.hook_resid_post` = `blocks.7.hook_resid_pre`. It was fixed a priori, for the
@@ -294,7 +322,7 @@ Throughout:
   A line therefore passes a ring-RSA test on its own. This is why R2 below is required.
 
 ### 4.2 The ring criterion at one checkpoint (RING_PRESENT)
-Computed at L7 on the 24 neutral contexts (and separately on the task-context family).
+Computed at L7 on the PRIMARY task-context family, and separately on the secondary neutral family.
 - **R1, ring RSA.**
   - Statistic: max over k of rho(centroid distances, ring_k).
   - Null: 1,000 label permutations of that max, so the test is family-wise over k.
@@ -303,19 +331,19 @@ Computed at L7 on the 24 neutral contexts (and separately on the task-context fa
   - Statistic: max_k rho_k − rho(number line), with the max taken inside every resample.
   - Interval: 1,000 prompt-bootstrap resamples.
   - Pass: the 95% interval's lower bound > 0.
-- **R3, a circular readout generalizes to an unseen value.**
+- **RING_PRESENT = R1 and R2** (decision 6 at the freeze).
+  - Formation therefore means R2 flipping to "ring beats line" while R1 holds.
+  - The code refuses permutation counts that cannot reach p <= 0.01.
+- **R3, the circular probe, is DESCRIPTIVE only** (decision 6; in the draft it was part of RING_PRESENT).
   - Probe: pre-registration 01's leave-one-value-out ridge probe, alpha by inner CV over {0.1, 1, 10, 100, 1000},
     predicting (cos, sin)(2 pi k n / 13) for every k.
-  - Statistic: min over k of the mean absolute angular error.
-  - Null: 200 label permutations of that min (family-wise).
-  - Pass: error < 45° and p <= 0.01.
-- **RING_PRESENT = R1 and R2 and R3.**
-  - The probe's permutation test runs only where R1 and R2 pass. This saves time and cannot change RING_PRESENT,
-    which needs all three.
-  - The code refuses permutation counts that cannot reach p <= 0.01.
-- **Known weakness, from step 0.** R3 already passes its 45° bar at every site of base GPT-2: the error at L7 is 17.4°
-  at k = 1, and 12.5-25.2° across sites. A smooth line with token-specific variance supports a good circular readout.
-  So **R2 is the criterion that must flip**, and R3 adds little. (See decision 8, section 10.)
+  - Reported: the mean absolute angular error per k, its minimum over k, and whether it is below 45°. No permutation
+    test is run.
+  - It is computed at **anchor checkpoints** only: step 0, every multiple of 100, and step 3,000. That is 19 of the 46
+    C2 checkpoints, chosen to keep the in-container metric time small (section 8).
+  - **Why descriptive.** R3 already passes its 45° bar at every site of base GPT-2: the error at L7 is 17.4° at k = 1
+    for the neutral family and 16.4° for the task-context family, and 12.5-25.2° across sites. A smooth line with
+    token-specific variance supports a good circular readout, so the probe cannot tell a ring from a line.
 
 ### 4.3 Behaviour (at every checkpoint, every scoring set, also split by wrap stratum)
 - **Exact match** (primary): the top-1 token over the whole vocabulary is the answer token (the gate's Amendment 7b).
@@ -339,18 +367,21 @@ Computed at L7 on the 24 neutral contexts (and separately on the task-context fa
 - **Invalid runs** count as failing every ring and generalization criterion. They still appear in all tables.
 
 ### 4.4 Steps along training (pre-registration 02, section 4.3, reused unchanged: `first_persistent_step`)
-- **Formation step F:** the first checkpoint at which RING_PRESENT holds there and at every later checkpoint. F is
-  undefined if the ring is absent at step 3,000.
+- **Formation step F:** the first checkpoint at which RING_PRESENT (R1 and R2, task-context family) holds there and at
+  every later checkpoint. F is undefined if the ring is absent at step 3,000.
 - **Accuracy step A:** the first checkpoint from which trained-fact test-frame exact match stays >= 0.90.
 - **Generalization step G:** the first checkpoint from which GENERALIZED holds.
 - **Orders:** F vs A and F vs G are classified as GEOMETRY_FIRST, SIMULTANEOUS (same checkpoint) or BEHAVIOUR_FIRST,
   with log10 lags.
-- **Secondary:** first-crossing versions; F for the task-context family.
+- **Secondary:** first-crossing versions; F for the neutral family (`formation_step_neutral`).
+- **Reported, no extension:** `held_out_still_rising`, true if held-out exact match gained >= 0.05 over the last 1,000
+  steps.
 - **Resolution:** 10 steps up to step 200, then 25 up to 500, then 200. Using test frames at every checkpoint is
   allowed here, because nothing is selected or stopped on them.
 
 ### 4.5 Secondary and descriptive (cannot change an outcome)
-- **Per-k profiles:** rho_k and the C3 error for k = 1..6.
+- **Per-k profiles:** rho_k for k = 1..6 at every checkpoint, and the C3 probe error for k = 1..6 (R3, descriptive) at
+  the anchor checkpoints.
 - **Engels et al.'s circle probe** (vendored, MIT): top-5 PCA, then least squares onto (cos, sin)(2 pi k a / 13), with
   in-sample R^2. Also a leave-one-value-out variant.
 - **Fourier power** of the centroids by frequency, and its Gini coefficient. These are reimplementations of Nanda et
@@ -371,17 +402,17 @@ Computed at L7 on the 24 neutral contexts (and separately on the task-context fa
 
 ## 5. Pre-registered decision rules
 
-The primary analysis is **step 3,000 at L7 on the neutral contexts**.
+The primary analysis is **step 3,000 at L7 on the task-context operand family** (decision 7 at the freeze).
 
 **Seed aggregation for mod13 conditions (3 seeds):** pre-registration 02's rule, **ALL** (3/3), **MAJORITY** (2/3),
 **NONE** (<= 1/3). Invalid seeds count as failing. Levels are computed per condition for:
 - validity;
-- ring: valid and RING_PRESENT at step 3,000;
-- task-context ring;
+- ring: valid and RING_PRESENT at step 3,000 in the primary task-context family;
+- neutral-context ring (secondary);
 - generalization: valid and GENERALIZED.
 
-**The 2-seed control rule (option C2, `control_shows`).** A control condition *shows* an effect (a ring, or
-generalization) if **more than one third of its seeds** do:
+**The 2-seed control rule (option C2, `control_shows`; approved by David at the freeze, decision 9).** A control
+condition *shows* an effect (a ring, or generalization) if **more than one third of its seeds** do:
 - with 3 seeds this is >= 2 of 3, identical to MAJORITY;
 - with the 2 seeds of option C2 it is **>= 1 of 2**.
 
@@ -400,9 +431,9 @@ Step 0 is the same base model in every run, so the step-0 values should be ident
 | outcome | condition | interpretation |
 |---|---|---|
 | **E_PROTOCOL_FAILURE** | validity NONE | No geometry conclusion for this method. The contingency (2.6) applies. |
-| **RING** | ring >= MAJORITY and no matched control shows a ring (2-seed rule: neither control seed ringed) | Fine-tuning on Z_13 facts built a mod-13 ring in the number geometry, and neither the line control nor the scrambled control did. |
+| **RING** | ring >= MAJORITY (task-context family) and no matched control shows a ring (2-seed rule: neither control seed ringed) | Fine-tuning on Z_13 facts built a mod-13 ring in the operand geometry, and neither the line control nor the scrambled control did. |
 | **RING_ALSO_IN_CONTROL** | ring >= MAJORITY, but a matched control shows a ring | A ring formed, but not because of the cyclic structure (for example the wording or number-fact training). No structure claim. |
-| **NO_RING_TASK_CONTEXT_ONLY** | ring NONE, task-context ring >= MAJORITY | No ring in the number concept; a ring at the operand position in task prompts only (reported as such). |
+| **NO_RING_NEUTRAL_CONTEXT_ONLY** | ring NONE, neutral-context ring >= MAJORITY | No ring at the operand position in task prompts; a ring in the neutral number contexts only (reported as such). |
 | **NO_RING** | otherwise | No mod-13 ring at L7 within 3,000 steps. |
 
 ### D2. Q2, per mod13 method
@@ -475,8 +506,22 @@ commit adcfc0d (clean tree; 16.7 min on a loaded CPU) after the scrambled table 
 - **No site is PRESENT.** At every site C1-ring passes, because of the ring_1 / line correlation, but C2-ring fails:
   the line fits better than any ring.
 - **RING_PRESENT (the trajectory criterion) is false at step 0** at every site, for both prompt families.
+- **Under the frozen rules the verdict is the same.** With R3 descriptive and RING_PRESENT = R1 and R2, no site in
+  either family passes at step 0. R2's 95% lower bound is at most −0.254 (neutral) and −0.266 (task-context) across
+  the 13 sites. The step-0 script itself still applies the draft's A.4 logic with C3. The numbers are the same, and
+  only C2 matters, because it fails everywhere.
 
-At L7 (all 24 contexts):
+At L7, PRIMARY task-context family (16 prompts per value):
+
+| statistic | value |
+|---|---|
+| rho, ring k = 1 (the best k) | 0.486 (k = 2..6: 0.053, −0.094, −0.134, −0.174, −0.137) |
+| rho, number line | 0.767 |
+| ring − line (95% bootstrap interval) | −0.282 [−0.284, −0.276] |
+| rho, log number line | 0.949 |
+| C3 error, k = 1 (descriptive) | 16.4° |
+
+At L7, secondary neutral family (24 contexts):
 
 | statistic | value |
 |---|---|
@@ -489,7 +534,6 @@ At L7 (all 24 contexts):
 | Fourier power at k = 1 | 0.368 |
 | Engels probe in-sample R^2, k = 1 | 0.58 |
 | normalized Dirichlet energy, ring k = 1 / line | 0.687 / 0.558 |
-| task-context family: ring − line | −0.282 [−0.284, −0.276] |
 
 - **Across sites:** rho(line) is 0.63-0.84 and ring − line is −0.20 to −0.28.
 - **Interpretation.** Base GPT-2 small holds 0..12 on a log-compressed number line. Kantamneni & Tegmark's period-10
@@ -505,20 +549,27 @@ At L7 (all 24 contexts):
 
 ## 7. Known limitations (stated in advance)
 
-- **Budget, not capacity.** A 3,000-step budget at weight decay 0 (section 2.5) means a null result says nothing about
-  longer training or regularized training.
+- **Budget, not capacity.** A fixed 3,000-step budget (section 2.5; no extension) means a null result says nothing about
+  longer training. Weight decay is 0.1, far below the grokking papers' 1.0.
+- **Weight decay differs from the gate.** Its 0.1 decay changes the protocol relative to the gate, whose learning rates
+  were selected at weight decay 0. The decay is strongest at the LoRA learning rate of 1e-3, where it alone would shrink
+  an undriven weight to about 0.74 of its value over 3,000 steps.
 - **One wording family and one modulus.** Prime 13 is chosen so that 0..12 are single tokens and every step size k is a
   generator.
-- **Number concept vs operand.** The primary family measures numbers in neutral contexts. A ring that exists only where
-  the model computes, for example at the "=" position or for the answer, would be missed. The task-context family
-  covers the operand position only. The answer-position geometry is not pre-registered.
+- **Operand vs concept vs answer.** The primary family measures the first operand inside held-out task prompts; the
+  neutral family measures the number concept.
+  - A ring that exists only where the model computes would be missed, for example at the "=" position or for the
+    answer.
+  - The answer-position geometry is not pre-registered.
+  - The task-context family has 16 prompts per value, against 24 neutral contexts, so its bootstrap is coarser.
 - **A ring is not a mechanism.** RSA and probes show a ring-shaped geometry, not that the model *uses* it. Clock vs
   Pizza is not distinguished. The Engels patch hook is an optional follow-up.
-- **R3 is weak.** It already passes at step 0, so formation is driven by R2 (section 4.2).
+- **R3 is descriptive.** It already passes at step 0, so formation is R2 flipping (section 4.2).
 - **Latin elimination.** mod13's held-out facts are 58% deducible without cyclic structure (section 2.3). The 0.90 bar
   and the elimination baseline reported next to each accuracy keep elimination from passing as generalization.
-- **The scrambled control is not structure-matched.** It is not Latin and not symmetric, unlike Z_13. It controls for
-  wording and for training on number facts, not for Latin-square structure.
+- **The scrambled control is not structure-matched.** It is commutative like Z_13 but not Latin, so it controls for
+  wording, commutativity and training on number facts, not for Latin-square structure. It agrees with Z_13 in 20 of
+  169 cells (chance 13).
 - **Fixed data across seeds.** One frame split, one held-out set and one scrambled table. Seed variation covers
   optimization only. A result could be specific to this held-out set or this scrambled table.
 - **Cost option C2's sacrifices:**
@@ -620,37 +671,45 @@ It cut the per-checkpoint ratio from 2.10 to 1.24.
 
 ---
 
-## 10. Decisions
-**Decided by the lead (2026-11-29):**
-- **Scrambled control:** a balanced non-Latin table (section 2.2). mod13 keeps the 0.90 bar with the 0.577 elimination
-  baseline reported.
-- **Cost option C2,** with C4 as the fallback (section 8).
-- **The timing smoke test is the first launch.**
+## 10. Decisions at freeze (2026-11-29)
+
+**Before the freeze, decided by the lead:**
+- **Scrambled control:** non-Latin and balanced (made symmetric at the freeze; see 3 below). mod13 keeps the 0.90 bar,
+  with the 0.577 elimination baseline reported.
+- **Cost option C2,** with C4 as the one-flag fallback (section 8).
+- **First launch:** the Modal timing smoke test. Done: $0.07 actual (section 8).
 - **Budget item:** `counterfactual` ($40 cap).
 
-**Left for David:**
-1. **Stopping rule:** a fixed 3,000 steps (proposed), against a longer cap or the gate's early stopping (rejected in
-   2.5).
-2. **A pre-registered extension.** If at step 3,000 any valid mod13 run's held-out exact match is still rising (+0.05
-   or more over its last 1,000 steps), should mod13 seed 0 (LoRA-64 and full) be extended to 10,000 steps? It would be
-   priced from the timing smoke test's measured per-step and per-checkpoint times. Resuming exactly would need the
-   optimizer state saved at step 3,000, which is not implemented (a rerun from step 0 is the alternative).
-3. **Weight decay.** Keep the gate's 0 (proposed, for comparability), or add a mod13 arm with AdamW weight decay (e.g.
-   0.1, or 1.0 as Nanda et al. used) for full fine-tuning and LoRA-64? Both grokking papers say regularization is
-   central.
-4. **Symmetry of the scrambled table.** The lead's spec, "otherwise uniformly random", gives an asymmetric table:
-   (a, b) and (b, a) are separate facts, so the arm has 119 distinct trained facts where mod13 has about 60 unordered
-   ones. The alternative is a balanced SYMMETRIC table: every answer once on the diagonal and 6 times among the 78
-   off-diagonal pairs. It matches commutativity and the memorization load. It is implemented as asymmetric, per the
-   spec.
-5. **Plain-addition wording:** "mod 100 / 100-hour clock" (proposed, wording-matched), or no modulus phrase at all.
-6. **Held-out set fixed across seeds** (proposed, paired comparisons), or re-drawn per seed as in pre-registration 02.
-7. **R3:** keep as is (weak, harmless), tighten (e.g. a lower error bar), or drop it from RING_PRESENT and rely on R1
-   + R2.
-8. **Primary prompt family:** neutral contexts (proposed, the "concept") or task-context operands.
-9. **Where to compute the metrics:** locally after download (proposed; egress unknown) or on a CPU-only Modal function.
-10. **The 2-seed control rule** (section 5: one ringed control seed of 2 blocks a claim). It is proposed here because
-    the plain ALL/MAJORITY/NONE aggregation would ignore it.
+**At the freeze, decided by David.** Each entry gives the decision and what it changed.
+1. **Stopping:** a fixed 3,000-step budget, **no extension**. If held-out accuracy is still rising at the end
+   (`held_out_still_rising`), it is reported (section 2.5). The draft's extension option is dropped.
+2. **Weight decay 0.1** (AdamW, decoupled) on every trainable parameter, in all conditions. The draft proposed 0 (the
+   gate's value).
+   - Code: `PREREGISTRATION_04_SETTINGS["weight_decay"] = 0.1` and `build_optimizer`.
+   - The learning rates stay the gate's, which were selected at weight decay 0. The contingency (2.6) covers a
+     condition that becomes invalid.
+3. **The scrambled table is symmetric** (section 2.2).
+   - Properties: balanced answers, not a relabeling of Z_13, held out by unordered pair, the same 91 distinct facts as
+     Z_13.
+   - It is a new pinned table, seed 2026112918.
+   - Recomputed held-out baselines: uniform 0.077, proportional guess 0.098, best constant guess 0.14. The Latin rule
+     does not apply: it would exclude the true answer for 50% of held-out facts.
+4. **Plain addition keeps the "mod 100 / 100-hour clock" wording** (unchanged).
+5. **One shared, pinned held-out fact set** across seeds and arms (unchanged; now unit-tested explicitly).
+6. **R3 is descriptive only; RING_PRESENT = R1 and R2.** Formation is R2 (ring beats line) flipping, with R1 as
+   drafted.
+   - The probe is computed without permutations, at anchor checkpoints only.
+   - The draft had RING_PRESENT = R1 and R2 and R3.
+7. **The task-context operand family is PRIMARY;** neutral contexts are secondary (sections 3, 5).
+   - The draft had the reverse.
+   - The sub-label became NO_RING_NEUTRAL_CONTEXT_ONLY.
+8. **Metrics are computed in the Modal container** right after training, like the gate, with the results committed
+   to the volume (section 8). The draft computed them locally after download.
+9. **The 2-seed control rule** (section 5): a control counts as ringed or generalizing if more than one third of its
+   seeds are. Unchanged from the draft; now approved.
+
+No data from this experiment existed at the freeze, apart from step 0 and the 20-step timing smoke test, whose metric
+values were not used.
 
 ---
 
