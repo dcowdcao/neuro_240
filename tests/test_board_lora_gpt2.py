@@ -285,7 +285,7 @@ def test_lean_design_is_10_runs_and_its_worst_case_fits_the_board_lora_hard_cap(
     assert summary["worst_case_total_usd"] <= 20.0 and summary["typical_total_usd"] < summary["worst_case_total_usd"]
     for run in runs:
         assert launcher.timeout_seconds(run) >= 60 * run["worst_case_minutes"]
-    assert grid["preregistered"] is False and grid["max_containers"] == launcher.DEFAULT_MAX_CONTAINERS == 8
+    assert grid["preregistered"] is True and grid["max_containers"] == launcher.DEFAULT_MAX_CONTAINERS == 8  # frozen 2026-11-30
 
 
 def test_smoke_plan_is_two_timing_runs_on_the_smoke_budget(launcher, grid):
@@ -303,10 +303,12 @@ def _prepare(launcher, grid, **overrides):
 
 
 def test_launcher_refuses_a_draft_a_wrong_confirmation_a_dirty_tree_and_too_many_containers(launcher, grid, tmp_path):
+    draft = copy.deepcopy(grid)
+    draft["preregistered"] = False  # the real grid is frozen (2026-11-30); a draft copy must still be refused
     with pytest.raises(SystemExit, match="DRAFT"):
-        _prepare(launcher, grid)
+        _prepare(launcher, draft)
     frozen = copy.deepcopy(grid)
-    frozen["preregistered"] = True
+    assert frozen["preregistered"] is True
     worst = launcher.estimate_summary(launcher.plan_board_lora_launch(frozen, False, ""))["worst_case_total_usd"]
     with pytest.raises(SystemExit, match="confirm-estimate-usd"):
         _prepare(launcher, frozen, confirm_estimate_usd=worst - 0.01)

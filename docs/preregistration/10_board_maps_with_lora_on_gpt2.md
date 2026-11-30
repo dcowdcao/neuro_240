@@ -1,8 +1,8 @@
 # Pre-registration 10: Board maps with LoRA on GPT-2 small (8×8, map-forcing walks)
 
-**Status: DRAFT (2026-11-30).** David approved running the **lean design** overnight with the lead's recommended
-defaults. The lead freezes this document by recording those defaults in **Decisions at freeze** and setting
-`preregistered: true` in `configs/board_lora_run_grid.yaml`; until then the launcher only allows `--smoke-test`.
+**Status: FROZEN (2026-11-30, tag `prereg-10-frozen`).** David approved running the **lean design** overnight with
+the lead's recommended defaults (2026-11-30); the lead froze it with the defaults recorded in **Decisions at freeze**
+and `preregistered: true` in `configs/board_lora_run_grid.yaml`.
 Any change after the freeze goes in **Amendments**, with a date and a reason, and must be made *before* the data it
 affects are examined.
 
@@ -416,8 +416,8 @@ becomes "this model".
 
 ## Decisions at freeze
 
-Recommended defaults; David approved running with the lead's recommended defaults on 2026-11-30. The lead records
-the freeze here.
+Frozen 2026-11-30 by the lead with these recommended defaults, which David approved on 2026-11-30 ("you have
+approval for this to run ... overnight"). Nothing below was changed at the freeze.
 
 1. **Data:** exactly 07's walks, held-out edges, labels and batch order per (topology, seed) (§2.1).
 2. **Labels:** 64 new tokens `<sq00>`–`<sq63>`, N(μ, Σ) initialisation, seeded, assigned by 07's per-seed

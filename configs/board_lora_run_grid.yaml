@@ -7,7 +7,7 @@
 #  The optional phases are priced in the pre-registration and launch only when selected with --only and approved.
 # =====================================================================================================
 preregistration: "10 (docs/preregistration/10_board_maps_with_lora_on_gpt2.md)"
-preregistered: false
+preregistered: true  # frozen 2026-11-30 (tag prereg-10-frozen)
 gpu: A100
 budget_item: board_lora          # COMPUTE_LEDGER.md, hard cap $20 (David, 2026-11-30)
 max_containers: 8                # the Modal account allows 10 GPUs at once, all apps together
