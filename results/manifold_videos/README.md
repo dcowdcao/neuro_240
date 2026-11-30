@@ -8,6 +8,9 @@ the embedding and after each layer for the board models), **before any SAE or BS
 - `board/<model>.mp4`: PCA | MDS | UMAP of the 64 squares over 54 checkpoints, three layers.
 - `board_map_forcing/<model>.mp4`: the same for the pre-registration 07 map-forcing models (each square along a training
   walk hidden with probability 0.5; trained on Modal A100s).
+- `board_lora_gpt2/<run>.mp4`: pre-registration 10, the same map-forcing board walks fine-tuned into GPT-2 small (LoRA
+  rank 16 or full fine-tuning; 64 new square tokens). Rows: the embedding, L7 (pre-registered) and L11; each square is
+  its mean residual vector over the validation walks (walk context); 20 checkpoints over 3,000 steps.
 - `gate_dense_timing/<run>__<concept>.mp4`: the pre-registration 09 reruns of the calendar gate with dense checkpoints
   (every 10 steps to 200, every 25 to 500, then every 50). Every checkpoint gets the same screen time, so each frame is
   labelled with its training step.

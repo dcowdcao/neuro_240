@@ -12,6 +12,8 @@ Output:
   results/manifold_videos/board_map_forcing/<run>.mp4             (pre-registration 07 models; same panes)
   results/manifold_videos/modular_arithmetic/<run>.mp4            (pre-registration 04: numbers 0-12 at L7 and the
                                                                    embedding, task-context prompts, centroids)
+  results/manifold_videos/board_lora_gpt2/<run>.mp4               (pre-registration 10: the 64 squares in GPT-2 small
+                                                                   fine-tuned on board walks; embedding, L7, L11)
 """
 
 from __future__ import annotations
@@ -31,7 +33,7 @@ from src.analysis.manifold_trajectory_videos import (  # noqa: E402
     render_modular_arithmetic_video,
 )
 
-EXPERIMENTS = ("gate", "gate_dense_timing", "board", "board_map_forcing", "modular_arithmetic")
+EXPERIMENTS = ("gate", "gate_dense_timing", "board", "board_map_forcing", "modular_arithmetic", "board_lora_gpt2")
 
 
 def render_one(experiment: str, input_path: str, output_path: str, concept: str | None) -> str:
@@ -40,6 +42,8 @@ def render_one(experiment: str, input_path: str, output_path: str, concept: str 
         render_gate_video(payload, concept, Path(output_path))
     elif experiment == "modular_arithmetic":
         render_modular_arithmetic_video(payload, Path(output_path))
+    elif experiment == "board_lora_gpt2":  # 20 checkpoints instead of the board models' 54: each is held longer
+        render_board_video(payload, Path(output_path), hold_frames=8, tween_frames=8)
     else:  # board and board_map_forcing: same panes, titles say which
         render_board_video(payload, Path(output_path))
     return f"[manifold-videos] wrote {output_path}"

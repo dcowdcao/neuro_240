@@ -1,7 +1,8 @@
 """Build the data files of the Manifold Trajectory Explorer page (results/manifold_explorer/) from the JSON exports.
 
-Rounds coordinates to 3 decimals and writes data/index.json + data/<experiment>/<run>.json for the five tabs:
-gate (pre-registration 01), gate_dense_timing (09), board (02), board_map_forcing (07), modular_arithmetic (04).
+Rounds coordinates to 3 decimals and writes data/index.json + data/<experiment>/<run>.json for the six tabs:
+gate (pre-registration 01), gate_dense_timing (09), board (02), board_map_forcing (07), modular_arithmetic (04),
+board_lora_gpt2 (10).
 Each published data file must stay under 15 MB; the script refuses (exit 1) if one does not. Descriptive only.
 
 Usage: .venv/bin/python scripts/build_manifold_explorer_data.py
@@ -17,7 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SOURCE = REPO_ROOT / "results/manifold_trajectories"
 OUTPUT = REPO_ROOT / "results/manifold_explorer/data"
 # tab order of the page; data in data/<experiment>/
-EXPERIMENTS = ("gate", "gate_dense_timing", "board", "board_map_forcing", "modular_arithmetic")
+EXPERIMENTS = ("gate", "gate_dense_timing", "board", "board_map_forcing", "modular_arithmetic", "board_lora_gpt2")
 MAX_FILE_BYTES = 15_000_000
 
 
@@ -40,9 +41,11 @@ def index_entry(experiment: str, payload: dict) -> dict:
         summary = payload.get("summary") or {}
         entry.update(arm=payload["arm"], method=payload["method"], formation_step=summary.get("formation_step"),
                      accuracy_step=summary.get("accuracy_step"))
-    else:
+    else:  # board, board_map_forcing, board_lora_gpt2 (which also has a fine-tuning method)
         entry.update(topology=payload["topology"], formation_step=payload.get("formation_step"),
                      accuracy_step=payload.get("accuracy_step"))
+        if "method" in payload:
+            entry["method"] = payload["method"]
     return entry
 
 
