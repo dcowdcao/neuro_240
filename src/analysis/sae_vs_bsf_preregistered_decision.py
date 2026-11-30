@@ -697,6 +697,9 @@ def analyze_trajectories(inputs: DecisionInputs) -> tuple[dict, list[dict]]:
             "tracks_labels": "not assigned: decision 6 fits seed 0 only (5.5 needs 3 seeds)",
             "swap_metrics_computed": bool(planes), "B_feat": b_feat, "chains": chains, "noise_bands": bands,
             "best_step_class_comparison": comparisons,
+            "chain_link_metrics": {link["label"]: {"representation_space": link["representation_space"],
+                                                   **{c: inputs.metrics[link["label"]][c] for c in CONCEPTS}}
+                                   for chain in chains.values() for links in chain["links_by_kind"].values() for link in links},
             "raw_S_by_checkpoint": _raw_s_by_checkpoint(inputs, chains)}, flags
 
 
@@ -874,8 +877,19 @@ def render_decision_report(result: dict) -> str:
               f"Rule applies: {_fmt(rq4['rule_applies'])} (moved gate conditions under Amendment 3: {rq4['moved_gate_conditions'] or 'none'}). "
               f"TRACKS labels: {rq4['tracks_labels']}. Featurizer-space swap metrics computed: {_fmt(rq4['swap_metrics_computed'])}. "
               f"B_feat: {rq4['B_feat'] or '–'}. Boards: {result['rq4']['boards']['status']}.", ""]
-    keys = ("heldout_fvu", "U90_statistical", "D90_statistical", "U90_geometric", "circle_present_restricted_statistical",
-            "theta_max_probe_plane_statistical", "support_stability_statistical", "S_feat_statistical", "under_trained")
+    keys = ("under_trained",) + TRAJECTORY_NUMERIC_KEYS + TRAJECTORY_BOOLEAN_KEYS
+    lines += ["### Noise bands (pooled controls, decision 7 | null chain, decision 8)", ""]
+    band_rows = []
+    for band_key, band in rq4["noise_bands"].items():
+        kind, concept, metric = band_key.split("|")
+        def describe(entry):
+            if entry is None:
+                return None
+            return f"{entry['values_seen']}" if "values_seen" in entry else f"[{_fmt(entry['min'])}, {_fmt(entry['max'])}]"
+        band_rows.append([REPRESENTATION_SPACE[kind], concept, metric, describe(band["controls_pooled"]),
+                          describe(band["controls_same_concept"]["months"]), describe(band["controls_same_concept"]["days_of_week"]),
+                          describe(band["null_chain"])])
+    lines += _table(["space", "concept", "metric", "controls pooled", "month controls", "day controls", "null chain"], band_rows)
     for job_id, chain in rq4["chains"].items():
         for kind, links in chain["links_by_kind"].items():
             for concept in CONCEPTS:
@@ -887,6 +901,12 @@ def render_decision_report(result: dict) -> str:
                     rows.append([link["link"], link["step"]] + [point.get(k) for k in keys] + [
                         ", ".join(k for k, v in outside.items() if v.get("controls_pooled")) or ("–" if outside else "n/a")])
                 lines += _table(["link", "step", *keys, "outside pooled control band"], rows)
+                circle_rows = []
+                for link in links:
+                    geometry = rq4["chain_link_metrics"][link["label"]][concept]["geometry"]
+                    circle_rows += [[link["link"], *_circle_row(variant, geometry[variant])] for variant in geometry]
+                lines += ["", "Circle criteria per link (C1-C3 of pre-registration 01 A.4):", ""]
+                lines += _table(["link", "variant", "rho_cyc", "C1 p", "C2 low", "C2 high", "C3 error", "C3 p", "circle", "C1/C2/C3"], circle_rows)
     lines += ["", "### Best-step featurizer-space class vs raw class (seed 0)", ""]
     lines += _table(["chain", "space", "step", "raw class (A3 / 1c)", "featurizer-space statistical", "geometric"],
                     [[c["chain"], c["representation_space"], c["step"],
