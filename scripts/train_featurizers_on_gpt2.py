@@ -415,9 +415,10 @@ def stage_featurizer_space_geometry(args, model) -> None:
         arrays = featurizer_space_geometry_arrays(featurizer, normalizer, concept_activations, metrics_record)
         path = args.output_dir / GEOMETRY_DIR / f"{label}.npz"
         path.parent.mkdir(parents=True, exist_ok=True)
-        partial = path.with_name(path.stem + ".partial.npz")
-        np.savez(partial, label=np.asarray(label), model=np.asarray(checkpoint_model_description(args)),
-                 representation_space=np.asarray(representation_space_of_label(label) or "unknown"), **arrays)
+        partial = path.with_name(path.name + ".partial")  # a file handle: np.savez would append .npz to a path
+        with open(partial, "wb") as handle:
+            np.savez(handle, label=np.asarray(label), model=np.asarray(checkpoint_model_description(args)),
+                     representation_space=np.asarray(representation_space_of_label(label) or "unknown"), **arrays)
         partial.replace(path)
         notify_output_written(args)
         print(f"[featurizers-gpt2] featurizer-space geometry {label}: {time.time() - started:.1f} s -> {path}", flush=True)

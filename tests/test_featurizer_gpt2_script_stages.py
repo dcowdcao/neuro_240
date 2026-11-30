@@ -207,7 +207,7 @@ def test_launcher_geometry_jobs_write_resume_and_use_the_right_model(swept_dir, 
     assert [entry["files_written"] for entry in operation(base_job, {})["links"]] == [0]  # resume: kept, not rewritten
     written = sorted(path.stem for path in (root / "featurizer_space_geometry").glob("*.npz"))
     expected = [script.fit_label(kind, 2, 0) for kind in script.KINDS] + [f"{links[0].label_prefix(2)}__{kind}" for kind in script.KINDS]
-    assert written == sorted(expected)
+    assert written == sorted(expected) and not list((root / "featurizer_space_geometry").glob("*.partial"))
     with np.load(root / "featurizer_space_geometry" / f"{links[0].label_prefix(2)}__vanilla_bsf.npz") as data:
         assert str(data["model"]) == "base" and data["months__statistical"].shape == (12, 24, 768)
         assert data["support_units__days_of_week__geometric"].tolist() == [0, 1]
