@@ -45,3 +45,6 @@ Loaded pretrained model EleutherAI/pythia-160m into HookedTransformer
 [featurizers-pythia] manifold metrics step143000__batchtopk_sae__l16__seed0: 203.8 s
 [featurizers-pythia] manifold metrics step143000__vanilla_bsf__l16__seed0: 219.6 s
 done; launch record updated: /Users/dcao/Downloads/neuro_240/results/featurizers_pythia_160m_launch_records/20261130T013808Z.json
+[modal-client] 2026-11-29T21:28:20-0500 Timed out waiting for final app logs.
+✓ App completed. View run at 
+https://modal.com/apps/dcowdcao/main/ap-wbrF5yS9jyZVsTpiNpvwuI
