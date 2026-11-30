@@ -10,8 +10,9 @@ geometry_metrics_by_checkpoint.jsonl):
      completeness check).
 Nothing pre-registered for decisions depends on the probe (RING_PRESENT = R1 and R2).
 
-  modal volume get neuro240-results modular_arithmetic_runs/<run> results/modular_arithmetic_runs/
-  .venv/bin/python scripts/compute_modular_arithmetic_probe_locally.py results/modular_arithmetic_runs/*
+  .venv/bin/python scripts/download_modular_arithmetic_results_from_modal_volume.py      # -> data/modular_arithmetic_runs/
+  .venv/bin/python scripts/compute_modular_arithmetic_probe_locally.py data/modular_arithmetic_runs/main__*
+  .venv/bin/python scripts/decide_modular_arithmetic_outcome.py --runs-root data/modular_arithmetic_runs --output results/modular_arithmetic_decision/
 """
 
 from __future__ import annotations
