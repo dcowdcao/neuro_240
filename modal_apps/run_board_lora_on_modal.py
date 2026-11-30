@@ -117,9 +117,15 @@ def _run_board_lora_in_container(config_dict: dict, smoke_test: bool, provenance
     container_provenance = {**provenance, "modal": {
         "app": APP_NAME, "gpu_name": result["gpu_name"], "torch_version": torch.__version__,
         "torch_cuda_version": torch.version.cuda, "modal_task_id": os.environ.get("MODAL_TASK_ID"), "smoke_test": smoke_test}}
+    commit_seconds: list[float] = []
+
+    def commit_volume(_record: dict) -> None:  # after every checkpoint; timed (full runs write ~1.5 GB per checkpoint)
+        commit_started = time.time()
+        results_volume.commit()
+        commit_seconds.append(round(time.time() - commit_started, 2))
+
     try:
-        summary = run_board_lora_finetuning(config, output_dir, container_provenance,
-                                            on_checkpoint=lambda _record: results_volume.commit())
+        summary = run_board_lora_finetuning(config, output_dir, container_provenance, on_checkpoint=commit_volume)
     finally:
         results_volume.commit()
     timing = []
@@ -129,7 +135,7 @@ def _run_board_lora_in_container(config_dict: dict, smoke_test: bool, provenance
                                                                "seconds_behaviour", "seconds_geometry", "seconds_weights")})
     return {**result, "status": "completed", "resumed": resumed, "final_step": summary.get("final_step"),
             "total_seconds": summary.get("total_seconds_this_session"), "checkpoint_timing": timing,
-            "wall_clock_seconds": time.time() - started}
+            "volume_commit_seconds": commit_seconds, "wall_clock_seconds": time.time() - started}
 
 
 @app.function(gpu=BOARD_LORA_GPU, volumes={RESULTS_MOUNT: results_volume}, retries=0,
@@ -398,9 +404,14 @@ def main(grid: str = DEFAULT_GRID_PATH, smoke_test: bool = False, only: str = ""
             if result.get("status") == "completed":
                 extrapolated = extrapolate_full_run_minutes(result["checkpoint_timing"], result["total_seconds"],
                                                             result["wall_clock_seconds"], NUM_STEPS, len(checkpoint_steps(NUM_STEPS)))
+                commits = result.get("volume_commit_seconds") or [0.0]  # counted once in the overhead; add the rest
+                extra_checkpoints = len(checkpoint_steps(NUM_STEPS)) - len(result["checkpoint_timing"])
+                extrapolated["volume_commit_seconds_per_checkpoint"] = sum(commits) / len(commits)
+                extrapolated["minutes"] += extra_checkpoints * extrapolated["volume_commit_seconds_per_checkpoint"] / 60
                 record["extrapolated_full_runs"][result["run_name"]] = extrapolated
                 print(f"  {result['run_name']}: {extrapolated['seconds_per_step']:.3f} s/step, "
-                      f"{extrapolated['seconds_per_checkpoint']:.1f} s/checkpoint -> a full run ({NUM_STEPS} steps, "
+                      f"{extrapolated['seconds_per_checkpoint']:.1f} s/checkpoint + "
+                      f"{extrapolated['volume_commit_seconds_per_checkpoint']:.1f} s volume commit -> a full run ({NUM_STEPS} steps, "
                       f"{len(checkpoint_steps(NUM_STEPS))} checkpoints) needs about {extrapolated['minutes']:.1f} min. "
                       f"Update MEASURED_TIMING (src/utils/board_lora_run_settings.py) before the main launch if it differs.")
     record_path.write_text(json.dumps(record, indent=2))
