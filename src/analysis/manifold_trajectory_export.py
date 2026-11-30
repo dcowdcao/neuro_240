@@ -7,8 +7,8 @@ PREVIOUS checkpoint's aligned frame, so consecutive frames are directly comparab
 every panel to step 0 instead. This module is descriptive; nothing in it enters a pre-registered decision.
 
 Output (one JSON per run) - see `export_gate_run` (GPT-2 calendar runs, pre-registrations 01 and 09),
-`export_board_run` (board models, 02 and 07) and `export_modular_arithmetic_run` (mod-13 number tokens, 04) for the
-exact fields. Every export is of RAW activations (`"activation_space": "raw_activations"`).
+`export_board_run` (board models, 02 and 07), `export_modular_arithmetic_run` (mod-13 number tokens, 04) and
+`export_board_lora_run` (board walks fine-tuned into GPT-2 small, 10) for the exact fields. Every export is of RAW activations (`"activation_space": "raw_activations"`).
 """
 
 from __future__ import annotations
@@ -399,5 +399,159 @@ def export_modular_arithmetic_run(run_directory: Path, sites=MODULAR_SITES, view
         "behaviour": [_modular_behaviour_record(behaviour.get(step, {})) for step in metric_steps],
         "geometry": {family: {site: [_modular_geometry_record(geometry.get(step, {}), site, family) for step in metric_steps]
                               for site in sites} for family in families},
+        "embeddings": embeddings,
+    }
+
+
+# --------------------------------------------------------------------------- board maps on GPT-2 (pre-registration 10)
+
+BOARD_LORA_RUN_NAME = re.compile(r"^(?P<phase>[a-z_0-9]+?)__(?P<topology>flat_grid|cylinder|mobius|torus|klein_bottle)__"
+                                 r"(?P<method>lora\d+|full)__seed(?P<seed>\d+)$")
+BOARD_LORA_PRIMARY_SITE = "blocks.6.hook_resid_post"  # L7, pre-registration 10 section 3.2
+BOARD_LORA_EMBEDDING_SITE = "blocks.0.hook_resid_pre"  # pre-registration 07's primary site
+BOARD_LORA_SITES = (BOARD_LORA_EMBEDDING_SITE, BOARD_LORA_PRIMARY_SITE, "blocks.10.hook_resid_post")
+BOARD_LORA_SITE_LABELS = {"blocks.0.hook_resid_pre": "embedding", "blocks.6.hook_resid_post": "L7",
+                          "blocks.10.hook_resid_post": "L11"}
+BOARD_LORA_REPRESENTATION = "square_walk_context"  # the pre-registered square representation (02 / 07's definition)
+BOARD_CANDIDATE_TOPOLOGIES = ("flat_grid", "cylinder", "mobius", "torus", "klein_bottle")
+BOARD_SEAM_PARTNER = {"cylinder": "mobius", "mobius": "cylinder", "torus": "klein_bottle", "klein_bottle": "torus"}
+
+
+def board_rsa_point_estimates(points: np.ndarray, topology: str, board_size: int,
+                              candidates=BOARD_CANDIDATE_TOPOLOGIES) -> dict:
+    """Point estimates of the pre-registered RSA statistics (no permutations or bootstrap): Spearman rho of the
+    square-representation distances with every candidate board's distances, the margin of the own board over the best
+    other candidate, and (glued boards) the seam difference own - partner on the square pairs whose distance differs."""
+    from src.analysis.board_representation_geometry import rsa_model_selection_matrix, seam_pair_rsa
+
+    rho = rsa_model_selection_matrix(points, board_size, tuple(candidates))
+    others = {name: value for name, value in rho.items() if name != topology}
+    best_other = max(others, key=others.get)
+    seam = (seam_pair_rsa(points, board_size, topology, BOARD_SEAM_PARTNER[topology]).rho_difference_a_minus_b
+            if topology in BOARD_SEAM_PARTNER else None)
+    return {"rho_by_candidate": rho, "rho_own_board": rho[topology], "best_other_board": best_other,
+            "margin": rho[topology] - others[best_other], "seam_difference": seam}
+
+
+def _preregistered_site_statistics(decision_model: dict, site: str, step: int) -> dict | None:
+    """The pre-registered (permutation + bootstrap) statistics of one site at one checkpoint, where the decision
+    computed them: L7 and the embedding at every checkpoint, every site at step 0 and the final step."""
+    for key, statistics_site in (("primary_site_by_checkpoint", BOARD_LORA_PRIMARY_SITE),
+                                 ("embedding_site_by_checkpoint", BOARD_LORA_EMBEDDING_SITE)):
+        if site == statistics_site:
+            for entry in decision_model.get(key, []):
+                if entry.get("step") == step:
+                    return entry
+    by_step = (decision_model.get("all_sites_step0_and_final", {}).get(BOARD_LORA_REPRESENTATION, {}).get(site) or {})
+    return by_step.get(str(step))
+
+
+def _board_lora_site_metrics(points: np.ndarray, topology: str, board_size: int, statistics: dict | None) -> dict:
+    estimates = board_rsa_point_estimates(points, topology, board_size)
+    entry = {**estimates, "margin_lower": None, "own_board_selected": None, "seam_selected": None,
+             "argmax_class": None, "preregistered_test": statistics is not None}
+    if statistics is not None:
+        entry.update(margin_lower=(statistics.get("global") or {}).get("margin_bootstrap_lower"),
+                     own_board_selected=statistics.get("selected"), seam_selected=statistics.get("seam_selected"),
+                     argmax_class=statistics.get("argmax_class"))
+    return entry
+
+
+def export_board_lora_run(run_directory: Path, decision_path: Path | None, sites=BOARD_LORA_SITES, methods=METHODS,
+                          seed: int = 0, dimensions=EMBEDDING_DIMENSIONS) -> dict:
+    """run_directory: data/board_lora_runs/<phase>__<topology>__<method>__seed<k>/ (config.json with the dataset
+    metadata, behaviour_by_checkpoint.jsonl, geometry_step<N>.npz at every checkpoint, 13 residual sites);
+    decision_path: results/board_lora_decision/decision.json (or None).
+
+    Points: the 64 squares' walk-context representation (the mean residual vector over every occurrence of the
+    square's token in the validation walks). Embeddings are keyed "<site>|<method>" (2-D) and "<site>|<method>|3d"
+    (3-D), as for the board models. `metrics` holds behaviour plus the RSA statistics at L7 (the pre-registered
+    site) under the board export's field names; `metrics_by_site` has the RSA statistics at every exported site:
+    point estimates at every checkpoint, plus the pre-registered selection test where the decision computed it."""
+    parsed = BOARD_LORA_RUN_NAME.match(run_directory.name)
+    if parsed is None:
+        raise ValueError(f"not a board-on-GPT-2 run directory name: {run_directory.name}")
+    metadata = json.loads((run_directory / "config.json").read_text())["dataset_metadata"]
+    topology, board_size = metadata["topology"], int(metadata["board_size"])
+    files = sorted(run_directory.glob("geometry_step*.npz"), key=lambda p: int(re.search(r"(\d+)", p.stem).group(1)))
+    if not files:
+        raise FileNotFoundError(f"{run_directory}: no geometry_step*.npz")
+    steps = [int(re.search(r"(\d+)", path.stem).group(1)) for path in files]
+    points_by_site = {site: [] for site in sites}
+    for path in files:
+        with np.load(path) as data:
+            names = [str(n) for n in data["site_names"]]
+            array = data[BOARD_LORA_REPRESENTATION]
+            for site in sites:
+                points_by_site[site].append(np.array(array[names.index(site)], dtype=np.float64))
+
+    decision = json.loads(decision_path.read_text()) if decision_path is not None and decision_path.exists() else {}
+    decision_model = (decision.get("models") or {}).get(run_directory.name, {})
+
+    embeddings = {}
+    for site in sites:
+        for method in methods:
+            for n_components in dimensions:
+                frames, fidelities = [], []
+                for points in points_by_site[site]:
+                    coordinates, fidelity = _embed_board(points, topology, board_size, method, seed, None, n_components)
+                    frames.append(coordinates)
+                    fidelities.append(_fidelity_dict(fidelity))
+                embeddings[embedding_key(site, method, n_components)] = {
+                    "frames": [_rounded(frame, DECIMALS_BY_DIMENSION[n_components]) for frame in sequentially_aligned(frames)],
+                    "fidelity": fidelities,
+                    "skipped_steps": [],
+                }
+    metrics_by_site = {
+        site: [_board_lora_site_metrics(points, topology, board_size, _preregistered_site_statistics(decision_model, site, step))
+               for step, points in zip(steps, points_by_site[site])]
+        for site in sites}
+
+    behaviour = _read_jsonl_by_step(run_directory / "behaviour_by_checkpoint.jsonl")
+    primary = metrics_by_site.get(BOARD_LORA_PRIMARY_SITE) or [{}] * len(steps)
+
+    def step_metrics(index: int, step: int) -> dict:
+        record = behaviour.get(step, {})
+        at_l7 = primary[index]
+        return {
+            "validation_accuracy": record.get("validation_destination_accuracy"),
+            "held_out_accuracy": record.get("held_out_edge_accuracy"),  # the final-move test (primary)
+            "held_out_seam_accuracy": record.get("held_out_seam_edge_accuracy"),
+            "held_out_non_seam_accuracy": record.get("held_out_non_seam_edge_accuracy"),
+            "held_out_mid_path_accuracy": record.get("held_out_mid_path_edge_accuracy"),
+            "wikitext_perplexity": record.get("wikitext2_validation_perplexity"),
+            "rho_own_board": at_l7.get("rho_own_board"),
+            "rho_by_candidate": at_l7.get("rho_by_candidate"),
+            "margin": at_l7.get("margin"),
+            "margin_lower": at_l7.get("margin_lower"),
+            "own_board_selected": at_l7.get("own_board_selected"),
+            "seam_difference": at_l7.get("seam_difference"),
+            "seam_selected": at_l7.get("seam_selected"),
+        }
+
+    q1, q2 = decision_model.get("q1") or {}, decision_model.get("q2") or {}
+    return {
+        "experiment": "board_lora_gpt2",
+        "activation_space": "raw_activations",
+        "representation": BOARD_LORA_REPRESENTATION,
+        "run": run_directory.name,
+        "topology": topology,
+        "method": parsed["method"],
+        "seed": int(parsed["seed"]),
+        "board_size": board_size,
+        "steps": steps,
+        "sites": list(sites),
+        "site_labels": {site: BOARD_LORA_SITE_LABELS.get(site, site) for site in sites},
+        "primary_site": BOARD_LORA_PRIMARY_SITE,
+        "edges": [list(edge) for edge in list_undirected_edges(topology, board_size)],
+        "seam_edges": [list(edge) for edge in list_seam_crossing_edges(topology, board_size)],
+        "held_out_edges": metadata.get("held_out_undirected_edges", []),
+        "formation_step": q2.get("formation_step"),  # at L7 (pre-registration 10 Q2)
+        "accuracy_step": q2.get("accuracy_step"),
+        "summary": {"valid": decision_model.get("valid"), "selected_at_l7_final": q1.get("selected"),
+                    "seam_selected_at_l7_final": q1.get("seam_selected"), "argmax_class_at_l7_final": q1.get("argmax_class")},
+        "alignment": "each checkpoint embedded on its own (seed 0), Procrustes-aligned to the previous checkpoint",
+        "metrics": [step_metrics(index, step) for index, step in enumerate(steps)],
+        "metrics_by_site": metrics_by_site,
         "embeddings": embeddings,
     }

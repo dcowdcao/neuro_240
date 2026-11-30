@@ -212,6 +212,9 @@ def render_gate_video(payload: dict, concept: str, output_path: Path, view: str 
 
 # --------------------------------------------------------------------------- board videos
 
+BOARD_LORA_METHOD_NAMES = {"lora16": "LoRA rank 16", "full": "full fine-tuning"}
+
+
 def board_node_colors(board_size: int) -> np.ndarray:
     """Hue = column (cyclic), brightness = row: every square has its own colour."""
     colors = []
@@ -223,6 +226,8 @@ def board_node_colors(board_size: int) -> np.ndarray:
 
 def render_board_video(payload: dict, output_path: Path, methods=("pca", "mds", "umap"), fps: int = 16,
                        hold_frames: int = 3, tween_frames: int = 5) -> Path:
+    """Board models from scratch (pre-registrations 02 / 07) and board walks fine-tuned into GPT-2 small (10,
+    experiment "board_lora_gpt2": rows = embedding, L7, L11; the chart's RSA is at L7, the pre-registered site)."""
     steps, sites, board_size = payload["steps"], payload["sites"], payload["board_size"]
     colors = board_node_colors(board_size)
     seam = {tuple(edge) for edge in payload["seam_edges"]}
@@ -230,18 +235,28 @@ def render_board_video(payload: dict, output_path: Path, methods=("pca", "mds", 
     normal_edges = [edge for edge in edges if edge not in seam]
     seam_edges = [edge for edge in edges if edge in seam]
 
+    map_forcing = payload.get("experiment") == "board_map_forcing"
+    on_gpt2 = payload.get("experiment") == "board_lora_gpt2"
     figure = plt.figure(figsize=(16, 10), dpi=100)
     grid = figure.add_gridspec(len(sites) + 1, len(methods) + 1, height_ratios=[1] * len(sites) + [0.75],
                                width_ratios=[1] * len(methods) + [0.55], hspace=0.22, wspace=0.06,
-                               left=0.06, right=0.97, top=0.89, bottom=0.05)
+                               left=0.06, right=0.97, top=0.875 if on_gpt2 else 0.89, bottom=0.05)
     topology = payload["topology"].replace("_", " ")
-    map_forcing = payload.get("experiment") == "board_map_forcing"
-    figure.suptitle(f"{'Map-forcing board model' if map_forcing else 'Board model'} · {topology} · seed {payload['seed']} · "
-                    "RAW activations of the 64 squares", fontsize=14 if map_forcing else 15, fontweight="bold",
-                    x=0.06, ha="left", y=0.975)
-    figure.text(0.06, 0.93, ("Map-forcing: in training each square along a walk was hidden with probability 0.5. " if map_forcing else "")
-                + "Each checkpoint embedded on its own, aligned to the previous one. Grey lines = board moves; "
-                "dashed = seam (glued) moves.\n" + INTERPOLATION_NOTE, fontsize=9, color="#5f6368", va="center")
+    if on_gpt2:
+        method = BOARD_LORA_METHOD_NAMES.get(payload["method"], payload["method"])
+        figure.suptitle(f"GPT-2 small, {method} · {topology} · seed {payload['seed']} · RAW activations of the 64 squares",
+                        fontsize=14, fontweight="bold", x=0.06, ha="left", y=0.975)
+        figure.text(0.06, 0.932, "Fine-tuned on the map-forcing walks (each square along a walk hidden with probability 0.5), "
+                    "64 new square tokens; each square = its mean residual vector over the validation walks.\n"
+                    "Each checkpoint embedded on its own, aligned to the previous one. Grey lines = board moves; dashed = "
+                    "seam (glued) moves.\n" + INTERPOLATION_NOTE, fontsize=9, color="#5f6368", va="center")
+    else:
+        figure.suptitle(f"{'Map-forcing board model' if map_forcing else 'Board model'} · {topology} · seed {payload['seed']} · "
+                        "RAW activations of the 64 squares", fontsize=14 if map_forcing else 15, fontweight="bold",
+                        x=0.06, ha="left", y=0.975)
+        figure.text(0.06, 0.93, ("Map-forcing: in training each square along a walk was hidden with probability 0.5. " if map_forcing else "")
+                    + "Each checkpoint embedded on its own, aligned to the previous one. Grey lines = board moves; "
+                    "dashed = seam (glued) moves.\n" + INTERPOLATION_NOTE, fontsize=9, color="#5f6368", va="center")
     step_text = figure.text(0.97, 0.975, "", fontsize=15, ha="right", fontweight="bold")
 
     artists = []
@@ -257,7 +272,8 @@ def render_board_video(payload: dict, output_path: Path, methods=("pca", "mds", 
             if row == 0:
                 axis.set_title(METHOD_TITLES[method], fontsize=13, fontweight="bold")
             if column == 0:
-                axis.set_ylabel(payload["site_labels"][site], fontsize=11)
+                pre_registered = on_gpt2 and site == payload.get("primary_site")
+                axis.set_ylabel(payload["site_labels"][site] + (" (pre-registered)" if pre_registered else ""), fontsize=11)
             normal = LineCollection([], colors="#c4c9cf", linewidths=0.6, zorder=1)
             seam_lines = LineCollection([], colors="#3c4043", linewidths=1.0, linestyles="--", zorder=2)
             axis.add_collection(normal)
@@ -278,9 +294,12 @@ def render_board_video(payload: dict, output_path: Path, methods=("pca", "mds", 
     metrics = payload["metrics"]
     series = [("accuracy, seen moves", [m["validation_accuracy"] for m in metrics]),
               ("accuracy, held-out moves", [m["held_out_accuracy"] for m in metrics]),
-              ("own-board RSA ρ (embedding)", [m["rho_own_board"] for m in metrics])]
+              (f"own-board RSA ρ ({'L7' if on_gpt2 else 'embedding'})", [m["rho_own_board"] for m in metrics])]
+    if on_gpt2:
+        series[1] = ("accuracy, held-out moves (final-move test)", series[1][1])
     chart = figure.add_subplot(grid[len(sites), :len(methods)])
-    events = [("90% accuracy", payload.get("accuracy_step")), ("map formed", payload.get("formation_step"))]
+    events = [("90% accuracy", payload.get("accuracy_step")),
+              ("map formed at L7" if on_gpt2 else "map formed", payload.get("formation_step"))]
     marker = _metric_chart(chart, steps, series, events, "training step (log scale after 100)", log_x=True)
 
     schedule = frame_schedule(len(steps), hold_frames, tween_frames)

@@ -14,9 +14,13 @@ Usage:
       --experiment board_map_forcing     (pre-registration 07; reads its own per-model summaries by default)
   .venv/bin/python scripts/export_manifold_trajectories.py --modular-arithmetic-run-directory data/modular_arithmetic_runs/main__*
       (pre-registration 04; the 19 anchor geometry files of each run)
+  .venv/bin/python scripts/export_manifold_trajectories.py --board-lora-run-directory data/board_lora_runs/lean__* \
+      [--board-lora-decision results/board_lora_decision/decision.json]
+      (pre-registration 10: GPT-2 small fine-tuned on the board walks; embedding, L7 and L11)
 Several runs may be given to one flag; --workers N exports them in N processes. --skip-existing skips runs whose JSON
 already exists.
-Output: results/manifold_trajectories/{gate,gate_dense_timing,board,board_map_forcing,modular_arithmetic}/<run>.json
+Output: results/manifold_trajectories/{gate,gate_dense_timing,board,board_map_forcing,modular_arithmetic,
+        board_lora_gpt2}/<run>.json
 """
 
 from __future__ import annotations
@@ -31,6 +35,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
 from src.analysis.manifold_trajectory_export import (  # noqa: E402
+    export_board_lora_run,
     export_board_run,
     export_gate_run,
     export_modular_arithmetic_run,
@@ -64,6 +69,12 @@ def export_one(kind: str, target: str, args: argparse.Namespace) -> str:
             return f"[export-manifold-trajectories] exists, skipped {output}"
         summary_directory = args.board_summary or BOARD_SUMMARY_DEFAULTS[args.experiment]
         payload = export_board_run(run, summary_directory / f"{run.name}.json", experiment=args.experiment)
+    elif kind == "board_lora":
+        run = Path(target)
+        output = args.output_root / "board_lora_gpt2" / f"{run.name}.json"
+        if args.skip_existing and output.exists():
+            return f"[export-manifold-trajectories] exists, skipped {output}"
+        payload = export_board_lora_run(run, args.board_lora_decision)
     else:
         run = Path(target)
         output = args.output_root / "modular_arithmetic" / f"{run.name}.json"
@@ -81,6 +92,7 @@ def main() -> None:
     group.add_argument("--gate-run", nargs="+")
     group.add_argument("--board-run-directory", nargs="+", type=Path)
     group.add_argument("--modular-arithmetic-run-directory", nargs="+", type=Path)
+    group.add_argument("--board-lora-run-directory", nargs="+", type=Path)
     parser.add_argument("--geometry-cache", type=Path, default=None,
                         help="gate geometry files (default: results/gate_geometry_cache, or the dense-timing layer-7 cache)")
     parser.add_argument("--synced-runs", type=Path, default=REPO_ROOT / "data/gate_runs")
@@ -88,6 +100,8 @@ def main() -> None:
                         help="per-model summaries (default: the experiment's preregistered_summary/per_model)")
     parser.add_argument("--experiment", choices=sorted(BOARD_SUMMARY_DEFAULTS), default="board",
                         help="board experiment = output folder (board: pre-registration 02; board_map_forcing: 07)")
+    parser.add_argument("--board-lora-decision", type=Path, default=REPO_ROOT / "results/board_lora_decision/decision.json",
+                        help="pre-registration 10 decision.json (pre-registered selection tests at L7 / the embedding)")
     parser.add_argument("--output-root", type=Path, default=REPO_ROOT / "results/manifold_trajectories")
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--skip-existing", action="store_true")
@@ -97,6 +111,8 @@ def main() -> None:
         jobs = [("gate", name) for name in args.gate_run]
     elif args.board_run_directory:
         jobs = [("board", str(path)) for path in args.board_run_directory]
+    elif args.board_lora_run_directory:
+        jobs = [("board_lora", str(path)) for path in args.board_lora_run_directory if path.is_dir()]
     else:
         jobs = [("modular_arithmetic", str(path)) for path in args.modular_arithmetic_run_directory if path.is_dir()]
     if args.workers <= 1 or len(jobs) == 1:
