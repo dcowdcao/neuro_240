@@ -2,6 +2,9 @@
 
 Budget: **~$250 total Modal spend; it cannot be refilled.** Every Modal launch needs an explicit "go" from
 David first. Rule: if a run costs more than 2× its estimate, stop and report.
+**GPU concurrency limit: at most 10 GPUs running at once, account-wide** (every app and every session combined,
+incl. the Pythia-160m work). Keep launchers' `max_containers` so that concurrent launches sum to <= 10; jobs beyond the
+limit queue (not billed), so stagger launches and plan wall-clock time accordingly.
 
 "Actual cost" is copied from the Modal dashboard (Usage page). It is never estimated or back-filled.
 Local CPU/MPS runs on David's laptop are logged too, at $0, so every result can be traced to a run.
@@ -15,6 +18,7 @@ Hard rule, unchanged: any run costing more than 2× its estimate → stop and te
 | `counterfactual` | More counterfactual experiments (priority 3) | ~$20 | $40 | not started |
 | `board` | Board toy models + interventions (priorities 2, 4) | $0 (laptop) | $15 (optional Modal speed-up) | not started |
 | `sae_bsf` | SAE/BSF, tier B+ (priority 5; raised from tier B by David, 2026-11-29) | ~$15 | $25 | not started |
+| `pythia_sae_bsf` | SAE/BSF at all 154 Pythia-160m checkpoints, L7 (pre-registration 06; David said go on 2026-11-29 after an estimate of $20-26, up to $38 if early checkpoints need more) | ~$32 typical ($26-43 depending on the selected sparsity; cost model in `src/featurizers/pythia_modal_launch_plan.py`) | $70 (raised from $40 by David on 2026-11-29, after the revised estimate of $26-43 typical and $48-69 worst case: "thats okay, run it on modal") | not started |
 | `smoke` | Timing runs / smoke tests | ~$2 | $5 | not started |
 | | **Reserve (do not touch without asking)** | **≥ $150** | | |
 
@@ -37,3 +41,4 @@ with the dashboard number once it is available. Until then the guard counts the 
 | 2026-11-29 | smoke | SAE/BSF timing: 2 job(s), jobs=(all) | Modal / A100-40GB (2 cores, 16 GiB) + CPU containers | about 7 min (GPU) + CPU metrics job | $0.66 | $0.25 (`modal billing report`, app ap-jksZ5HFrM8p7AaYbHEjDgQ; recheck after the billing hour closes) | $17.52 | est. = worst case = sum of job timeouts (typical $0.31); launch record results/featurizers_gpt2_launch_records/20261129T192240Z_TIMING_RUN.json; commit 4f969a3 |
 | 2026-11-29 | sae_bsf | SAE/BSF preregistered: 1 job(s), jobs=G1_sweep | Modal / A100-40GB (2 cores, 16 GiB) + CPU containers | 6 fits, about 46 min (A100) | $3.02 | $1.77 (`modal billing report`, app ap-wkk4XH8g4i68NNjT2yqg5E) | $19.40 (billing total incl. smoke rows) | est. = worst case = sum of job timeouts (typical $1.91); launch record results/featurizers_gpt2_launch_records/20261129T193610Z.json; commit f360442 |
 | 2026-11-29 | smoke | pre-reg 04 SMOKE TEST: 2 run(s), only=(default) | Modal / A100 | about 1 min per run (2 runs) | $0.21 | $0.07 (`modal billing report`, app ap-0IhBm1hBvM3JdbjM2cfxET) | $17.66 | est. = worst case (typical $0.21); launch record results/modular_arithmetic_launch_records/20261129T193650Z_SMOKE_TEST.json; commit f360442 |
+| 2026-11-29 | sae_bsf | SAE/BSF preregistered: 23 job(s), jobs=(all) | Modal / A100-40GB (2 cores, 16 GiB) + CPU containers | pending | $20.40 | pending | pending | est. = worst case = sum of job timeouts (typical $12.41); launch record results/featurizers_gpt2_launch_records/20261130T011524Z.json; commit f6001cc |
