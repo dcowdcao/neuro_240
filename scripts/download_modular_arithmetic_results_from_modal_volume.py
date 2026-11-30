@@ -129,9 +129,12 @@ def _sha256(path: Path) -> str:
 
 
 def download(volume, local_root: Path = LOCAL_ROOT, remote_root: str = REMOTE_ROOT, all_geometry: bool = False,
-             include_weights: bool = False, force: bool = False, grid_path: Path | None = None) -> dict:
+             include_weights: bool = False, force: bool = False, grid_path: Path | None = None,
+             skip_existing: bool = False) -> dict:
+    """skip_existing: keep a local file whose size equals the volume's (e.g. adding --all-geometry to an anchors-only
+    download fetches only the 27 missing checkpoints per run); it is still hashed into the manifest."""
     local_root = Path(local_root)
-    if local_root.exists() and any(local_root.iterdir()) and not force:
+    if local_root.exists() and any(local_root.iterdir()) and not (force or skip_existing):
         raise SystemExit(f"Refusing: {local_root} is not empty (pass --force to overwrite with the volume's files)")
     expected = expected_runs(grid_path)
     planned, skipped, problems = plan_downloads(volume.listdir(remote_root, recursive=True), expected, remote_root,
@@ -144,11 +147,14 @@ def download(volume, local_root: Path = LOCAL_ROOT, remote_root: str = REMOTE_RO
     for item in planned:
         target = local_root / item["relative"]
         target.parent.mkdir(parents=True, exist_ok=True)
-        partial = target.with_name(target.name + ".partial")
-        with open(partial, "wb") as handle:
-            for chunk in volume.read_file(item["remote"]):
-                handle.write(chunk)
-        partial.replace(target)
+        if skip_existing and target.exists() and item["bytes"] is not None and target.stat().st_size == item["bytes"]:
+            counts["kept_existing"] = counts.get("kept_existing", 0) + 1
+        else:
+            partial = target.with_name(target.name + ".partial")
+            with open(partial, "wb") as handle:
+                for chunk in volume.read_file(item["remote"]):
+                    handle.write(chunk)
+            partial.replace(target)
         counts[item["category"]] = counts.get(item["category"], 0) + 1
         manifest.append({"path": item["relative"], "category": item["category"], "bytes": target.stat().st_size,
                          "sha256": _sha256(target)})
@@ -168,12 +174,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--all-geometry", action="store_true", help="all 46 geometry files, not only the 19 anchors")
     parser.add_argument("--include-weights", action="store_true", help="also copy checkpoint_weights/ (large)")
     parser.add_argument("--force", action="store_true", help="overwrite a non-empty --local-root")
+    parser.add_argument("--skip-existing", action="store_true",
+                        help="keep local files whose size matches the volume's (only the missing files are copied)")
     args = parser.parse_args(argv)
     import modal
 
     volume = modal.Volume.from_name(VOLUME_NAME)
     try:
-        outcome = download(volume, args.local_root, args.remote_root, args.all_geometry, args.include_weights, args.force)
+        outcome = download(volume, args.local_root, args.remote_root, args.all_geometry, args.include_weights, args.force,
+                           skip_existing=args.skip_existing)
     except SystemExit as refusal:
         print(refusal, file=sys.stderr)
         return 2
