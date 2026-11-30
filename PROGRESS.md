@@ -51,6 +51,19 @@ Write-up: `docs/findings/08_pythia_forms_the_month_circle_early_and_the_sae_trac
   Report and figures: `results/featurizers_pythia_160m_decision/`.
 - Nothing from this work is running on Modal. All fits, states and manifold points are on the Volume under
   `featurizers_pythia_160m/`.
+- **Saved for reuse (checked 2026-11-30):**
+  - SAE / BSF weights at every checkpoint: 344 files (36 MiB each, 12 GB) on the Modal Volume `neuro240-results`
+    under `featurizers_pythia_160m/featurizer_states/<label>.pt`, one per fit in `results/featurizers_pythia_160m/fits/`
+    (labels `chain__step<NNNNNN>__<kind>`, `step143000__<kind>__l<l>__seed<s>`, `cold__…`, `null__…`). A second,
+    size-checked copy is on David's laptop in `neuro_240_pythia_campaign/featurizer_states_download/` (not in git).
+    Load with `load_featurizer_from_state(torch.load(path, weights_only=False), device)`.
+  - The month / day points each featurizer was scored on: `featurizers_pythia_160m/manifold_points/step<NNNNNN>.npz`
+    on the Volume; token sets in `featurizers_pythia_160m/token_sets.npz`.
+  - Concept activations at all 13 sites and 154 checkpoints (4.4 GB): on the laptop in
+    `neuro_240_pythia_campaign/results/pythia_160m_pretraining_calendar_circles/checkpoint_activations/` and on the
+    Volume under `pythia_160m_pretraining_calendar_circles/checkpoint_activations/`.
+  - The Pythia model checkpoints themselves are not copied: they are public on Hugging Face
+    (`EleutherAI/pythia-160m`, revisions `step<N>`).
 - Open: two pre-registrations are numbered 05 (`05_pythia_calendar_circle_formation.md`, `05_board_map_forcing.md`);
   PolyPythia seed replication is not run.
 
