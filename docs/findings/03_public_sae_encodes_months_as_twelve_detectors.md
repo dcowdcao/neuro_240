@@ -41,3 +41,15 @@ weakly and unselectively on our day prompts.
   units per token, more training data), so this does not say which factor produces the detector features.
 - "Preserved" uses the pre-registered circle test (C1 + C2 + C3) on restricted reconstructions; rho_cyc alone changes
   little for our featurizers.
+
+## Addendum (2026-11-29): correction from the exploratory sparsity check
+`scripts/exploratory/featurizer_sparsity_check.py` (greedy capture extended to 256 units; output
+`results/exploratory/featurizer_sparsity_check.json`) changes one statement above. Our featurizers do not "spread the
+months over more than 64 units": their **statistical capture plateaus below 90% however many units are allowed**
+(months, seed 0: SAE 0.80 / 0.84 / 0.87 and BSF 0.67 / 0.80 / 0.82 at 24 / 48 / 96 active dimensions). The plateau
+tracks how well each featurizer reconstructs the concept tokens at all (unexplained variance on month prompts 0.47 /
+0.37 / 0.31 for the SAE, 0.69 / 0.50 / 0.42 for the BSF), so the ceiling reflects poor modelling of month activations
+(month names are about 0.15% of the OpenWebText training tokens), not dilution across units. Sparsity alone does not
+produce month detectors (our SAE's selectivity 0.36 -> 0.58 from 96 to 24 active, vs 1.00 for the public SAE).
+Sparser SAEs keep the circle better (24 active: preserved in every variant); the BSF at 48 active preserves it in
+every variant with month-specific blocks (selectivity 0.72) and 90% geometric capture in 36 blocks.
