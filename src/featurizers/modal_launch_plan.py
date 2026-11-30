@@ -172,12 +172,15 @@ class FeaturizerJob:
     gate_run: str | None = None
     links: tuple[ChainLink, ...] = ()
     smoke_test: bool = False
+    config_ids: tuple[str, ...] = ()  # pre-registration 08 jobs: the configurations they fit / analyse
 
     def to_dict(self) -> dict:
         return dataclasses.asdict(self)
 
     @property
     def num_fits(self) -> int:
+        if self.operation in ("p08_fit", "p08_links"):
+            return len(self.config_ids)
         if self.operation == "sweep":
             return len(self.active_blocks_grid) * len(KINDS)
         if self.operation == "seeds":
@@ -344,9 +347,14 @@ class VolumeState:
     metric_labels: frozenset = frozenset()  # manifold_metrics/<label>.json
     gate_checkpoint_dirs: frozenset = frozenset()  # volume-relative gate checkpoint dirs that exist
     geometry_labels: frozenset = frozenset()  # featurizer_space_geometry/<label>.npz
+    swap_labels: frozenset = frozenset()  # swap_metrics/<label>.json (pre-registration 08)
 
 
 def job_complete(job: FeaturizerJob, state: VolumeState) -> bool:
+    if job.operation.startswith("p08_"):
+        from src.featurizers.prereg08_plan import job_complete as prereg08_job_complete
+
+        return prereg08_job_complete(job, state)
     level = state.selected_active_blocks
     if job.operation.startswith("timing") or level is None:
         return False
@@ -360,6 +368,10 @@ def job_complete(job: FeaturizerJob, state: VolumeState) -> bool:
 
 
 def required_gate_checkpoint_dirs(job: FeaturizerJob) -> list[str]:
+    if job.operation.startswith("p08_"):
+        from src.featurizers.prereg08_plan import required_gate_checkpoint_dirs as prereg08_dirs
+
+        return prereg08_dirs(job)
     if job.operation == "timing_gpu":
         return list(TIMING_GATE_CHECKPOINTS.values())
     if job.operation in ("chain_fits", "chain_metrics", FSG_OPERATION) and not job.smoke_test:
@@ -517,6 +529,10 @@ def _gpu_model_stage_seconds(profile: TimingProfile, model_type: str) -> float:
 
 
 def job_typical_seconds(job: FeaturizerJob, profile: TimingProfile) -> float:
+    if job.operation.startswith("p08_"):
+        from src.featurizers.prereg08_plan import job_typical_seconds as prereg08_seconds
+
+        return prereg08_seconds(job, profile)
     if job.smoke_test:
         return float(SMOKE_JOB_TYPICAL_SECONDS)
     if job.operation in TIMING_TYPICAL_SECONDS:
@@ -558,6 +574,10 @@ def predicted_timing_checkpoint_stage_seconds(profile: TimingProfile, model_type
 
 def job_timeout_seconds(job: FeaturizerJob, profile: TimingProfile) -> int:
     """The Modal timeout of the job = its worst case (smoke and timing jobs: fixed caps)."""
+    if job.operation.startswith("p08_"):
+        from src.featurizers.prereg08_plan import job_timeout_seconds as prereg08_timeout
+
+        return prereg08_timeout(job, profile)
     if job.smoke_test:
         return SMOKE_JOB_TIMEOUT_SECONDS
     if job.operation in TIMING_TIMEOUT_SECONDS:

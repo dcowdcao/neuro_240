@@ -22,6 +22,10 @@ timing run's measured profile exists (results/featurizers_gpt2_timing/timing_run
   .venv/bin/modal run modal_apps/run_featurizers_on_modal.py --jobs 'G3_*'
   .venv/bin/modal run modal_apps/run_featurizers_on_modal.py --jobs 'G5_*,NC_*,G6_*'   # chains, then their metrics
   .venv/bin/modal run modal_apps/run_featurizers_on_modal.py --jobs 'FSG__*'   # section 4.5 swap inputs (CPU only)
+  # pre-registration 08 (featurizer training improvements; src/featurizers/prereg08_plan.py):
+  .venv/bin/modal run modal_apps/run_featurizers_on_modal.py --experiment prereg08 --smoke-test
+  .venv/bin/modal run modal_apps/run_featurizers_on_modal.py --experiment prereg08 --jobs 'P08_*'      # stage 1
+  .venv/bin/modal run modal_apps/run_featurizers_on_modal.py --experiment prereg08 --p08-winner <id> --jobs 'P08S2_*'
   .venv/bin/python -c "from modal_apps.run_featurizers_on_modal import dry_estimate; dry_estimate('G1_sweep')"
 
 Jobs, cost model and refusal rules: src/featurizers/modal_launch_plan.py. Training and metrics: the stages of
@@ -435,9 +439,48 @@ def _op_featurizer_space_geometry(job: dict, provenance: dict) -> dict:
     return {"status": "completed", "links": written}
 
 
+def _p08_arguments(job: dict, stage: str, *cli: str):
+    """The pre-registration 08 script's parser (pre-registration 03's recipe defaults) for one stage."""
+    import scripts.train_featurizer_configurations_on_gpt2 as p08
+    from src.featurizers.prereg08_plan import PREREG03_OUTPUT_DIR
+
+    arguments = ["--stage", stage, "--output-dir", str(_output_dir(job)), "--prereg03-dir", f"{RESULTS_MOUNT}/{PREREG03_OUTPUT_DIR}", *cli]
+    args = p08.build_argument_parser().parse_args(arguments + (["--smoke-test"] if job["smoke_test"] else []))
+    p08.finalize_arguments(args)
+    args.on_output_written = results_volume.commit
+    return p08, args
+
+
+def _op_p08(job: dict, provenance: dict) -> dict:
+    """Pre-registration 08 jobs: tokens (stage 2), fit, metrics (CPU), link-fits (GPU) and swap (CPU) per checkpoint."""
+    import scripts.train_featurizers_on_gpt2 as prereg03_script
+
+    stage = {"p08_tokens": "tokens", "p08_fit": "fit", "p08_metrics": "metrics", "p08_links": "link-fits", "p08_swap": "swap"}[job["operation"]]
+    ids = ["--config-ids", *job["config_ids"]] if job["config_ids"] and stage != "tokens" else []
+    if job["smoke_test"] and stage == "fit":
+        _remove_scratch_output_dir(job)
+    seconds = {}
+    if stage in ("link-fits", "swap"):
+        for link in job["links"]:
+            directory = Path(RESULTS_MOUNT) / link["checkpoint_dir"]
+            if job["smoke_test"] and not directory.exists():
+                prereg03_script.write_smoke_checkpoint(_output_dir(job))
+                results_volume.commit()
+            if not directory.is_dir():
+                raise FileNotFoundError(f"gate checkpoint {directory} is missing")
+            p08, args = _p08_arguments(job, stage, *ids, "--checkpoint-dir", str(directory), "--gate-run", link["label_template"],
+                                       "--step", str(link["step"]), "--run-record-tag", f"{job['job_id']}__link{link['index']}")
+            seconds[link["label_template"]] = p08.run_prereg08_stage(args, provenance, stage)["seconds"]
+    else:
+        p08, args = _p08_arguments(job, stage, *ids, "--run-record-tag", job["job_id"])
+        seconds[stage] = p08.run_prereg08_stage(args, provenance, stage)["seconds"]
+    return {"status": "completed", "stage_seconds": seconds}
+
+
 OPERATIONS = {"sweep": _op_sweep, "seeds": _op_seeds, "manifold": _op_manifold, "chain_fits": _op_chain_fits,
               "chain_metrics": _op_chain_metrics, "featurizer_space_geometry": _op_featurizer_space_geometry,
-              "timing_gpu": _op_timing_gpu, "timing_cpu": _op_timing_cpu}
+              "timing_gpu": _op_timing_gpu, "timing_cpu": _op_timing_cpu,
+              **{operation: _op_p08 for operation in ("p08_tokens", "p08_fit", "p08_metrics", "p08_links", "p08_swap")}}
 
 
 def _run_featurizer_job_in_container(job: dict, provenance: dict) -> dict:
@@ -506,11 +549,39 @@ def load_timing_profile(path: str | Path | None, required: bool):
     return extrapolated_timing_profile()
 
 
-def launch_catalog(smoke_test: bool, timing_run: bool):
+EXPERIMENTS = ("prereg03", "prereg08")
+PREREG08_DECISION_PATH = REPO_ROOT / "results" / "featurizer_improvements_decision" / "decision.json"
+
+
+def prereg08_stage1_winner(decision_path: Path = PREREG08_DECISION_PATH) -> str | None:
+    """The stage-2 configuration chosen by the committed stage-1 decision (scripts/decide_featurizer_improvements_outcome.py)."""
+    if not Path(decision_path).exists():
+        return None
+    return json.loads(Path(decision_path).read_text()).get("stage2", {}).get("winner_config_id")
+
+
+def launch_catalog(smoke_test: bool, timing_run: bool, experiment: str = "prereg03", p08_winner: str = "",
+                   decision_path: Path = PREREG08_DECISION_PATH):
     from src.featurizers.modal_launch_plan import preregistered_jobs, smoke_test_jobs, timing_run_jobs
 
     if smoke_test and timing_run:
         raise SystemExit("--smoke-test and --timing-run are separate launches")
+    if experiment not in EXPERIMENTS:
+        raise SystemExit(f"--experiment must be one of {EXPERIMENTS}")
+    if experiment == "prereg08":
+        from src.featurizers.prereg08_plan import prereg08_jobs, prereg08_stage2_jobs
+
+        if timing_run:
+            raise SystemExit("pre-registration 08 uses the committed timing run; --timing-run does not apply")
+        if smoke_test or not p08_winner:
+            return prereg08_jobs(smoke=smoke_test)
+        decided = prereg08_stage1_winner(decision_path)
+        if decided != p08_winner:  # stage 2 refits the winner of the PRE-REGISTERED stage-1 table, nothing else
+            raise SystemExit(f"Refusing stage 2: --p08-winner {p08_winner!r} is not the committed stage-1 decision's winner "
+                             f"({decided!r} in {decision_path})")
+        return prereg08_jobs() + prereg08_stage2_jobs(p08_winner)
+    if p08_winner:
+        raise SystemExit("--p08-winner applies to --experiment prereg08 only")
     return timing_run_jobs() if timing_run else smoke_test_jobs() if smoke_test else preregistered_jobs()
 
 
@@ -528,7 +599,8 @@ class PreparedLaunch:
 
 def prepare_launch(*, jobs: str, smoke_test: bool, timing_run: bool, timing_profile_path: str | None,
                    read_volume_state, provenance: dict, confirm_estimate_usd: float,
-                   ledger_path: Path | None = None, out=print) -> PreparedLaunch:
+                   ledger_path: Path | None = None, out=print, experiment: str = "prereg03", p08_winner: str = "",
+                   decision_path: Path = PREREG08_DECISION_PATH) -> PreparedLaunch:
     """Everything before the first Modal job, with injected I/O (tests fake the volume, provenance and ledger).
     Prints the estimate, then refuses (SystemExit) on: unordered jobs or missing checkpoints, a dirty tree
     (non-smoke), the budget guard, or a confirmation that differs from the worst-case total."""
@@ -540,7 +612,7 @@ def prepare_launch(*, jobs: str, smoke_test: bool, timing_run: bool, timing_prof
     from src.utils.run_provenance import require_clean_tree_unless_smoke_test
 
     mode = "timing" if timing_run else "smoke" if smoke_test else "preregistered"
-    catalog = launch_catalog(smoke_test, timing_run)
+    catalog = launch_catalog(smoke_test, timing_run, experiment, p08_winner, decision_path)
     if timing_run and jobs.strip():
         raise SystemExit("--timing-run launches both timing jobs; --jobs does not apply")
     selected = select_jobs(catalog, jobs)
@@ -585,7 +657,8 @@ def prepare_launch(*, jobs: str, smoke_test: bool, timing_run: bool, timing_prof
 
 
 def dry_estimate(jobs: str = "", smoke_test: bool = False, timing_run: bool = False,
-                 timing_profile_path: str | None = DEFAULT_TIMING_PROFILE_PATH, volume_state=None) -> dict:
+                 timing_profile_path: str | None = DEFAULT_TIMING_PROFILE_PATH, volume_state=None,
+                 experiment: str = "prereg03", p08_winner: str = "") -> dict:
     """Print the estimate the launcher would print (no Modal call, no ledger or record write). The volume is
     assumed empty except for the gate checkpoints (pass a VolumeState to change that); order problems are
     printed, not raised. Uses the measured profile if it exists, else the section 6.2 extrapolation."""
@@ -594,7 +667,12 @@ def dry_estimate(jobs: str = "", smoke_test: bool = False, timing_run: bool = Fa
         total_usd,
     )
 
-    catalog = launch_catalog(smoke_test, timing_run)
+    if experiment == "prereg08" and p08_winner:  # a dry estimate may price any candidate's stage 2
+        from src.featurizers.prereg08_plan import prereg08_jobs, prereg08_stage2_jobs
+
+        catalog = prereg08_jobs() + prereg08_stage2_jobs(p08_winner)
+    else:
+        catalog = launch_catalog(smoke_test, timing_run, experiment)
     selected = select_jobs(catalog, "" if timing_run else jobs)
     profile = load_timing_profile(timing_profile_path, required=False)
     if volume_state is None:
@@ -644,11 +722,12 @@ def _read_volume_state_from_volume(output_dir: str, gate_checkpoint_dirs: list[s
     fits = {Path(n).stem for n in names(f"{output_dir}/fits") if n.endswith(".json")}
     metrics = {Path(n).stem for n in names(f"{output_dir}/manifold_metrics") if n.endswith(".json")}
     geometry = {Path(n).stem for n in names(f"{output_dir}/featurizer_space_geometry") if n.endswith(".npz")}
+    swaps = {Path(n).stem for n in names(f"{output_dir}/swap_metrics") if n.endswith(".json")}
     present = set()
     for parent in sorted({str(Path(d).parent) for d in gate_checkpoint_dirs}):
         present |= {f"{parent}/{name}" for name in names(parent)}
     return VolumeState(selected, frozenset(states & fits), frozenset(metrics),
-                       frozenset(d for d in gate_checkpoint_dirs if d in present), frozenset(geometry))
+                       frozenset(d for d in gate_checkpoint_dirs if d in present), frozenset(geometry), frozenset(swaps))
 
 
 # ----------------------------------------------------------------------------------------- local entrypoint
@@ -718,7 +797,8 @@ def _write_timing_profile(results: list[dict], provenance: dict, record_path: Pa
 
 @app.local_entrypoint()
 def main(jobs: str = "", smoke_test: bool = False, timing_run: bool = False,
-         timing_profile: str = DEFAULT_TIMING_PROFILE_PATH, confirm_estimate_usd: float = 0.0) -> None:
+         timing_profile: str = DEFAULT_TIMING_PROFILE_PATH, confirm_estimate_usd: float = 0.0,
+         experiment: str = "prereg03", p08_winner: str = "") -> None:
     from src.featurizers.modal_launch_plan import GPU_CONTAINER, CPU_CONTAINER
     from src.utils.modal_budget_guard import append_pending_launch_row
     from src.utils.run_provenance import collect_run_provenance
@@ -726,13 +806,14 @@ def main(jobs: str = "", smoke_test: bool = False, timing_run: bool = False,
     provenance = collect_run_provenance()
     prepared = prepare_launch(jobs=jobs, smoke_test=smoke_test, timing_run=timing_run, timing_profile_path=timing_profile,
                               read_volume_state=_read_volume_state_from_volume, provenance=provenance,
-                              confirm_estimate_usd=confirm_estimate_usd)
+                              confirm_estimate_usd=confirm_estimate_usd, experiment=experiment, p08_winner=p08_winner)
     timestamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     suffix = {"smoke": "_SMOKE_TEST", "timing": "_TIMING_RUN"}.get(prepared.mode, "")
     LAUNCH_RECORDS_DIR.mkdir(parents=True, exist_ok=True)
     record_path = LAUNCH_RECORDS_DIR / f"{timestamp}{suffix}.json"
     record = {
-        "app": APP_NAME, "mode": prepared.mode, "jobs_pattern": jobs, "results_volume": RESULTS_VOLUME_NAME,
+        "app": APP_NAME, "mode": prepared.mode, "experiment": experiment, "p08_winner": p08_winner or None,
+        "jobs_pattern": jobs, "results_volume": RESULTS_VOLUME_NAME,
         "containers": {"gpu": dataclasses.asdict(GPU_CONTAINER), "cpu": dataclasses.asdict(CPU_CONTAINER)},
         "usd_per_second": {"gpu": GPU_CONTAINER.usd_per_second, "cpu": CPU_CONTAINER.usd_per_second},
         "budget_item": prepared.budget_item, "estimated_worst_case_total_usd": prepared.worst_case_usd,
@@ -748,7 +829,7 @@ def main(jobs: str = "", smoke_test: bool = False, timing_run: bool = False,
     record_path.write_text(json.dumps(record, indent=2))
     ledger_row = append_pending_launch_row(
         prepared.budget_item,
-        what_ran=f"SAE/BSF {prepared.mode}: {len(prepared.estimates)} job(s), jobs={jobs or '(all)'}",
+        what_ran=f"SAE/BSF {experiment} {prepared.mode}: {len(prepared.estimates)} job(s), jobs={jobs or '(all)'}",
         where_gpu=f"Modal / A100-40GB ({GPU_CONTAINER.cpu_cores:g} cores, {GPU_CONTAINER.memory_gib} GiB) + CPU containers",
         estimated_cost_usd=prepared.worst_case_usd,  # worst case, so the pending row reserves the maximum
         notes=f"est. = worst case = sum of job timeouts (typical ${prepared.typical_usd:.2f}); launch record "

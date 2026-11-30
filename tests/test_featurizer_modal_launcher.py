@@ -210,7 +210,10 @@ def test_smoke_and_timing_jobs():
     timing = plan.timing_run_jobs()
     assert [(j.job_id, j.resource, j.budget_item) for j in timing] == [
         ("TIMING_gpu", "gpu", "smoke"), ("TIMING_cpu_metrics", "cpu", "smoke")]
-    assert set(launcher.OPERATIONS) == {j.operation for j in plan.preregistered_jobs() + smoke + timing}
+    from src.featurizers.prereg08_plan import prereg08_jobs, prereg08_stage2_jobs
+
+    prereg08 = prereg08_jobs() + prereg08_jobs(smoke=True) + prereg08_stage2_jobs("bsf3_l16_cal5")
+    assert set(launcher.OPERATIONS) == {j.operation for j in plan.preregistered_jobs() + smoke + timing + prereg08}
 
 
 # ----------------------------------------------------------------------------------------- estimate arithmetic
@@ -528,3 +531,51 @@ def test_volume_state_reader_lists_the_geometry_files(monkeypatch):
 
     monkeypatch.setattr(launcher, "results_volume", FakeVolume())
     assert launcher._read_volume_state_from_volume("featurizers_gpt2", []).geometry_labels == {"x", "z"}
+
+
+# ----------------------------------------------------------------------------------------- pre-registration 08
+
+def test_prereg08_stage1_and_stage2_launch_guards(tmp_path):
+    import dataclasses
+
+    from src.featurizers import prereg08_plan
+
+    gate_dirs = frozenset(d for job in prereg08_plan.prereg08_jobs() for d in plan.required_gate_checkpoint_dirs(job))
+    profile_path = str(write_profile(tmp_path))
+
+    def run(patterns, confirm, winner="", decision=None, experiment="prereg08"):
+        return launcher.prepare_launch(
+            jobs=patterns, smoke_test=False, timing_run=False, timing_profile_path=profile_path,
+            read_volume_state=lambda output_dir, gate: plan.VolumeState(gate_checkpoint_dirs=gate_dirs),
+            provenance=CLEAN, confirm_estimate_usd=confirm, ledger_path=empty_ledger(tmp_path), out=lambda line: None,
+            experiment=experiment, p08_winner=winner, decision_path=decision or tmp_path / "no_decision.json")
+
+    def worst_case(patterns, **kwargs):
+        with pytest.raises(SystemExit, match="--confirm-estimate-usd") as refusal:
+            run(patterns, 0.0, **kwargs)
+        return float(str(refusal.value).split("--confirm-estimate-usd ")[1].split(" ")[0])
+
+    with pytest.raises(SystemExit, match="matched no job"):  # the pre-registration 03 catalog by default
+        run("P08_*", 1.0, experiment="prereg03")
+    prepared = run("P08_*", worst_case("P08_*"))
+    assert prepared.budget_item == "sae_bsf" and {j.output_dir for j in prepared.order.jobs} == {"featurizers_gpt2_prereg08"}
+    assert max(sum(j.resource == "gpu" for j in wave) for wave in prepared.order.waves) <= 8
+    with pytest.raises(SystemExit, match="Refusing stage 2"):
+        run("P08S2_*", 1.0, winner="bsf2_l24_cal5")  # no committed stage-1 decision
+    decision = tmp_path / "decision.json"
+    decision.write_text(json.dumps({"stage2": {"winner_config_id": "bsf3_l16_cal5"}}))
+    with pytest.raises(SystemExit, match="Refusing stage 2"):
+        run("P08S2_*", 1.0, winner="bsf2_l24_cal5", decision=decision)  # not the decided winner
+    stage2 = run("P08S2_*", worst_case("P08S2_*", winner="bsf3_l16_cal5", decision=decision), winner="bsf3_l16_cal5",
+                 decision=decision)
+    assert sorted(j.job_id for j in stage2.order.jobs) == sorted(["P08S2_tokens", "P08S2_fit", "P08S2_metrics", "P08S2_links", "P08S2_swap"])
+    assert stage2.order.jobs[0].job_id == "P08S2_tokens"
+    with pytest.raises(SystemExit, match="applies to --experiment prereg08"):
+        launcher.launch_catalog(False, False, "prereg03", "bsf3_l16_cal5")
+    jobs = prereg08_plan.prereg08_jobs()
+    fits = frozenset(l for job in jobs if job.operation in ("p08_fit", "p08_links") for l in prereg08_plan.job_output_labels(job))
+    metrics = frozenset(l for job in jobs if job.operation == "p08_metrics" for l in prereg08_plan.job_output_labels(job))
+    state = plan.VolumeState(fit_labels=fits, metric_labels=metrics)
+    assert all(plan.job_complete(job, state) == (job.operation != "p08_swap") for job in jobs)
+    swaps = frozenset(l for job in jobs if job.operation == "p08_swap" for l in prereg08_plan.job_output_labels(job))
+    assert all(plan.job_complete(job, dataclasses.replace(state, swap_labels=swaps)) for job in jobs)

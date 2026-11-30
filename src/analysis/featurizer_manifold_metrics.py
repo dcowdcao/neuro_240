@@ -438,6 +438,42 @@ def support_plane_alignment(unit_atoms: np.ndarray, support: UnitSupport, plane:
 
 # --------------------------------------------------------------------------- top-level analyses
 
+def calendar_capture_supports(featurizer, normalizer, activations_by_value: np.ndarray, max_units: int = DEFAULT_MAX_UNITS,
+                               variance_threshold: float = DEFAULT_VARIANCE_THRESHOLD):
+    """(codes [P*T, U, s], geometric UnitSupport, statistical UnitSupport) of [P, T, d] concept activations: the
+    capture step of analyze_featurizer_on_calendar_concept, shared with pre-registration 08's swap readout."""
+    num_values, num_templates, dimension = activations_by_value.shape
+    flat = activations_by_value.reshape(num_values * num_templates, dimension)
+    codes = encode_to_unit_codes(featurizer, normalizer, flat)  # [P*T, U, s]
+    mean_codes = codes.reshape(num_values, num_templates, *codes.shape[1:]).mean(axis=1)
+    centroids_normalized = normalized_points(normalizer, activations_by_value.mean(axis=1))
+    atoms = featurizer.unit_decoder_atoms().detach().cpu().numpy()
+    geometric = greedy_unit_support(centroids_normalized, atoms, max_units, variance_threshold)
+    statistical = greedy_unit_support_from_codes(centroids_normalized, mean_codes, atoms, max_units, variance_threshold)
+    return codes, geometric, statistical
+
+
+def unit_value_selectivity(codes: np.ndarray, num_values: int, units: list[int]) -> dict:
+    """Detector readout (pre-registration 08; the logic of scripts/exploratory/public_sae_month_feature_selectivity.py):
+    per unit, the mean activation magnitude (code norm over the unit's dimensions) per concept value over the
+    templates, its top value and selectivity = share of its total mean activation on that value (1 = fires for one
+    value only; 1 / P = no preference). Summary: median selectivity and the number of distinct top values."""
+    if not units:
+        return {"units": [], "median_selectivity": None, "distinct_top_values": 0, "num_values": num_values}
+    magnitudes = np.linalg.norm(np.asarray(codes, dtype=np.float64)[:, units, :], axis=-1)  # [P*T, n]
+    per_value = magnitudes.reshape(num_values, -1, len(units)).mean(axis=1)  # [P, n]
+    totals = per_value.sum(axis=0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        selectivity = np.where(totals > 0, per_value.max(axis=0) / np.where(totals > 0, totals, 1.0), np.nan)
+    top = per_value.argmax(axis=0)
+    rows = [{"unit": int(u), "top_value_index": int(t), "selectivity": None if np.isnan(v) else float(v)}
+            for u, t, v in zip(units, top, selectivity)]
+    finite = selectivity[np.isfinite(selectivity)]
+    return {"units": rows, "median_selectivity": float(np.median(finite)) if finite.size else None,
+            "distinct_top_values": int(len({r["top_value_index"] for r in rows if r["selectivity"] is not None})),
+            "num_values": int(num_values)}
+
+
 def analyze_featurizer_on_calendar_concept(
     featurizer,
     normalizer,
@@ -455,13 +491,10 @@ def analyze_featurizer_on_calendar_concept(
     """All section-4 metrics for one featurizer on [P values, T templates, d] concept-token activations (raw)."""
     num_values, num_templates, dimension = activations_by_value.shape
     flat = activations_by_value.reshape(num_values * num_templates, dimension)
-    codes = encode_to_unit_codes(featurizer, normalizer, flat)  # [P*T, U, s]
-    mean_codes = codes.reshape(num_values, num_templates, *codes.shape[1:]).mean(axis=1)
+    codes, geometric, statistical = calendar_capture_supports(featurizer, normalizer, activations_by_value, max_units,
+                                                              variance_threshold)
     centroids_normalized = normalized_points(normalizer, activations_by_value.mean(axis=1))
     atoms = featurizer.unit_decoder_atoms().detach().cpu().numpy()
-
-    geometric = greedy_unit_support(centroids_normalized, atoms, max_units, variance_threshold)
-    statistical = greedy_unit_support_from_codes(centroids_normalized, mean_codes, atoms, max_units, variance_threshold)
     criteria = dict(num_permutations_c1=num_permutations_c1, num_bootstrap_c2=num_bootstrap_c2,
                     num_permutations_c3=num_permutations_c3, seed=seed)
 
