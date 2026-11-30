@@ -53,6 +53,7 @@ BLOCK_DESCRIPTIONS = {
     "G5": "warm-start chains, 5 treatment runs (decision 6), 5M tokens (1,220 steps) per fit, + CPU metrics",
     "NC": "warm-start chains, 4 real-calendar controls (decision 7), + CPU metrics",
     "G6": "null chain on the base model, 7 links (decision 8), + CPU metrics",
+    "FSG": "section 4.5 featurizer-space swap inputs (restricted reconstructions), CPU, base fits + every chain link",
 }
 
 
