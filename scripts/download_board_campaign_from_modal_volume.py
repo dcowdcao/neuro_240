@@ -28,7 +28,7 @@ from pathlib import Path
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-MODAL = str(REPO_ROOT / ".venv" / "bin" / "modal")
+MODAL = str(Path(sys.executable).parent / "modal")  # the modal CLI of the venv running this script
 VOLUME = "neuro240-results"
 CONFIG_PATH = REPO_ROOT / "configs" / "board_map_forcing_8x8.yaml"
 TOP_LEVEL_FILES = ("run_summary.json", "dataset_metadata.json", "evaluation_records.jsonl", "geometry_metrics.jsonl",
