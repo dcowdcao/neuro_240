@@ -44,9 +44,9 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .pane { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 10px 8px; min-width: 0 }
 .pane h3 { margin: 0; font: 600 13px var(--body); letter-spacing: .06em; text-transform: uppercase }
 .pane .sub { font: 12px var(--mono); color: var(--muted); min-height: 1.5em }
-.pane svg { width: 100%; height: auto; aspect-ratio: 1; display: block }
-.pane .plot3d { width: 100%; aspect-ratio: 1; display: block; cursor: grab }
-.pane svg[hidden], .pane .plot3d[hidden] { display: none }
+.pane > svg { width: 100%; height: auto; aspect-ratio: 1; display: block } /* direct child only: Plotly nests its own SVGs */
+.pane > .plot3d { width: 100%; aspect-ratio: 1; display: block; cursor: grab }
+.pane > .plot3d[hidden] { display: none }
 .loop { fill: none; stroke: var(--muted); stroke-opacity: .55; stroke-width: .012 }
 .edge { stroke: var(--muted); stroke-opacity: .35; stroke-width: .008 }
 .edge.seam { stroke: var(--ink); stroke-opacity: .8; stroke-dasharray: .03 .02; stroke-width: .011 }
@@ -203,6 +203,8 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
     });
     return plotlyPromise;
   }
+  // A tab click changes state.exp at once but loads the run asynchronously; draw only once the payload matches.
+  const payloadReady = () => !!state.payload && state.payload.experiment === state.exp;
   function pictureCaption(fid, extra = "") {
     if (!fid) return "";
     const d = state.dims, pic = fid[`rsa_${d}d_vs_reference`];
@@ -270,10 +272,13 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
         pane.colors = Array.from({ length: p.board_size * p.board_size }, (_, k) => boardColor(k, p.board_size));
         pane.hover = Array.from({ length: p.board_size * p.board_size }, (_, k) => `row ${Math.floor(k / p.board_size)}, column ${k % p.board_size}`);
       }
-      // one fixed cube per pane, so the picture does not jump in size during playback
-      let maxAbs = 1;
-      if (pane.emb) for (const f of pane.emb.frames) if (f) for (const q of unitSize3(f)) maxAbs = Math.max(maxAbs, Math.abs(q[0]), Math.abs(q[1]), Math.abs(q[2]));
-      pane.range = [-1.08 * maxAbs, 1.08 * maxAbs];
+      // one fixed cube per pane, so the picture does not jump in size during playback: the 99th percentile of the
+      // (unit-RMS) coordinates over all checkpoints, so one outlying frame does not shrink every other frame
+      const absolute = [];
+      if (pane.emb) for (const f of pane.emb.frames) if (f) for (const q of unitSize3(f)) absolute.push(Math.abs(q[0]), Math.abs(q[1]), Math.abs(q[2]));
+      absolute.sort((a, b) => a - b);
+      const extent = absolute.length ? Math.max(1.2, absolute[Math.floor(0.99 * (absolute.length - 1))]) : 2;
+      pane.range = [-1.1 * extent, 1.1 * extent];
       panes[m] = pane;
     }
   }
@@ -306,7 +311,7 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
       traces.push({ type: "scatter3d", mode: "markers+text", x: centers.map((q) => q[0]), y: centers.map((q) => q[1]), z: centers.map((q) => q[2]),
         text: pane.labels.map((s) => s.slice(0, 3)), textposition: "top center", textfont: { color: css("--ink"), size: 11, family: css("--body") },
         hovertext: pane.labels, hoverinfo: "text",
-        marker: { size: pane.labels.map((_, k) => pane.hi.has(k) ? 9 : 6), color: pane.colors, line: { color: css("--surface"), width: 1 } } });
+        marker: { size: pane.labels.map((_, k) => pane.hi.has(k) ? 11 : 7), color: pane.colors, line: { color: css("--surface"), width: 1 } } });
     } else {
       traces.push(lines(pane.normalEdges, css("--muted"), 2, "solid"));
       traces.push(lines(pane.seamEdges, css("--ink"), 3, "dash"));
@@ -317,7 +322,8 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
       showbackground: false, showspikes: false };
     const layout = { uirevision: "keep-camera", margin: { l: 0, r: 0, t: 0, b: 0 }, paper_bgcolor: "rgba(0,0,0,0)", showlegend: false,
       font: { family: css("--body"), color: css("--ink") },
-      scene: { uirevision: "keep-camera", xaxis: axis, yaxis: axis, zaxis: axis, aspectmode: "cube", bgcolor: "rgba(0,0,0,0)" } };
+      scene: { uirevision: "keep-camera", xaxis: axis, yaxis: axis, zaxis: axis, aspectmode: "cube", bgcolor: "rgba(0,0,0,0)",
+        camera: { eye: { x: 1.05, y: 1.05, z: 0.75 } } } };  // starting view; a camera the viewer drags to is kept (uirevision)
     Plotly.react(pane.div, traces, layout, { displayModeBar: false, responsive: true, scrollZoom: true });
     const fid = pane.emb.fidelity[state.i];
     $(`sub-${m}`).textContent = pictureCaption(fid, state.exp === "gate" && fid && fid.stress_1 != null ? ` · Stress-1 ${fmt(fid.stress_1)}` : "");
@@ -326,9 +332,11 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
   // ------------------------------------------------------------------ panes
   const panes = {};
   function buildPanes() {
+    if (!payloadReady()) return;
     const p = state.payload;
     const three = state.dims === 3;
-    for (const m of METHODS) { $(`svg-${m}`).hidden = three; $(`p3-${m}`).hidden = !three; }
+    // (an <svg> has no .hidden property, so its display style is switched; the 3-D pane is a <div>)
+    for (const m of METHODS) { $(`svg-${m}`).style.display = three ? "none" : ""; $(`p3-${m}`).hidden = !three; }
     if (three) return build3dPanes();
     for (const m of METHODS) {
       const svg = $(`svg-${m}`); svg.replaceChildren();
@@ -409,6 +417,7 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
   }
   let chartGeom = null;
   function drawChart() {
+    if (!payloadReady()) return;
     const svg = $("chart"); svg.replaceChildren();
     const W = svg.clientWidth || 700, H = svg.clientHeight || 230; svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
     const { steps, M, s, log, marks } = chartSeries();
@@ -489,7 +498,7 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
     $("stepread").textContent = state.t ? `step ${step} → ${p.steps[i + 1]}` : `step ${step}${isBest ? " · best" : ""} (${i + 1}/${p.steps.length})`;
     $("slider").value = i;
   }
-  function render() { drawPanes(); moveCursor(); drawStep(); if (!state.t) drawValues(); }
+  function render() { if (!payloadReady()) return; drawPanes(); moveCursor(); drawStep(); if (!state.t) drawValues(); }
 
   // ------------------------------------------------------------------ selection
   function setTab(exp) {
