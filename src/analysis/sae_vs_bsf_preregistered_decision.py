@@ -12,7 +12,9 @@ What decides, and what is only reported:
     geometry preservation (circle present on the reconstruction restricted to S90) (5.2); aggregation ALL / MAJORITY
     (5.3); the decision table Q, B1, B2, S, E, first row that applies (5.4). The day circle is the replication;
     geometric capture is the secondary qualifier; both are computed with the same table and reported.
-  * RQ2, boards: deferred (decision 3); reported as not run.
+  * RQ2 / RQ4, boards: deferred at freeze (decision 3) and added by Amendment 2 (map-forcing models of pre-registration
+    07). They are decided by src/analysis/sae_vs_bsf_board_preregistered_decision.py; this report embeds that decision's
+    outcomes when it is given (``board_decision``), and otherwise reports the boards as not run.
   * RQ4, GPT-2 (section 5.5 with decisions 6-8): per G5 chain, featurizer and checkpoint, the trajectory metrics of
     section 4.5, with noise bands from the four real-calendar control chains (decision 7) and the base-model null
     chain (decision 8). The TRACKS / PARTIALLY TRACKS / MISSES rule applies "only if some condition moved" and
@@ -753,9 +755,29 @@ def _text_sources(fits: dict) -> dict:
     return {source: len(labels) for source, labels in sources.items()}
 
 
+BOARDS_DEFERRED_RQ2 = {"status": "not run: deferred (decision 3 at freeze; pre-registration 05/07 map-forcing)"}
+BOARDS_DEFERRED_RQ4 = {"status": "not run: deferred (decision 3 at freeze)"}
+
+
+def board_entries(board_decision: dict | None) -> tuple[dict, dict]:
+    """(rq2.boards, rq4.boards) of this report. Without a board decision: deferred, as at freeze. With one (the
+    decision.json of scripts/decide_sae_vs_bsf_board_outcome.py, Amendment 2): its outcomes, labelled by space."""
+    if board_decision is None:
+        return dict(BOARDS_DEFERRED_RQ2), dict(BOARDS_DEFERRED_RQ4)
+    from src.analysis.sae_vs_bsf_board_preregistered_decision import board_decision_summary
+
+    summary = board_decision_summary(board_decision)
+    rq2 = {**summary, "status": f"{summary['status']}: RQ2 outcome {summary['rq2_outcome']} (geometric capture "
+                                f"{summary['rq2_secondary_geometric_outcome']}; l = {summary['selected_active_blocks']})"}
+    rq4 = {**summary, "status": f"{summary['status']}: tracks formation {summary['rq4_tracks_formation']}; SAE vs BSF "
+                                f"{summary['rq4_sae_vs_bsf']}"}
+    return rq2, rq4
+
+
 def run_sae_vs_bsf_decision(metrics_root: Path, gate_decision_path: Path, gate_runs_root: Path | None = None,
-                            provenance: dict | None = None) -> dict:
+                            provenance: dict | None = None, board_decision: dict | None = None) -> dict:
     inputs = load_decision_inputs(metrics_root, gate_decision_path, gate_runs_root)
+    boards_rq2, boards_rq4 = board_entries(board_decision)
     level, flags = inputs.selected_active_blocks, []
     per_seed = {seed: {kind: inputs.metrics[base_fit_label(kind, level, seed)] for kind in KINDS} for seed in SEEDS}
     decisive_fits = {kind: [inputs.fits[base_fit_label(kind, level, seed)] for seed in SEEDS] for kind in KINDS}
@@ -808,8 +830,8 @@ def run_sae_vs_bsf_decision(metrics_root: Path, gate_decision_path: Path, gate_r
         "rq2": {"gpt2": {"outcome": deciding["outcome"], "interpretation": deciding["interpretation"],
                          "decided_by": f"{DECIDING_CONCEPT}, {PRIMARY_METHOD} capture", "quality": quality, "tables": tables,
                          "replication_days_outcome": replication["outcome"], "secondary_geometric_outcome": secondary["outcome"]},
-                "boards": {"status": "not run: deferred (decision 3 at freeze; pre-registration 05/07 map-forcing)"}},
-        "rq4": {"gpt2": trajectories, "boards": {"status": "not run: deferred (decision 3 at freeze)"}},
+                "boards": boards_rq2},
+        "rq4": {"gpt2": trajectories, "boards": boards_rq4},
         "pretrained_reference": {"representation_space": PRETRAINED_REFERENCE_LABEL, "role": "descriptive (decision 9)",
                                  "summary": reference_summary, "metrics": reference},
         "base_model_metrics": {f"{kind}|seed{seed}": {"representation_space": representation_space_of(per_seed[seed][kind], kind),
