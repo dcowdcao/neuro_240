@@ -1,6 +1,6 @@
 """Build the data files of the Manifold Trajectory Explorer page (results/manifold_explorer/) from the JSON exports.
 
-Rounds coordinates to 3 decimals and writes data/index.json + data/{gate,board}/<run>.json. Descriptive only.
+Rounds coordinates to 3 decimals and writes data/index.json + data/{gate,board,board_map_forcing}/<run>.json. Descriptive only.
 
 Usage: .venv/bin/python scripts/build_manifold_explorer_data.py
 """
@@ -14,6 +14,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SOURCE = REPO_ROOT / "results/manifold_trajectories"
 OUTPUT = REPO_ROOT / "results/manifold_explorer/data"
+EXPERIMENTS = ("gate", "board", "board_map_forcing")  # board_map_forcing = pre-registration 07 models (third tab)
 
 
 def _round(value, decimals=3):
@@ -27,8 +28,8 @@ def _round(value, decimals=3):
 
 
 def main() -> None:
-    index = {"gate": [], "board": []}
-    for experiment in ("gate", "board"):
+    index = {experiment: [] for experiment in EXPERIMENTS}
+    for experiment in EXPERIMENTS:
         (OUTPUT / experiment).mkdir(parents=True, exist_ok=True)
         for path in sorted((SOURCE / experiment).glob("*.json")):
             payload = _round(json.loads(path.read_text()))
@@ -43,7 +44,8 @@ def main() -> None:
             index[experiment].append(entry)
     (OUTPUT / "index.json").write_text(json.dumps(index, separators=(",", ":")))
     total = sum(p.stat().st_size for p in OUTPUT.rglob("*.json"))
-    print(f"[explorer-data] wrote {OUTPUT} ({len(index['gate'])} gate + {len(index['board'])} board runs, "
+    print(f"[explorer-data] wrote {OUTPUT} ({len(index['gate'])} gate + {len(index['board'])} board + "
+          f"{len(index['board_map_forcing'])} map-forcing board runs, "
           f"{total / 1e6:.1f} MB)", flush=True)
 
 

@@ -165,7 +165,9 @@ def export_gate_run(geometry_directory: Path, synced_run_directory: Path, views=
 # --------------------------------------------------------------------------- board models
 
 def export_board_run(run_directory: Path, per_model_summary_path: Path | None, sites=BOARD_SITES, methods=METHODS,
-                     seed: int = 0) -> dict:
+                     seed: int = 0, experiment: str = "board") -> dict:
+    """``experiment``: "board" (pre-registration 02) or "board_map_forcing" (pre-registration 07; same fields, plus the
+    mid-path held-out accuracy in the metrics)."""
     metadata = json.loads((run_directory / "dataset_metadata.json").read_text())
     topology, board_size = metadata["topology"], int(metadata["board_size"])
     files = sorted((run_directory / "node_representations").glob("step_*.npz"), key=lambda p: int(p.stem.split("_")[1]))
@@ -220,11 +222,13 @@ def export_board_run(run_directory: Path, per_model_summary_path: Path | None, s
             "own_board_selected": rsa.get("selected"),
             "seam_difference": seam.get("difference"),
             "seam_selected": rsa.get("seam_selected"),
+            **({"held_out_mid_path_accuracy": evaluation.get("held_out_mid_path_edge_accuracy")}
+               if experiment == "board_map_forcing" else {}),
         }
 
     q2 = summary.get("q2", {})
     return {
-        "experiment": "board",
+        "experiment": experiment,
         "activation_space": "raw_activations",
         "run": run_directory.name,
         "topology": topology,
