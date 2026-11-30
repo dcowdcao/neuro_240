@@ -17,7 +17,8 @@ Board models (pre-registration 02)
 - Checkpoints ``step_XXXXXX.pt`` from src/training/train_board_walk_transformer.py (``load_board_walk_checkpoint``).
 - Training activations: residual activations at every position >= 1 (BOS excluded) of FRESH random walks on the
   model's training graph (held-out edges excluded), from a seed stream separate from every pre-registration 02
-  stream. A disjoint set of fresh walks is the held-out set.
+  stream. A disjoint set of fresh walks is the held-out set. Pre-registration 07 (map-forcing) models get the walks
+  in their own sparse-observation format, padding excluded (pre-registration 03, Amendment 2).
 - Manifold points: node representations from the pre-registration 02 validation walks (mean over the
   positions where the square is the current token), computed per occurrence so codes can be averaged.
 """
@@ -220,20 +221,44 @@ def cache_calendar_concept_activations(model, site: str = GPT2_FEATURIZER_SITE) 
 
 # --------------------------------------------------------------------------- board models
 
+def _board_stop_layer_for_sites(sites) -> int | None:
+    """The number of blocks to run so that every ``blocks.L.*`` site in ``sites`` is computed (an optimisation only:
+    the activations at the sites are the same as with the full forward pass). None (full pass) for any other site."""
+    stop = 0
+    for site in sites:
+        parts = site.split(".")
+        if len(parts) < 3 or parts[0] != "blocks" or not parts[1].isdigit():
+            return None
+        stop = max(stop, int(parts[1]) + 1)  # blocks.L.hook_resid_pre and blocks.L.hook_resid_post both need block L
+    return stop
+
+
 @torch.no_grad()
 def cache_board_residual_activations(
-    model, sequences: np.ndarray, sites: list[str], batch_size: int = 256, first_position_to_include: int = 1
+    model, sequences: np.ndarray, sites: list[str], batch_size: int = 256, first_position_to_include: int = 1,
+    padding_token_id: int | None = None,
 ) -> dict[str, torch.Tensor]:
-    """{site: [num_walks * (seq_len - first_position_to_include), d_model]} float32 on the CPU (BOS excluded)."""
+    """{site: [num_rows, d_model]} float32 on the CPU: every position >= first_position_to_include (BOS excluded).
+
+    Dense walks: num_rows = num_walks * (seq_len - first_position_to_include). ``padding_token_id`` (the sparse-
+    observation format of pre-registration 07 right-pads with the BOS id) additionally drops every position holding
+    that token, so padding never enters featurizer training or held-out data; rows keep the walk-major order.
+    """
     site_set = set(sites)
+    stop_at_layer = _board_stop_layer_for_sites(sites)
     chunks: dict[str, list[torch.Tensor]] = {site: [] for site in sites}
     was_training = model.training
     model.eval()
     for start in range(0, len(sequences), batch_size):
-        tokens = torch.as_tensor(np.asarray(sequences[start : start + batch_size], dtype=np.int64), device=model.cfg.device)
-        _, cache = model.run_with_cache(tokens, names_filter=lambda name: name in site_set)
+        batch = np.asarray(sequences[start : start + batch_size], dtype=np.int64)
+        tokens = torch.as_tensor(batch, device=model.cfg.device)
+        _, cache = model.run_with_cache(tokens, names_filter=lambda name: name in site_set, stop_at_layer=stop_at_layer)
+        keep = None
+        if padding_token_id is not None:
+            keep = torch.as_tensor(batch[:, first_position_to_include:] != int(padding_token_id)).reshape(-1)
         for site in sites:
-            chunks[site].append(cache[site][:, first_position_to_include:, :].reshape(-1, model.cfg.d_model).float().cpu())
+            rows = cache[site][:, first_position_to_include:, :].reshape(-1, model.cfg.d_model).float().cpu()
+            chunks[site].append(rows if keep is None else rows[keep])
     model.train(was_training)
     return {site: torch.cat(values, dim=0) for site, values in chunks.items()}
 
@@ -254,7 +279,8 @@ def collect_board_node_occurrence_activations(
         batch = np.asarray(sequences[start : start + batch_size], dtype=np.int64)
         positions = np.arange(batch.shape[1])[None, :]
         is_node = (batch < num_nodes) & (positions >= first_position_to_include)
-        _, cache = model.run_with_cache(torch.as_tensor(batch, device=model.cfg.device), names_filter=lambda name: name == site)
+        _, cache = model.run_with_cache(torch.as_tensor(batch, device=model.cfg.device), names_filter=lambda name: name == site,
+                                        stop_at_layer=_board_stop_layer_for_sites([site]))
         mask = torch.as_tensor(is_node, device=model.cfg.device)
         activations.append(cache[site][mask].float().cpu().numpy())
         node_indices.append(node_index_of_token[batch[is_node]])
@@ -262,16 +288,52 @@ def collect_board_node_occurrence_activations(
     return np.concatenate(activations, axis=0), np.concatenate(node_indices, axis=0)
 
 
+def board_featurizer_walk_seeds(seed: int) -> dict[str, int]:
+    """Seeds of the featurizer walks of one model: children of SeedSequence([20261130, model seed]).
+
+    Children 0-1 (train / held-out node paths) are pre-registration 03's stream (section 2.2). Children 2-3 are the
+    observation masks for the sparse-observation format of pre-registration 07 (pre-registration 03, Amendment 2);
+    SeedSequence children depend only on their index, so adding them leaves children 0-1, and the walks, unchanged.
+    """
+    children = np.random.SeedSequence([BOARD_FEATURIZER_WALK_STREAM, int(seed)]).spawn(4)
+    names = ("train_walks", "heldout_walks", "train_observation", "heldout_observation")
+    return {name: int(child.generate_state(1)[0]) for name, child in zip(names, children)}
+
+
 def build_board_featurizer_walks(
     topology: str, board_size: int, walk_length_in_moves: int, square_labels: np.ndarray,
     held_out_undirected_edges, num_train_walks: int, num_heldout_walks: int, seed: int,
+    sequence_format: str = "dense", observation_probability: float = 1.0,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Fresh (train, held-out) walks on the model's training graph, from a stream disjoint from pre-registration 02."""
-    train_seed, heldout_seed = (
-        int(child.generate_state(1)[0])
-        for child in np.random.SeedSequence([BOARD_FEATURIZER_WALK_STREAM, int(seed)]).spawn(2)
+    """Fresh (train, held-out) walks on the model's training graph, from a stream disjoint from pre-registration 02.
+
+    ``sequence_format="sparse_observation"`` (pre-registration 07 models; pre-registration 03, Amendment 2): the same
+    node paths in the model's own training format: every intermediate square shown with ``observation_probability``
+    (start and final squares always), hidden squares deleted, right-padded with the BOS id
+    (src/data/generate_board_random_walks.py, convert_dense_walks_to_sparse_observation). The masks come from
+    children 2-3 of the featurizer stream, so they are disjoint from every pre-registration 02 / 07 stream.
+    """
+    from src.data.generate_board_random_walks import (
+        SEQUENCE_FORMAT_CHOICES,
+        build_board_vocabulary,
+        convert_dense_walks_to_sparse_observation,
+        sample_square_observation_mask,
     )
+
+    if sequence_format not in SEQUENCE_FORMAT_CHOICES:
+        raise ValueError(f"sequence_format must be one of {SEQUENCE_FORMAT_CHOICES}")
+    seeds = board_featurizer_walk_seeds(seed)
     excluded = held_out_edges_to_directed_edges([tuple(edge) for edge in held_out_undirected_edges])
-    train = generate_random_walk_sequences(topology, board_size, num_train_walks, walk_length_in_moves, train_seed, square_labels, excluded)
-    heldout = generate_random_walk_sequences(topology, board_size, num_heldout_walks, walk_length_in_moves, heldout_seed, square_labels, excluded)
-    return train, heldout
+    train = generate_random_walk_sequences(topology, board_size, num_train_walks, walk_length_in_moves, seeds["train_walks"],
+                                           square_labels, excluded)
+    heldout = generate_random_walk_sequences(topology, board_size, num_heldout_walks, walk_length_in_moves, seeds["heldout_walks"],
+                                             square_labels, excluded)
+    if sequence_format == "dense":
+        return train, heldout
+    vocabulary = build_board_vocabulary(board_size)
+
+    def to_sparse(dense: np.ndarray, observation_seed: int) -> np.ndarray:
+        shown = sample_square_observation_mask(dense.shape[0], walk_length_in_moves, observation_probability, observation_seed)
+        return convert_dense_walks_to_sparse_observation(dense, shown, vocabulary)[0]
+
+    return to_sparse(train, seeds["train_observation"]), to_sparse(heldout, seeds["heldout_observation"])
