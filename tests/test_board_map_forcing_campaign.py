@@ -107,8 +107,11 @@ def campaign_config(preregistered: bool = True) -> dict:
 
 
 def ledger_copy(tmp_path, board_spent_usd: float = 0.0) -> Path:
+    """A copy of the live ledger WITHOUT its real `board` rows, so these tests do not depend on actual board spending
+    (the campaign itself was launched from this ledger on 2026-11-29); `board_spent_usd` adds a synthetic row."""
     path = tmp_path / f"COMPUTE_LEDGER_{board_spent_usd}.md"
-    path.write_text(COMPUTE_LEDGER_PATH.read_text())
+    lines = COMPUTE_LEDGER_PATH.read_text().splitlines(keepends=True)
+    path.write_text("".join(line for line in lines if not line.startswith("| 2026") or line.split(" | ")[1].strip() != "board"))
     if board_spent_usd:
         append_pending_launch_row("board", "earlier board launch", "Modal / A100", board_spent_usd, ledger_path=path)
     return path
