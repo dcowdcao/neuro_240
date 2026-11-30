@@ -1,3 +1,5 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Manifold Trajectory Explorer</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -10,6 +12,7 @@
   --bg: #f4f6f9; --surface: #ffffff; --ink: #1a1f26; --muted: #5b6573; --line: #dbe0e7; --grid: #eceff3;
   --point: #2a6fdb; --accent: #d9620a; --accent-ink: #b34f05;
   --s1: #2a6fdb; --s2: #e8710a; --s3: #8e44ad; --s4: #1a9e5c;
+  --num-l: 45%;
   --display: "Instrument Serif", "Iowan Old Style", Georgia, serif;
   --body: "Instrument Sans", "Helvetica Neue", Arial, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
@@ -17,11 +20,11 @@
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #0f1216; --surface: #171b21; --ink: #e6e9ed; --muted: #98a2ae; --line: #2b323b; --grid: #1f252c;
   --point: #5b9bff; --accent: #f08a2c; --accent-ink: #f5a356;
-  --s1: #4a8ae8; --s2: #d9782a; --s3: #a46fd0; --s4: #2aa874; color-scheme: dark } }
+  --s1: #4a8ae8; --s2: #d9782a; --s3: #a46fd0; --s4: #2aa874; --num-l: 58%; color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #0f1216; --surface: #171b21; --ink: #e6e9ed; --muted: #98a2ae; --line: #2b323b; --grid: #1f252c;
   --point: #5b9bff; --accent: #f08a2c; --accent-ink: #f5a356;
-  --s1: #4a8ae8; --s2: #d9782a; --s3: #a46fd0; --s4: #2aa874; color-scheme: dark }
+  --s1: #4a8ae8; --s2: #d9782a; --s3: #a46fd0; --s4: #2aa874; --num-l: 58%; color-scheme: dark }
 * { box-sizing: border-box }
 body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.5 }
 .wrap { max-width: 1240px; margin: 0 auto; padding-block: 28px 56px;
@@ -29,17 +32,19 @@ body { background: var(--bg); color: var(--ink); font-family: var(--body); font-
   display: grid; gap: 20px }
 header h1 { font-family: var(--display); font-weight: 400; font-size: clamp(30px, 4.4vw, 44px); line-height: 1.05; margin: 0; text-wrap: balance }
 header p { margin: 8px 0 0; color: var(--muted); max-width: 72ch }
-.tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface) }
+.tabs { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface) }
 .tabs button { font: 500 14px var(--body); padding: 8px 16px; border: 0; background: transparent; color: var(--muted); cursor: pointer }
 .tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg) }
 .controls { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end }
 .field { display: grid; gap: 4px; min-width: 0 }
+.field[hidden] { display: none }
 .field label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
 select { font: 14px var(--body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; max-width: 100% }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--point); outline-offset: 2px }
 .runline { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline }
 .runline h2 { font: 600 18px var(--body); margin: 0 }
 .chip { font: 500 12px var(--mono); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted) }
+.chip:empty { display: none }
 .panes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px }
 .pane { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 10px 8px; min-width: 0 }
 .pane h3 { margin: 0; font: 600 13px var(--body); letter-spacing: .06em; text-transform: uppercase }
@@ -48,6 +53,10 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .pane > .plot3d { width: 100%; aspect-ratio: 1; display: block; cursor: grab }
 .pane > .plot3d[hidden] { display: none }
 .loop { fill: none; stroke: var(--muted); stroke-opacity: .55; stroke-width: .012 }
+/* mod-13: thick ring-order loop, thin plain-addition (number-line) path on top, dashed 12->0 wrap */
+.ring { fill: none; stroke: var(--muted); stroke-opacity: .32; stroke-width: .034; stroke-linejoin: round; stroke-linecap: round }
+.numline { fill: none; stroke: var(--ink); stroke-opacity: .7; stroke-width: .008; stroke-linejoin: round }
+.wrapseg { stroke: var(--ink); stroke-opacity: .85; stroke-width: .012; stroke-dasharray: .035 .025 }
 .edge { stroke: var(--muted); stroke-opacity: .35; stroke-width: .008 }
 .edge.seam { stroke: var(--ink); stroke-opacity: .8; stroke-dasharray: .03 .02; stroke-width: .011 }
 .pt { stroke: var(--surface); stroke-width: .008 }
@@ -68,6 +77,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 dl.vals { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; margin: 0; font-size: 13.5px }
 dl.vals dt { color: var(--muted); min-width: 0 }
 dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabular-nums; text-align: right }
+dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; margin-top: 6px }
 .look { font-size: 14px; color: var(--ink); margin: 0 }
 .look b { font-weight: 600 }
 .glossary { columns: 2 340px; column-gap: 28px }
@@ -77,7 +87,9 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
 .note { font-size: 13px; color: var(--muted); max-width: 90ch; margin: 0 }
 .key { display: grid; grid-template-columns: repeat(8, 1fr); width: 120px; border-radius: 4px; overflow: hidden }
 .key i { aspect-ratio: 1 }
-.keywrap { display: flex; gap: 12px; align-items: center; font-size: 12px; color: var(--muted) }
+.numkey { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); width: min(286px, 100%); border-radius: 4px; overflow: hidden }
+.numkey i { font: 600 11px var(--mono); font-style: normal; color: #fff; text-align: center; padding: 3px 0 }
+.keywrap { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 12px; color: var(--muted) }
 @media (max-width: 820px) { .panes { grid-template-columns: minmax(0, 1fr) } .lower { grid-template-columns: minmax(0, 1fr) } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto } }
 </style>
@@ -85,8 +97,9 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
 <div class="wrap">
   <header>
     <h1>Manifold Trajectory Explorer</h1>
-    <p>How GPT-2's month and day circles, and the board models' square maps (dense walks, and map-forcing walks in which half
-      the squares are hidden), change at every saved training checkpoint.
+    <p>How representations change at every saved training checkpoint: GPT-2's month and day circles under LoRA and full
+      fine-tuning (also re-trained with dense checkpoints), the board models' square maps (dense walks, and map-forcing walks
+      in which half the squares are hidden), and GPT-2's numbers 0–12 while it is fine-tuned on addition mod 13.
       Pick a run, then drag the slider or press play. PCA, MDS and UMAP of the same checkpoint are shown side by side.
       <b>Every view here is raw activations</b>: the model's own residual-stream vectors, before any SAE or BSF.</p>
   </header>
@@ -95,17 +108,21 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
     <div class="field"><label>Experiment</label>
       <div class="tabs" role="group" aria-label="Experiment">
         <button id="tab-gate" aria-pressed="true">GPT-2 calendar (LoRA / fine-tuning)</button>
+        <button id="tab-gate_dense_timing" aria-pressed="false">Calendar (dense checkpoints)</button>
         <button id="tab-board" aria-pressed="false">Board models</button>
         <button id="tab-board_map_forcing" aria-pressed="false">Board models (map-forcing)</button>
+        <button id="tab-modular_arithmetic" aria-pressed="false">mod-13</button>
       </div>
     </div>
     <div class="field" data-for="gate"><label for="sel-run">Run</label><select id="sel-run"></select></div>
     <div class="field" data-for="board" hidden><label for="sel-topology">Board</label><select id="sel-topology"></select></div>
+    <div class="field" data-for="modular" hidden><label for="sel-arm">Arm</label><select id="sel-arm"></select></div>
+    <div class="field" data-for="modular" hidden><label for="sel-method">Method</label><select id="sel-method"></select></div>
     <div class="field"><label for="sel-seed">Seed</label><select id="sel-seed"></select></div>
     <div class="field" data-for="gate" id="field-concept" hidden><label for="sel-concept">Concept</label><select id="sel-concept"></select></div>
-    <div class="field" data-for="gate"><label for="sel-view">Points</label>
-      <select id="sel-view"><option value="centroids">One point per month / day (mean of 24 prompts)</option><option value="prompts">Every prompt (24 per month / day)</option></select></div>
+    <div class="field" data-for="gate modular"><label for="sel-view">Points</label><select id="sel-view"></select></div>
     <div class="field" data-for="board" hidden><label for="sel-site">Layer</label><select id="sel-site"></select></div>
+    <div class="field" data-for="modular" hidden><label for="sel-mod-site">Layer</label><select id="sel-mod-site"></select></div>
     <div class="field"><label>Picture</label>
       <div class="tabs" role="group" aria-label="Picture dimensions">
         <button id="dims-2" aria-pressed="true">2-D</button>
@@ -155,34 +172,64 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
       <div><dt>UMAP</dt><dd>Keeps each point's nearest neighbours next to it. Good for local structure; distances between far-apart groups and cluster sizes are not meaningful.</dd></div>
       <div><dt>Trustworthiness</dt><dd>How well the 2-D (or 3-D) picture keeps true nearest neighbours as neighbours (1 = no false neighbours). Shown under each pane.</dd></div>
       <div><dt>Stress-1</dt><dd>How much the picture's distances distort the original distances (0 = perfect; above about 0.2 the picture is a rough sketch). Not computed for UMAP.</dd></div>
-      <div><dt>2-D / 3-D picture RSA, full-dim RSA</dt><dd>Under each pane: Spearman ρ between the distances in the picture and the reference distance (calendar distance for months and days, board distance for squares), next to the same ρ for the full-dimensional representation. When the picture's ρ is well below the full-dimensional ρ, the picture is hiding structure the representation has; 3-D usually keeps more of it than 2-D.</dd></div>
+      <div><dt>2-D / 3-D picture RSA, full-dim RSA</dt><dd>Under each pane: Spearman ρ between the distances in the picture and the reference distance (calendar distance for months and days, board distance for squares, ring distance 0→1→…→12→0 for the numbers in the mod-13 tab), next to the same ρ for the full-dimensional representation. When the picture's ρ is well below the full-dimensional ρ, the picture is hiding structure the representation has; 3-D usually keeps more of it than 2-D.</dd></div>
       <div><dt>RSA (representational similarity analysis)</dt><dd>Correlates the pattern of distances between representations with the pattern a model predicts, for example calendar distance (Jan is next to Feb and Dec) or board distance (number of moves). Spearman ρ: 1 = the same ordering of distances, 0 = unrelated.</dd></div>
       <div><dt>Cyclic fit</dt><dd>RSA against circular calendar distance. High = the months (or days) sit in calendar order around a loop.</dd></div>
       <div><dt>Swap score S</dt><dd>How far the two swapped values (e.g. April and August) moved toward each other's original positions on the circle, averaged over the two: 0 = no movement, 1 = fully traded places. The two per-value fractions are listed separately.</dd></div>
       <div><dt>Order flipped</dt><dd>Whether the two swapped values passed each other on the circle, i.e. a complete swap.</dd></div>
       <div><dt>CKA vs base</dt><dd>Similarity of the whole month (or day) geometry to untrained GPT-2, ignoring rotation and scale (1 = unchanged).</dd></div>
       <div><dt>Swapped-calendar accuracy</dt><dd>Exact-match accuracy on held-out test sentences whose answer differs between the swapped and the real calendar (the critical items).</dd></div>
+      <div><dt>Dense checkpoints (calendar, dense tab)</dt><dd>The calendar runs re-trained to time the geometry against the accuracy (pre-registration 09): a checkpoint every 10 steps up to step 200, every 25 up to 500, then every 50 until early stopping (at most 1,200). The slider and playback move one checkpoint at a time, so equal distances are not equal training time: read the step printed with every frame.</dd></div>
       <div><dt>Own-board ρ, margin, selected</dt><dd>RSA of the 64 square representations with the model's own board distance; margin = own ρ minus the best of the other four boards; "selected" = the margin is positive with its 95% bootstrap lower bound above 0 and permutation p ≤ 0.01 (pre-registered).</dd></div>
       <div><dt>Seam difference</dt><dd>Own-board ρ minus the seam partner's ρ (cylinder vs Möbius, torus vs Klein bottle), on only the square pairs whose distance differs between the two gluings.</dd></div>
       <div><dt>Held-out moves</dt><dd>Moves along board edges never seen in training but inferable by going around a square. Chance is 1/64.</dd></div>
+      <div><dt>Ring order (mod-13 tab)</dt><dd>The thick grey loop joins the numbers 0→1→…→12→0. In addition mod 13, 12 + 1 = 0, so on a mod-13 ring the closing segment 12→0 (dashed) is as short as the others. Each number has its own colour on a colour wheel, so 12 and 0 get neighbouring colours; the numbers are also written beside the points.</dd></div>
+      <div><dt>Plain-addition line (mod-13 tab)</dt><dd>The thin dark line joins 0→1→…→12 in the order of ordinary addition: the number line. Untrained GPT-2 holds 0–12 close to this line (ρ with the line 0.77 at L7, against 0.49 for the best ring), so 12 is far from 0. The <b>plain-addition arm</b> is the line control: the same prompts with "mod 100" instead of "mod 13" and answers a + b (0–24), so nothing ever wraps.</dd></div>
+      <div><dt>Scrambled control (mod-13 tab)</dt><dd>Exactly the mod-13 prompts (with "mod 13" and the 13-hour clock), but each answer comes from a fixed random symmetric table in which every answer appears equally often. No relabelling turns this table into addition mod 13, so a ring that appeared here would come from the wording, not from the arithmetic. Its held-out answers cannot be worked out (chance about 1 in 13).</dd></div>
+      <div><dt>Max ring ρ, ρ(line), ring − line (mod-13 tab)</dt><dd>RSA of the 13 number centroids with ring distance (the best of step sizes k = 1–6; every k is a valid mod-13 ring) and with number-line distance |i − j|. A line already correlates 0.69 with the k = 1 ring, so the pre-registered test asks whether the ring <i>beats</i> the line: ring − line above 0 with its 95% bootstrap interval above 0 (R2), and ring RSA permutation p ≤ 0.01 (R1). Both together = "ring present". The interval and the test exist at L7 only; the embedding shows point estimates.</dd></div>
+      <div><dt>Trained vs held-out facts (mod-13 tab)</dt><dd>Trained: the 119 trained (a, b) facts, in sentence frames never used in training (exact match). Held-out: the 50 ordered pairs never trained in any wording, split into wrap pairs (a + b ≥ 13, where the mod-13 answer differs from the ordinary sum) and the rest. Pre-registered bars: trained ≥ 90% (a valid run); held-out ≥ 90% in both groups (generalized). For mod 13, ruling out answers already used in the same row or column of the table gets 58% of the held-out facts without any arithmetic.</dd></div>
     </dl>
   </div>
 
-  <p class="note">Each checkpoint is embedded on its own (seed 0) and aligned to the previous checkpoint by rotation or reflection; each frame is rescaled to the same size, so shrinking from weight decay is hidden. During playback, positions between saved checkpoints are interpolated. These pictures are descriptive: the pre-registered decisions use the full-dimensional metrics listed beside the chart. GPT-2 runs: layer 7 (residual stream after block 6); checkpoints every 100 training steps until early stopping. Board runs: 54 checkpoints over 20,000 steps (pre-registration 02 on the laptop; map-forcing, pre-registration 07, on Modal A100s).</p>
+  <p class="note">Each checkpoint is embedded on its own (seed 0) and aligned to the previous checkpoint by rotation or reflection; each frame is rescaled to the same size, so shrinking from weight decay is hidden. During playback, positions between saved checkpoints are interpolated. These pictures are descriptive: the pre-registered decisions use the full-dimensional metrics listed beside the chart. GPT-2 calendar runs: layer 7 (residual stream after block 6); checkpoints every 100 training steps until early stopping (dense tab: every 10 steps to 200, every 25 to 500, then every 50). Board runs: 54 checkpoints over 20,000 steps (pre-registration 02 on the laptop; map-forcing, pre-registration 07, on Modal A100s). mod-13 runs (pre-registration 04): 3,000 steps; pictures at the 19 checkpoints with saved activations (step 0, every 100 to 500, then every 200, and 3,000), metrics in the chart at all 46.</p>
 </div>
 
 <script>
 (() => {
   const METHODS = ["pca", "mds", "umap"];
-  const EXPERIMENTS = ["gate", "board", "board_map_forcing"]; // tab ids are tab-<experiment>; data in data/<experiment>/
+  // tab ids are tab-<experiment>; data in data/<experiment>/. Tabs of one group share their controls and panes.
+  const EXPERIMENTS = ["gate", "gate_dense_timing", "board", "board_map_forcing", "modular_arithmetic"];
+  const GROUP = { gate: "gate", gate_dense_timing: "gate", board: "board", board_map_forcing: "board", modular_arithmetic: "modular" };
+  const RUN_PREFIX = { gate: "seeds", gate_dense_timing: "dense_timing" };
   const COND = { "T-lora4": "LoRA rank 4", "T-lora16": "LoRA rank 16", "T-lora64": "LoRA rank 64", "T-full": "Full fine-tuning",
     "NC-true-full": "Control: real calendar, full FT", "NC-true-lora64": "Control: real calendar, LoRA 64",
     "NC-unrel-full": "Control: unrelated facts, full FT", "NC-unrel-lora64": "Control: unrelated facts, LoRA 64" };
   const TARGET = { april_august: "April↔August swap", july_august: "July↔August swap", tuesday_friday: "Tuesday↔Friday swap",
     months: "months", days_of_week: "days of the week", all_concepts: "capitals (both calendars measured)" };
   const ARM_ROLE = { april_august: "primary arm", tuesday_friday: "replication arm", july_august: "descriptive only (pair too close on the circle)" };
+  const ARM_ROLE_DENSE = { april_august: "primary arm (pre-registration 09)", tuesday_friday: "descriptive arm (pre-registration 09)" };
+  const RUN_GROUPS = {
+    gate: { arms: [["April↔August (primary)", "april_august", ["T-lora4", "T-lora16", "T-lora64", "T-full"]],
+                   ["Tuesday↔Friday (replication)", "tuesday_friday", ["T-lora4", "T-lora16", "T-lora64", "T-full"]],
+                   ["July↔August (descriptive only)", "july_august", ["T-lora4", "T-lora16", "T-lora64", "T-full"]]],
+            controls: [["NC-true-full", "months"], ["NC-true-lora64", "months"], ["NC-true-full", "days_of_week"], ["NC-true-lora64", "days_of_week"], ["NC-unrel-full", "all_concepts"], ["NC-unrel-lora64", "all_concepts"]] },
+    gate_dense_timing: { arms: [["April↔August (primary)", "april_august", ["T-lora4", "T-lora16", "T-lora64", "T-full"]],
+                                ["Tuesday↔Friday (descriptive)", "tuesday_friday", ["T-lora16", "T-full"]]],
+                         controls: [["NC-true-full", "months"], ["NC-true-lora64", "months"]] },
+  };
   const TOPO = { flat_grid: "Flat grid", cylinder: "Cylinder", mobius: "Möbius band", torus: "Torus", klein_bottle: "Klein bottle" };
   const SITE = { "blocks.0.hook_resid_pre": "Embedding (pre-registered site)", "blocks.0.hook_resid_post": "After layer 1", "blocks.1.hook_resid_post": "After layer 2" };
+  const MOD_ARM = { mod13: "mod 13 (a + b mod 13)", plain_addition: "Line control: plain addition (a + b)", scrambled_table: "Control: scrambled table" };
+  const MOD_METHOD = { lora4: "LoRA rank 4", lora16: "LoRA rank 16", lora64: "LoRA rank 64", full: "Full fine-tuning" };
+  const MOD_METHODS_BY_ARM = { mod13: ["lora4", "lora16", "lora64", "full"], plain_addition: ["lora16", "full"], scrambled_table: ["lora16", "full"] };
+  const MOD_SITE = { "blocks.6.hook_resid_post": "L7 (pre-registered site)", "blocks.0.hook_resid_pre": "Embedding" };
+  const MOD_FAMILY = "task_context";  // the pre-registered PRIMARY prompt family (operand position in task prompts)
+  // held-out chance levels, pre-registration 04 section 2.3
+  const MOD_CHANCE = { mod13: ["guessing / by elimination", "8% / 58%"], plain_addition: ["guessing / by elimination", "4% / 9%"], scrambled_table: ["guessing", "8%"] };
+  const VIEW_OPTIONS = {
+    gate: [["centroids", "One point per month / day (mean of 24 prompts)"], ["prompts", "Every prompt (24 per month / day)"]],
+    modular: [["centroids", "One point per number (mean of 16 prompts)"], ["prompts", "Every prompt (16 per number)"]],
+  };
   const $ = (id) => document.getElementById(id);
   const NS = "http://www.w3.org/2000/svg";
   const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -191,6 +238,8 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
   const ease = (t) => 0.5 - 0.5 * Math.cos(Math.PI * t);
   const cache = new Map();
   const state = { exp: "gate", index: null, payload: null, concept: null, i: 0, t: 0, playing: false, raf: null, dims: 2 };
+  const group = () => GROUP[state.exp];
+  const runChoice = { gate: "T-lora16|april_august", gate_dense_timing: "T-lora16|april_august" };
   // 3-D panes: plotly.js (pinned, cdnjs), loaded only the first time the 3-D picture is chosen.
   const PLOTLY_URL = "https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.35.3/plotly.min.js";
   let plotlyPromise = null;
@@ -231,6 +280,13 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
     const B = unitSize(frames[i + 1]); const e = ease(t);
     return A.map(([x, y], k) => [x + e * (B[k][0] - x), y + e * (B[k][1] - y)]);
   }
+  const median = (a) => { const s = a.slice().sort((p, q) => p - q); const h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
+  // per-prompt views: the labelled point of a value is the median of its prompts (any number of coordinates)
+  function valueCenters(pts, valueIndex, n) {
+    if (!valueIndex) return pts;
+    const dims = pts[0].length;
+    return Array.from({ length: n }, (_, v) => Array.from({ length: dims }, (_, d) => median(pts.filter((_, j) => valueIndex[j] === v).map((q) => q[d]))));
+  }
   function el(tag, attrs, parent) { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.appendChild(n); return n; }
   function boardColor(node, n) {
     const row = Math.floor(node / n), col = node % n;
@@ -239,6 +295,11 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
     const [r, g, b] = [[v, u, p], [q, v, p], [p, v, u], [p, q, v], [u, p, v], [v, p, q]][i % 6];
     return `rgb(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)})`;
   }
+  // mod-13 numbers: a cyclic colour wheel by value (0 and 12 are neighbours), as in the videos
+  const numColor = (k, n, light) => `hsl(${(360 * k) / n} 70% ${light || css("--num-l")})`;
+  const translucent = (hex, alpha) => { const h = hex.replace("#", ""); if (h.length !== 6) return hex;
+    return `rgba(${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)},${alpha})`; };
+  const wrapEdges = (p) => { const line = new Set(p.line_order_edges.map((e) => e.join("-"))); return p.ring_order_edges.filter((e) => !line.has(e.join("-"))); };
 
   // ------------------------------------------------------------------ 3-D panes
   function unitSize3(points) {
@@ -255,15 +316,20 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
     const B = unitSize3(frames[i + 1]); const e = ease(t);
     return A.map(([x, y, z], k) => [x + e * (B[k][0] - x), y + e * (B[k][1] - y), z + e * (B[k][2] - z)]);
   }
+  function modularEmbeddingKey(m, dims) { return `${MOD_FAMILY}|${$("sel-mod-site").value}|${$("sel-view").value}|${m}` + (dims === 3 ? "|3d" : ""); }
   function build3dPanes() {
     const p = state.payload;
     for (const m of METHODS) {
       const pane = { three: true, div: $(`p3-${m}`) };
-      if (state.exp === "gate") {
+      if (group() === "gate") {
         const c = p.concepts[state.concept];
         pane.emb = c.embeddings[`${$("sel-view").value}|${m}|3d`];
-        pane.labels = c.labels; pane.n = c.labels.length; pane.hi = new Set(c.highlight_pair);
+        pane.labels = c.labels.map((s) => s.slice(0, 3)); pane.hover = c.labels; pane.n = c.labels.length; pane.hi = new Set(c.highlight_pair);
         pane.colors = c.labels.map((_, k) => pane.hi.has(k) ? css("--accent") : `hsl(${(360 * k) / pane.n} 70% 45%)`);
+      } else if (group() === "modular") {
+        pane.emb = p.embeddings[modularEmbeddingKey(m, 3)];
+        pane.labels = p.labels; pane.hover = p.labels.map((s) => `number ${s}`); pane.n = p.labels.length; pane.hi = new Set();
+        pane.colors = p.labels.map((_, k) => numColor(k, pane.n));
       } else {
         pane.emb = p.embeddings[`${$("sel-site").value}|${m}|3d`];
         const seam = new Set(p.seam_edges.map((e) => e.join("-")));
@@ -273,11 +339,13 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
         pane.hover = Array.from({ length: p.board_size * p.board_size }, (_, k) => `row ${Math.floor(k / p.board_size)}, column ${k % p.board_size}`);
       }
       // one fixed cube per pane, so the picture does not jump in size during playback: the 99th percentile of the
-      // (unit-RMS) coordinates over all checkpoints, so one outlying frame does not shrink every other frame
+      // (unit-RMS) coordinates over all checkpoints, so one outlying frame does not shrink every other frame. The 13
+      // numbers use the maximum instead: their end points (0 and 12) are exactly the few largest coordinates.
       const absolute = [];
       if (pane.emb) for (const f of pane.emb.frames) if (f) for (const q of unitSize3(f)) absolute.push(Math.abs(q[0]), Math.abs(q[1]), Math.abs(q[2]));
       absolute.sort((a, b) => a - b);
-      const extent = absolute.length ? Math.max(1.2, absolute[Math.floor(0.99 * (absolute.length - 1))]) : 2;
+      const quantile = group() === "modular" ? 1 : 0.99;
+      const extent = absolute.length ? Math.max(1.2, absolute[Math.floor(quantile * (absolute.length - 1))]) : 2;
       pane.range = [-1.1 * extent, 1.1 * extent];
       panes[m] = pane;
     }
@@ -288,33 +356,36 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
     const pts = frame3At(pane.emb.frames, state.i, state.t);
     if (!pts) { $(`sub-${m}`).textContent = "no representation at this checkpoint"; return; }
     const col = (k) => pts.map((q) => q[k]);
-    const lines = (edges, color, width, dash) => {
+    const lines = (edges, points, color, width, dash) => {
       const x = [], y = [], z = [];
-      for (const [u, v] of edges) { x.push(pts[u][0], pts[v][0], null); y.push(pts[u][1], pts[v][1], null); z.push(pts[u][2], pts[v][2], null); }
+      for (const [u, v] of edges) { x.push(points[u][0], points[v][0], null); y.push(points[u][1], points[v][1], null); z.push(points[u][2], points[v][2], null); }
       return { type: "scatter3d", mode: "lines", x, y, z, line: { color, width, dash }, hoverinfo: "skip" };
     };
     const traces = [];
-    if (state.exp === "gate") {
-      let centers = pts;
+    if (group() === "gate" || group() === "modular") {
       const valueIndex = pane.emb.value_index;
       if (valueIndex) {
         traces.push({ type: "scatter3d", mode: "markers", x: col(0), y: col(1), z: col(2), hoverinfo: "skip",
-          marker: { size: 2.2, opacity: 0.55, color: valueIndex.map((v) => `hsl(${(360 * v) / pane.n} 70% 52%)`) } });
-        centers = Array.from({ length: pane.n }, (_, v) => [0, 1, 2].map((k) => {
-          const s = pts.filter((_, j) => valueIndex[j] === v).map((q) => q[k]).sort((a, b) => a - b); const h = s.length >> 1;
-          return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2;
-        }));
+          marker: { size: 2.2, opacity: 0.55, color: valueIndex.map((v) => group() === "modular" ? numColor(v, pane.n, "52%") : `hsl(${(360 * v) / pane.n} 70% 52%)`) } });
       }
-      const loop = [...centers, centers[0]];
-      traces.push({ type: "scatter3d", mode: "lines", x: loop.map((q) => q[0]), y: loop.map((q) => q[1]), z: loop.map((q) => q[2]),
-        line: { color: css("--muted"), width: 3 }, hoverinfo: "skip" });
+      const centers = valueCenters(pts, valueIndex, pane.n);
+      if (group() === "gate") {
+        const loop = [...centers, centers[0]];
+        traces.push({ type: "scatter3d", mode: "lines", x: loop.map((q) => q[0]), y: loop.map((q) => q[1]), z: loop.map((q) => q[2]),
+          line: { color: css("--muted"), width: 3 }, hoverinfo: "skip" });
+      } else {
+        const p = state.payload;
+        traces.push(lines(p.ring_order_edges, centers, translucent(css("--muted"), 0.4), 9, "solid"));  // ring order (thick)
+        traces.push(lines(p.line_order_edges, centers, css("--ink"), 2, "solid"));    // plain-addition order (thin)
+        traces.push(lines(wrapEdges(p), centers, css("--ink"), 3, "dash"));          // the 12 -> 0 wrap
+      }
       traces.push({ type: "scatter3d", mode: "markers+text", x: centers.map((q) => q[0]), y: centers.map((q) => q[1]), z: centers.map((q) => q[2]),
-        text: pane.labels.map((s) => s.slice(0, 3)), textposition: "top center", textfont: { color: css("--ink"), size: 11, family: css("--body") },
-        hovertext: pane.labels, hoverinfo: "text",
+        text: pane.labels, textposition: "top center", textfont: { color: css("--ink"), size: 11, family: css("--body") },
+        hovertext: pane.hover, hoverinfo: "text",
         marker: { size: pane.labels.map((_, k) => pane.hi.has(k) ? 11 : 7), color: pane.colors, line: { color: css("--surface"), width: 1 } } });
     } else {
-      traces.push(lines(pane.normalEdges, css("--muted"), 2, "solid"));
-      traces.push(lines(pane.seamEdges, css("--ink"), 3, "dash"));
+      traces.push(lines(pane.normalEdges, pts, css("--muted"), 2, "solid"));
+      traces.push(lines(pane.seamEdges, pts, css("--ink"), 3, "dash"));
       traces.push({ type: "scatter3d", mode: "markers", x: col(0), y: col(1), z: col(2), hovertext: pane.hover, hoverinfo: "text",
         marker: { size: 5, color: pane.colors, line: { color: css("--surface"), width: 0.5 } } });
     }
@@ -326,7 +397,7 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
         camera: { eye: { x: 1.05, y: 1.05, z: 0.75 } } } };  // starting view; a camera the viewer drags to is kept (uirevision)
     Plotly.react(pane.div, traces, layout, { displayModeBar: false, responsive: true, scrollZoom: true });
     const fid = pane.emb.fidelity[state.i];
-    $(`sub-${m}`).textContent = pictureCaption(fid, state.exp === "gate" && fid && fid.stress_1 != null ? ` · Stress-1 ${fmt(fid.stress_1)}` : "");
+    $(`sub-${m}`).textContent = pictureCaption(fid, group() !== "board" && fid && fid.stress_1 != null ? ` · Stress-1 ${fmt(fid.stress_1)}` : "");
   }
 
   // ------------------------------------------------------------------ panes
@@ -341,7 +412,7 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
     for (const m of METHODS) {
       const svg = $(`svg-${m}`); svg.replaceChildren();
       const pane = { svg, items: {} };
-      if (state.exp === "gate") {
+      if (group() === "gate") {
         const c = p.concepts[state.concept];
         const emb = c.embeddings[`${$("sel-view").value}|${m}`];
         const n = c.labels.length, hi = new Set(c.highlight_pair);
@@ -353,6 +424,20 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
         pane.pts = Array.from({ length: n }, (_, k) => el("circle", { class: "pt", r: hi.has(k) ? 0.055 : 0.038,
           fill: hi.has(k) ? css("--accent") : (emb.value_index ? `hsl(${(360 * k) / n} 70% 40%)` : css("--point")) }, svg));
         pane.lbls = c.labels.map((name, k) => { const t = el("text", { class: hi.has(k) ? "lbl hi" : "lbl" }, svg); t.textContent = name.slice(0, 3); return t; });
+      } else if (group() === "modular") {
+        const emb = p.embeddings[modularEmbeddingKey(m, 2)];
+        const n = p.labels.length;
+        pane.emb = emb; pane.n = n;
+        // a line's end points lie well outside the unit-RMS circle: one fixed zoom per pane keeps every frame inside the box
+        let extent = 0;
+        for (const f of emb.frames) if (f) for (const q of unitSize(f)) extent = Math.max(extent, Math.abs(q[0]), Math.abs(q[1]));
+        pane.scale = extent > 0 ? Math.min(1, 1.12 / extent) : 1;
+        pane.ring = el("path", { class: "ring" }, svg);
+        pane.line = el("path", { class: "numline" }, svg);
+        pane.wraps = wrapEdges(p).map(([u, v]) => ({ u, v, line: el("line", { class: "wrapseg" }, svg) }));
+        if (emb.value_index) pane.dots = emb.value_index.map((v) => el("circle", { r: 0.018, fill: numColor(v, n, "52%"), "fill-opacity": 0.7 }, svg));
+        pane.pts = Array.from({ length: n }, (_, k) => el("circle", { class: "pt", r: 0.044, fill: numColor(k, n) }, svg));
+        pane.lbls = p.labels.map((name) => { const t = el("text", { class: "lbl" }, svg); t.textContent = name; return t; });
       } else {
         const site = $("sel-site").value; const emb = p.embeddings[`${site}|${m}`];
         pane.emb = emb; const seam = new Set(p.seam_edges.map((e) => e.join("-")));
@@ -370,22 +455,22 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
       for (const m of METHODS) if (panes[m] && panes[m].three) draw3dPane(panes[m], m);
       return;
     }
+    const xy = ([x, y]) => `${x.toFixed(4)},${y.toFixed(4)}`;
     for (const m of METHODS) {
       const pane = panes[m]; if (!pane || pane.three) continue;
-      let pts = frameAt(pane.emb.frames, i, t);
+      const raw = frameAt(pane.emb.frames, i, t);
+      const pts = raw && pane.scale ? raw.map(([x, y]) => [x * pane.scale, y * pane.scale]) : raw;
       const fid = pane.emb.fidelity[i];
       if (!pts) { $(`sub-${m}`).textContent = "no representation at this checkpoint"; continue; }
-      if (state.exp === "gate") {
-        let centers = pts;
-        if (pane.emb.value_index) {
-          pane.dots.forEach((d, k) => { d.setAttribute("cx", pts[k][0]); d.setAttribute("cy", pts[k][1]); });
-          centers = Array.from({ length: pane.n }, (_, v) => {
-            const xs = [], ys = []; pane.emb.value_index.forEach((vi, k) => { if (vi === v) { xs.push(pts[k][0]); ys.push(pts[k][1]); } });
-            const med = (a) => { const s = a.slice().sort((p, q) => p - q); const h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
-            return [med(xs), med(ys)];
-          });
+      if (group() === "gate" || group() === "modular") {
+        if (pane.emb.value_index) pane.dots.forEach((d, k) => { d.setAttribute("cx", pts[k][0]); d.setAttribute("cy", pts[k][1]); });
+        const centers = valueCenters(pts, pane.emb.value_index, pane.n);
+        if (group() === "gate") pane.loop.setAttribute("d", "M" + centers.map(xy).join("L") + "Z");
+        else {
+          pane.ring.setAttribute("d", "M" + centers.map(xy).join("L") + "Z");  // ring order 0..12 and back to 0
+          pane.line.setAttribute("d", "M" + centers.map(xy).join("L"));        // plain-addition order 0..12
+          pane.wraps.forEach(({ u, v, line }) => { line.setAttribute("x1", centers[u][0]); line.setAttribute("y1", centers[u][1]); line.setAttribute("x2", centers[v][0]); line.setAttribute("y2", centers[v][1]); });
         }
-        pane.loop.setAttribute("d", "M" + centers.map(([x, y]) => `${x.toFixed(4)},${y.toFixed(4)}`).join("L") + "Z");
         pane.pts.forEach((c, k) => { c.setAttribute("cx", centers[k][0]); c.setAttribute("cy", centers[k][1]); });
         pane.lbls.forEach((txt, k) => { txt.setAttribute("x", centers[k][0] + 0.05); txt.setAttribute("y", centers[k][1] - 0.04); });
         $(`sub-${m}`).textContent = pictureCaption(fid, fid && fid.stress_1 != null ? ` · Stress-1 ${fmt(fid.stress_1)}` : "");
@@ -398,15 +483,29 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
   }
 
   // ------------------------------------------------------------------ chart
+  function modularMetrics(p) {
+    const site = $("sel-mod-site").value, G = p.geometry[MOD_FAMILY][site];
+    return p.metric_steps.map((_, k) => ({ ...p.behaviour[k], ...G[k] }));
+  }
   function chartSeries() {
     const p = state.payload;
-    if (state.exp === "gate") {
+    if (group() === "gate") {
       const c = p.concepts[state.concept]; const M = c.metrics; const isControl = p.condition.startsWith("NC");
       const s = [{ label: "swapped-calendar accuracy (test)", key: "counterfactual_test_exact_match", color: "--s1", dash: "" }];
       if (isControl) s.push({ label: "real-calendar accuracy (test)", key: "real_calendar_test_exact_match", color: "--s2", dash: "5 3" });
       s.push({ label: `swap score S (${c.metrics_arm.replace("_", "–")})`, key: "swap_score_S", color: "--s3", dash: "1.5 2.5" });
       s.push({ label: "cyclic fit (all values)", key: "cyclic_fit_all", color: "--s4", dash: "8 3 2 3" });
       return { steps: p.steps, M, s, log: false, marks: p.condition.startsWith("T-") ? [["best checkpoint", p.best_step]] : [] };
+    }
+    if (group() === "modular") {
+      const where = MOD_SITE[$("sel-mod-site").value].split(" (")[0];
+      const s = [{ label: "trained facts, exact match", key: "trained_exact", color: "--s1", dash: "" },
+        { label: "held-out facts, exact match", key: "held_out_exact", color: "--s2", dash: "5 3" },
+        { label: `max ring ρ (${where})`, key: "max_ring_rho", color: "--s3", dash: "1.5 2.5" },
+        { label: `ring − line (${where}; above 0 = ring wins)`, key: "ring_minus_line", color: "--s4", dash: "8 3 2 3" }];
+      const summary = p.summary || {};
+      return { steps: p.metric_steps, M: modularMetrics(p), s, log: false,
+        marks: [["trained ≥ 90%", summary.accuracy_step], ["ring formed", summary.formation_step]] };
     }
     const M = p.metrics;
     const s = [{ label: "accuracy, seen moves", key: "validation_accuracy", color: "--s1", dash: "" },
@@ -428,8 +527,9 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
     const x0 = fx(steps[0]), x1 = fx(steps[steps.length - 1]) || 1;
     const X = (v) => L + ((fx(v) - x0) / (x1 - x0 || 1)) * (W - L - R);
     const Y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
-    for (const yv of [0, 0.25, 0.5, 0.75, 1]) {
-      el("line", { x1: L, x2: W - R, y1: Y(yv), y2: Y(yv), stroke: css("--grid") }, svg);
+    for (const yv of [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]) {
+      if (yv < lo || yv > hi) continue;
+      el("line", { x1: L, x2: W - R, y1: Y(yv), y2: Y(yv), stroke: css(yv === 0 && lo < -0.1 ? "--line" : "--grid") }, svg);
       const tx = el("text", { x: L - 6, y: Y(yv) + 4, "text-anchor": "end" }, svg); tx.textContent = yv.toFixed(2);
     }
     const ticks = log ? [0, 100, 1000, 10000, 20000].filter((v) => v <= steps[steps.length - 1]) : niceTicks(steps[0], steps[steps.length - 1]);
@@ -446,7 +546,7 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
       pts.forEach(([st, v]) => el("circle", { cx: X(st), cy: Y(v), r: 2.6, fill: css(color) }, svg));
     }
     const cursor = el("line", { y1: T, y2: H - B, stroke: css("--ink"), "stroke-width": 2, "stroke-opacity": 0.55 }, svg);
-    chartGeom = { X, cursor, steps };
+    chartGeom = { X, cursor };
     $("legend").replaceChildren(...s.map(({ label, color, dash }) => {
       const span = document.createElement("span");
       span.innerHTML = `<svg viewBox="0 0 22 8"><line x1="1" y1="4" x2="21" y2="4" stroke="${css(color)}" stroke-width="2.4" stroke-dasharray="${dash}"/></svg>`;
@@ -456,7 +556,8 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
   }
   function niceTicks(a, b) { const span = b - a || 1; const step = span <= 600 ? 100 : span <= 1500 ? 200 : 500; const out = []; for (let v = Math.ceil(a / step) * step; v <= b; v += step) out.push(v); return out; }
   function moveCursor() {
-    if (!chartGeom) return; const { steps, X, cursor } = chartGeom; const { i, t } = state;
+    // the cursor follows the checkpoints with pictures (payload.steps), also when the chart has more metric points
+    if (!chartGeom || !payloadReady()) return; const { X, cursor } = chartGeom; const { i, t } = state; const steps = state.payload.steps;
     const s = t && i + 1 < steps.length ? steps[i] + ease(t) * (steps[i + 1] - steps[i]) : steps[i];
     cursor.setAttribute("x1", X(s)); cursor.setAttribute("x2", X(s));
   }
@@ -464,7 +565,7 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
   // ------------------------------------------------------------------ values + text
   function drawValues() {
     const p = state.payload, i = state.i; const rows = [];
-    if (state.exp === "gate") {
+    if (group() === "gate") {
       const c = p.concepts[state.concept], m = c.metrics[i], pair = c.metrics_arm.split("_").map((w) => w[0].toUpperCase() + w.slice(1));
       rows.push(["Swapped-calendar accuracy (test)", pct(m.counterfactual_test_exact_match)]);
       if (m.real_calendar_test_exact_match != null && p.condition.startsWith("NC")) rows.push(["Real-calendar accuracy (test)", pct(m.real_calendar_test_exact_match)]);
@@ -475,6 +576,23 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
       rows.push(["Cyclic fit, all values", fmt(m.cyclic_fit_all)]);
       rows.push(["Cyclic fit, unswapped values", fmt(m.cyclic_fit_unmoved)]);
       rows.push(["CKA vs untrained GPT-2", fmt(m.cka_vs_base)]);
+      rows.push(["WikiText perplexity", fmt(m.wikitext_perplexity, 1)]);
+    } else if (group() === "modular") {
+      const k = p.metric_steps.indexOf(p.steps[i]); const all = modularMetrics(p); const m = all[k] || {};
+      const where = MOD_SITE[$("sel-mod-site").value].split(" (")[0];
+      rows.push(["Behaviour", null]);
+      rows.push(["Trained facts, exact match", pct(m.trained_exact)]);
+      rows.push(["Held-out facts, exact match", pct(m.held_out_exact)]);
+      rows.push(["  wrap pairs (a + b ≥ 13) / the rest", `${pct(m.held_out_exact_wrap)} / ${pct(m.held_out_exact_no_wrap)}`]);
+      if (p.arm === "mod13" && m.held_out_wrap_answered_plain_sum != null) rows.push(["  wrap pairs answered with the plain sum", pct(m.held_out_wrap_answered_plain_sum)]);
+      rows.push([`  held-out chance, ${MOD_CHANCE[p.arm][0]}`, MOD_CHANCE[p.arm][1]]);
+      rows.push([`Geometry at ${where} (numbers 0–12)`, null]);
+      rows.push([`Max ring ρ (step size k = ${m.best_ring_step_size ?? "–"})`, fmt(m.max_ring_rho)]);
+      rows.push(["ρ with the number line", fmt(m.rho_number_line)]);
+      rows.push(["Ring − line" + (m.ring_minus_line_ci_low != null ? " [95% interval]" : ""),
+        fmt(m.ring_minus_line) + (m.ring_minus_line_ci_low != null ? ` [${fmt(m.ring_minus_line_ci_low)}, ${fmt(m.ring_minus_line_ci_high)}]` : "")]);
+      if (m.ring_present != null) rows.push(["Ring present (pre-registered R1 and R2)", fmt(m.ring_present)]);
+      if (m.min_probe_error_degrees != null) rows.push(["Circular probe error (descriptive)", `${fmt(m.min_probe_error_degrees, 1)}°`]);
       rows.push(["WikiText perplexity", fmt(m.wikitext_perplexity, 1)]);
     } else {
       const m = p.metrics[i];
@@ -490,65 +608,125 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
       const fid = panes.pca && panes.pca.emb && panes.pca.emb.fidelity[i];
       if (fid) rows.push([`Full-dim board-distance RSA (${SITE[$("sel-site").value].split(" (")[0].toLowerCase()})`, fmt(fid.rsa_full_vs_reference)]);
     }
-    $("vals").replaceChildren(...rows.flatMap(([k, v]) => { const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); dd.textContent = v; return [dt, dd]; }));
+    $("vals").replaceChildren(...rows.flatMap(([k, v]) => {
+      const dt = document.createElement("dt"); dt.textContent = k;
+      if (v === null) { dt.className = "head"; return [dt]; }  // a section heading
+      const dd = document.createElement("dd"); dd.textContent = v; return [dt, dd];
+    }));
   }
   function drawStep() {
     const p = state.payload, i = state.i, step = p.steps[i];
-    const isBest = state.exp === "gate" && step === p.best_step;
+    const isBest = group() === "gate" && step === p.best_step;
     $("stepread").textContent = state.t ? `step ${step} → ${p.steps[i + 1]}` : `step ${step}${isBest ? " · best" : ""} (${i + 1}/${p.steps.length})`;
     $("slider").value = i;
   }
   function render() { if (!payloadReady()) return; drawPanes(); moveCursor(); drawStep(); if (!state.t) drawValues(); }
 
   // ------------------------------------------------------------------ selection
+  const indexRuns = (exp) => (state.index && state.index[exp]) || null;
   function setTab(exp) {
-    stop(); state.exp = exp;
+    stop();
+    if (GROUP[state.exp] === "gate" && $("sel-run").value) runChoice[state.exp] = $("sel-run").value;
+    state.exp = exp;
     for (const name of EXPERIMENTS) $(`tab-${name}`).setAttribute("aria-pressed", exp === name);
-    const group = exp === "gate" ? "gate" : "board"; // both board tabs share the board controls and panes
-    document.querySelectorAll("[data-for]").forEach((n) => { n.hidden = n.dataset.for !== group; });
-    $("boardkey").hidden = group !== "board";
+    document.querySelectorAll("[data-for]").forEach((n) => { n.hidden = !n.dataset.for.split(" ").includes(group()); });
+    $("boardkey").hidden = group() === "gate";
+    if (VIEW_OPTIONS[group()]) {
+      const view = $("sel-view"), keep = view.value || "centroids";
+      view.replaceChildren(...VIEW_OPTIONS[group()].map(([v, label]) => new Option(label, v))); view.value = keep;
+    }
+    if (group() === "gate") fillRuns(exp);
     fillSeeds(); load();
   }
-  function fillRuns() {
-    const groups = [["April↔August (primary)", "april_august"], ["Tuesday↔Friday (replication)", "tuesday_friday"], ["July↔August (descriptive only)", "july_august"]];
+  function hasRun(exp, name) { const runs = indexRuns(exp); return !runs || runs.some((r) => r.run === name); }
+  function fillRuns(exp) {
     const sel = $("sel-run"); sel.replaceChildren();
-    for (const [label, arm] of groups) {
+    const prefix = RUN_PREFIX[exp];
+    const available = (c, t) => [0, 1, 2].some((s) => hasRun(exp, `${prefix}__${c}__${t}__seed${s}`));
+    for (const [label, arm, conditions] of RUN_GROUPS[exp].arms) {
       const og = document.createElement("optgroup"); og.label = label;
-      for (const c of ["T-lora4", "T-lora16", "T-lora64", "T-full"]) og.append(new Option(COND[c], `${c}|${arm}`));
-      sel.append(og);
+      for (const c of conditions) if (available(c, arm)) og.append(new Option(COND[c], `${c}|${arm}`));
+      if (og.children.length) sel.append(og);
     }
     const og = document.createElement("optgroup"); og.label = "Controls";
-    for (const [c, t] of [["NC-true-full", "months"], ["NC-true-lora64", "months"], ["NC-true-full", "days_of_week"], ["NC-true-lora64", "days_of_week"], ["NC-unrel-full", "all_concepts"], ["NC-unrel-lora64", "all_concepts"]])
-      og.append(new Option(`${COND[c].replace("Control: ", "")} · ${t === "all_concepts" ? "capitals" : TARGET[t]}`, `${c}|${t}`));
-    sel.append(og);
-    sel.value = "T-lora16|april_august";
+    for (const [c, t] of RUN_GROUPS[exp].controls)
+      if (available(c, t)) og.append(new Option(`${COND[c].replace("Control: ", "")} · ${t === "all_concepts" ? "capitals" : TARGET[t]}`, `${c}|${t}`));
+    if (og.children.length) sel.append(og);
+    sel.value = runChoice[exp];
+    if (!sel.value && sel.options.length) sel.selectedIndex = 0;
+  }
+  function fillBoardAndModularSelectors() {
     const top = $("sel-topology"); top.replaceChildren(...Object.entries(TOPO).map(([k, v]) => new Option(v, k))); top.value = "flat_grid";
     const site = $("sel-site"); site.replaceChildren(...Object.entries(SITE).map(([k, v]) => new Option(v, k))); site.value = "blocks.0.hook_resid_post";
+    const arm = $("sel-arm"); arm.replaceChildren(...Object.entries(MOD_ARM).map(([k, v]) => new Option(v, k))); arm.value = "mod13";
+    const modSite = $("sel-mod-site"); modSite.replaceChildren(...Object.entries(MOD_SITE).map(([k, v]) => new Option(v, k)));
+    fillMethods();
   }
-  function fillSeeds() { const s = $("sel-seed"); const keep = s.value || "1"; s.replaceChildren(...[0, 1, 2].map((k) => new Option(`seed ${k}`, String(k)))); s.value = keep; }
+  function fillMethods() {
+    const sel = $("sel-method"), keep = sel.value || "lora16";
+    sel.replaceChildren(...MOD_METHODS_BY_ARM[$("sel-arm").value].map((k) => new Option(MOD_METHOD[k], k)));
+    sel.value = keep; if (!sel.value) sel.value = "lora16";
+  }
+  // seeds that exist for the current selection (from data/index.json; 0-2 when the index is unavailable)
+  function seedsAvailable() {
+    const runs = indexRuns(state.exp); if (!runs) return [0, 1, 2];
+    let match;
+    if (group() === "gate") { const [c, t] = $("sel-run").value.split("|"); match = (r) => r.condition === c && r.target === t; }
+    else if (group() === "modular") match = (r) => r.arm === $("sel-arm").value && r.method === $("sel-method").value;
+    else match = (r) => r.topology === $("sel-topology").value;
+    const seeds = [...new Set(runs.filter(match).map((r) => r.seed))].sort((a, b) => a - b);
+    return seeds.length ? seeds : [0, 1, 2];
+  }
+  function fillSeeds() {
+    const s = $("sel-seed"); const keep = s.value || "1"; const seeds = seedsAvailable();
+    s.replaceChildren(...seeds.map((k) => new Option(`seed ${k}`, String(k))));
+    s.value = seeds.map(String).includes(keep) ? keep : String(seeds[0]);
+  }
   function currentRunName() {
-    if (state.exp === "gate") { const [c, t] = $("sel-run").value.split("|"); return `seeds__${c}__${t}__seed${$("sel-seed").value}`; }
+    if (group() === "gate") { const [c, t] = $("sel-run").value.split("|"); return `${RUN_PREFIX[state.exp]}__${c}__${t}__seed${$("sel-seed").value}`; }
+    if (group() === "modular") return `main__${$("sel-arm").value}__${$("sel-method").value}__seed${$("sel-seed").value}`;
     return `${$("sel-topology").value}_seed${$("sel-seed").value}`;
   }
+  function gateLook(p, dense) {
+    const unit = state.concept === "months" ? "months" : "days";
+    if (!p.condition.startsWith("T-")) return `Control run: trained on the <b>${p.condition.includes("true") ? "real calendar" : "unrelated capital-city facts"}</b> for as many steps as its matched treatment. The circle should stay in calendar order; the swap score stays near 0.`;
+    if (dense) return `The same swap fine-tuning as the first tab, re-trained with <b>dense checkpoints</b> (every 10 steps to 200, every 25 to 500, then every 50) to time when the geometry moves relative to the accuracy (pre-registration 09). The two swapped ${unit} are drawn larger, in orange; watch the first 200 steps, where the swap score and the swapped-calendar accuracy start to rise. Pre-registered result for the 12 April↔August runs: each measure leaves its control band within a few dozen steps of the other (between steps 30 and 90), with no consistent order (6 runs geometry first, 2 tied, 4 accuracy first; p = 0.75); the geometry does move before the accuracy reaches 90% in all 12. The Tuesday↔Friday runs are descriptive only.`;
+    return `The two swapped ${unit} are drawn larger, in orange. If fine-tuning rearranged the circle to match the swapped calendar, they would trade places. In the April↔August runs they move partway toward each other and the rest of the circle loosens; in the Tuesday↔Friday runs the day circle loses its order instead. Compare with a control run, where the circle stays in calendar order.`;
+  }
+  function modularLook(p) {
+    const base = `Each dot is one number token, 0–12, at the operand position of the task prompts, coloured around a colour wheel. If fine-tuning built a mod-13 ring, 12 would move next to 0, the dashed 12→0 segment would become as short as the others, and ring − line would rise above 0. `;
+    const lora = p.method.startsWith("lora") ? ` LoRA cannot change the embedding layer, so the embedding pictures stay as they are at step 0.` : "";
+    if (p.arm === "mod13") return base + `Pre-registered result (04): <b>no ring</b> for any of the four methods. Every run learns its 119 trained facts (exact match near 100%) but not the 50 held-out facts (about 16–27%, below both the 90% bar and the 58% that elimination alone would give). Ring − line rises a little from −0.28 but stays below 0 throughout; it also rises in the scrambled control, mostly because ρ with the number line falls.` + lora;
+    if (p.arm === "plain_addition") return base + `This is the <b>line control</b>: the same operands and frames, "mod 100" instead of "mod 13", and answers a + b, so nothing ever wraps. Plain addition does not straighten the line at L7: ρ with the number line falls a little here too (from 0.77 to about 0.64–0.72 by step 3,000), and ring − line stays below 0. Held-out sums stay far below the 90% bar (about 25–33%).` + lora;
+    return base + `This is the <b>scrambled control</b>: the mod-13 prompts with answers from a fixed random table, so there is no arithmetic to learn and held-out answers cannot be worked out (it stays near 0%). Its trained facts are memorized like the others. ρ with the number line drops more here than in the other arms.` + lora;
+  }
   async function load() {
-    stop(); const name = currentRunName();
+    stop(); const name = currentRunName(); const exp = state.exp;
     $("run-title").textContent = "Loading…";
-    try { state.payload = await getJSON(`data/${state.exp}/${name}.json`); }
-    catch (e) { $("run-title").textContent = `Could not load ${name}. Check that the data files were published.`; return; }
-    const p = state.payload;
-    if (state.exp === "gate") {
+    let payload;
+    try { payload = await getJSON(`data/${exp}/${name}.json`); }
+    catch (e) { if (state.exp === exp) $("run-title").textContent = `Could not load ${name}. Check that the data files were published.`; return; }
+    if (state.exp !== exp || currentRunName() !== name) return;  // the selection changed while this run was loading
+    state.payload = payload; const p = payload;
+    if (group() === "gate") {
+      const dense = exp === "gate_dense_timing";
       const concepts = Object.keys(p.concepts); const cs = $("sel-concept");
       $("field-concept").hidden = concepts.length < 2;
       if (cs.options.length !== concepts.length || ![...cs.options].every((o, k) => o.value === concepts[k])) cs.replaceChildren(...concepts.map((c) => new Option(TARGET[c], c)));
       state.concept = concepts.includes(cs.value) ? cs.value : concepts[0];
-      $("run-title").textContent = `${COND[p.condition]} · ${TARGET[p.target]} · seed ${p.seed}`;
-      $("run-chip").textContent = ARM_ROLE[p.target] || "control";
-      $("run-chip2").textContent = `GPT-2 layer 7 · ${p.steps.length} checkpoints` + (p.best_step != null && p.condition.startsWith("T-") ? ` · best step ${p.best_step}` : "");
-      $("look").innerHTML = p.condition.startsWith("T-")
-        ? `The two swapped ${state.concept === "months" ? "months" : "days"} are drawn larger, in orange. If fine-tuning rearranged the circle to match the swapped calendar, they would trade places. In the April↔August runs they move partway toward each other and the rest of the circle loosens; in the Tuesday↔Friday runs the day circle loses its order instead. Compare with a control run, where the circle stays in calendar order.`
-        : `Control run: trained on the <b>${p.condition.includes("true") ? "real calendar" : "unrelated capital-city facts"}</b> for as many steps as its matched treatment. The circle should stay in calendar order; the swap score stays near 0.`;
+      $("run-title").textContent = `${COND[p.condition]} · ${TARGET[p.target]} · seed ${p.seed}` + (dense ? " · dense checkpoints" : "");
+      $("run-chip").textContent = (dense ? ARM_ROLE_DENSE : ARM_ROLE)[p.target] || "control";
+      $("run-chip2").textContent = `GPT-2 layer 7 · ${p.steps.length} checkpoints` + (dense ? ", uneven spacing" : "") + (p.best_step != null && p.condition.startsWith("T-") ? ` · best step ${p.best_step}` : "");
+      $("look").innerHTML = gateLook(p, dense);
+    } else if (group() === "modular") {
+      $("run-title").textContent = `${MOD_ARM[p.arm]} · ${MOD_METHOD[p.method]} · seed ${p.seed}`;
+      $("run-chip").textContent = `GPT-2 · numbers 0–12 · task prompts (operand position)`;
+      $("run-chip2").textContent = `${p.steps.length} checkpoints with pictures · ${p.metric_steps.length} with metrics` + (p.summary && p.summary.formation_step == null ? " · no ring formed" : "");
+      $("look").innerHTML = modularLook(p);
+      const n = p.labels.length;
+      $("boardkey").innerHTML = `<div class="keywrap"><div class="numkey">${p.labels.map((s, k) => `<i style="background:${numColor(k, n, "45%")}">${s}</i>`).join("")}</div><span>Number colours: a colour wheel, so 12 sits next to 0. Thick grey loop = ring order 0→…→12→0 (dashed: the 12→0 wrap); thin dark line = plain-addition order 0→…→12.</span></div>`;
     } else {
-      const mapForcing = state.exp === "board_map_forcing";
+      const mapForcing = exp === "board_map_forcing";
       $("run-title").textContent = `${TOPO[p.topology]} · seed ${p.seed}` + (mapForcing ? " · map-forcing" : "");
       $("run-chip").textContent = `${p.steps.length} checkpoints · 20,000 steps` + (mapForcing ? " · half the squares hidden" : "");
       $("run-chip2").textContent = p.formation_step != null ? `map formed at step ${p.formation_step}` : "own board never selected at the embedding";
@@ -559,21 +737,23 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
       const n = p.board_size; $("boardkey").innerHTML = `<div class="keywrap"><div class="key">${Array.from({ length: n * n }, (_, k) => `<i style="background:${boardColor(k, n)}"></i>`).join("")}</div><span>Square colours: column → hue, row → brightness (row 0 darkest).</span></div>`;
     }
     $("slider").max = p.steps.length - 1;
-    state.i = state.exp === "gate" ? 0 : 0; state.t = 0;
+    state.i = 0; state.t = 0;
     buildPanes(); drawChart(); render();
   }
 
   // ------------------------------------------------------------------ playback
   function stop() { state.playing = false; if (state.raf) cancelAnimationFrame(state.raf); state.raf = null; state.t = 0; $("btn-play").textContent = "▶ Play"; }
   function play() {
-    const p = state.payload; if (!p) return;
+    const p = state.payload; if (!payloadReady()) return;
     if (state.i >= p.steps.length - 1) { state.i = 0; }
     state.playing = true; $("btn-play").textContent = "❚❚ Pause";
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // ms held / ms tweening per checkpoint: board runs have 54 checkpoints, dense calendar runs 37-47, the others 6-19
+    const [holdMs, tweenMs] = group() === "board" ? [160, 260] : state.exp === "gate_dense_timing" ? [200, 300] : [450, 650];
     let phase = "hold", t0 = performance.now();
     const tick = (now) => {
       if (!state.playing) return;
-      const speed = Number($("sel-speed").value), hold = (state.exp === "gate" ? 450 : 160) / speed, tween = reduce ? 0 : (state.exp === "gate" ? 650 : 260) / speed;
+      const speed = Number($("sel-speed").value), hold = holdMs / speed, tween = reduce ? 0 : tweenMs / speed;
       const dt = now - t0;
       if (phase === "hold") { if (dt >= hold) { if (state.i >= p.steps.length - 1) { stop(); render(); return; } phase = "tween"; t0 = now; } }
       else { state.t = tween ? Math.min(dt / tween, 1) : 1; if (state.t >= 1) { state.i += 1; state.t = 0; phase = "hold"; t0 = now; } render(); }
@@ -581,7 +761,7 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
     };
     state.raf = requestAnimationFrame(tick);
   }
-  function go(i) { stop(); state.i = Math.max(0, Math.min(state.payload.steps.length - 1, i)); render(); }
+  function go(i) { if (!payloadReady()) return; stop(); state.i = Math.max(0, Math.min(state.payload.steps.length - 1, i)); render(); }
 
   // ------------------------------------------------------------------ wiring
   for (const name of EXPERIMENTS) $(`tab-${name}`).onclick = () => setTab(name);
@@ -592,22 +772,28 @@ dl.vals dd { margin: 0; font: 500 13.5px var(--mono); font-variant-numeric: tabu
       for (const m of METHODS) $(`sub-${m}`).textContent = "loading the 3-D view…";
       try { await ensurePlotly(); }
       catch (e) { state.dims = 2; $("dims-2").setAttribute("aria-pressed", true); $("dims-3").setAttribute("aria-pressed", false);
-        if (state.payload) { buildPanes(); render(); } for (const m of METHODS) $(`sub-${m}`).textContent = `3-D unavailable: ${e.message}`; return; }
+        if (payloadReady()) { buildPanes(); render(); } for (const m of METHODS) $(`sub-${m}`).textContent = `3-D unavailable: ${e.message}`; return; }
     }
-    if (state.payload) { buildPanes(); render(); }
+    if (payloadReady()) { buildPanes(); render(); }
   }
   $("dims-2").onclick = () => setDims(2); $("dims-3").onclick = () => setDims(3);
-  for (const id of ["sel-run", "sel-seed", "sel-topology"]) $(id).onchange = load;
+  $("sel-run").onchange = () => { fillSeeds(); load(); };
+  $("sel-topology").onchange = () => { fillSeeds(); load(); };
+  $("sel-arm").onchange = () => { fillMethods(); fillSeeds(); load(); };
+  $("sel-method").onchange = () => { fillSeeds(); load(); };
+  $("sel-seed").onchange = load;
   $("sel-concept").onchange = () => { state.concept = $("sel-concept").value; stop(); buildPanes(); drawChart(); render(); };
   $("sel-view").onchange = () => { stop(); buildPanes(); render(); };
   $("sel-site").onchange = () => { stop(); buildPanes(); render(); };
+  $("sel-mod-site").onchange = () => { stop(); buildPanes(); drawChart(); render(); };
   $("btn-play").onclick = () => (state.playing ? (stop(), render()) : play());
   $("btn-prev").onclick = () => go(state.i - 1); $("btn-next").onclick = () => go(state.i + 1);
   $("slider").oninput = (e) => go(Number(e.target.value));
   document.addEventListener("keydown", (e) => { if (e.target.tagName === "SELECT") return; if (e.key === "ArrowRight") go(state.i + 1); if (e.key === "ArrowLeft") go(state.i - 1); });
-  new ResizeObserver(() => { if (state.payload) drawChart(); }).observe($("chart"));
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (state.payload) { buildPanes(); drawChart(); render(); } });
+  new ResizeObserver(() => { if (payloadReady()) drawChart(); }).observe($("chart"));
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (payloadReady()) { buildPanes(); drawChart(); render(); } });
 
-  fillRuns(); fillSeeds(); load();
+  fillBoardAndModularSelectors();
+  getJSON("data/index.json").then((index) => { state.index = index; }).catch(() => { state.index = null; }).finally(() => setTab("gate"));
 })();
 </script>
