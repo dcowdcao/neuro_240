@@ -122,7 +122,10 @@ def load_run(runs_root: Path, run_name: str) -> LoadedRun | None:
                                                  "geometry_metrics_by_checkpoint.jsonl")}
     if not all(path.exists() for path in files.values()):
         return None
-    return LoadedRun(run_name, json.loads(files["config.json"].read_text()),
+    config_payload = json.loads(files["config.json"].read_text())
+    # the trainer writes {"config": {...}, "provenance": {...}}; read the run settings from "config" (a flat file also works)
+    config = config_payload["config"] if isinstance(config_payload.get("config"), dict) else config_payload
+    return LoadedRun(run_name, config,
                      json.loads(files["run_complete.json"].read_text()),
                      _read_jsonl(files["behaviour_by_checkpoint.jsonl"]),
                      _read_jsonl(files["geometry_metrics_by_checkpoint.jsonl"]))

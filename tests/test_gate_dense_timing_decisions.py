@@ -37,7 +37,8 @@ def _write_run(root: Path, name: str, steps, S_of, em_of, arm, *, segments=d.EXP
     config = {"run_name": name, "num_steps": num_steps, "seed": seed, "early_stopping": early_stopping,
               "checkpoint_segments": segments, "early_stopping_eval_every_steps": 100,
               "extra": {"condition": condition or name.split("__")[1]}}
-    (directory / "config.json").write_text(json.dumps(config))
+    # the trainer's real format: settings nested under "config", next to "provenance"
+    (directory / "config.json").write_text(json.dumps({"config": config, "provenance": {"git_commit": "test"}}))
     final_step = steps[-1]
     if history is None:
         history = [[s, em_of(s)] for s in steps if s % 100 == 0]
@@ -198,3 +199,16 @@ def test_onsets_at_the_same_checkpoint_are_concurrent(tmp_path):
     result = d.run_dense_timing_decision(tmp_path)
     assert result["primary_outcome"] == "CONCURRENT"
     assert result["primary_sign_test"]["counts"][SIMULTANEOUS] == 12
+
+
+def test_load_run_reads_the_trainers_nested_config_and_a_flat_config(tmp_path):
+    for nested in (True, False):
+        directory = tmp_path / f"run_{nested}"
+        directory.mkdir()
+        settings = {"num_steps": 1200, "checkpoint_segments": d.EXPECTED_SEGMENTS}
+        (directory / "config.json").write_text(json.dumps({"config": settings, "provenance": {}} if nested else settings))
+        (directory / "run_complete.json").write_text(json.dumps({"final_step": 0}))
+        for name in ("behaviour_by_checkpoint.jsonl", "geometry_metrics_by_checkpoint.jsonl"):
+            (directory / name).write_text(json.dumps({"step": 0}) + "\n")
+        run = d.load_run(tmp_path, directory.name)
+        assert run.config["num_steps"] == 1200 and run.config["checkpoint_segments"] == d.EXPECTED_SEGMENTS
