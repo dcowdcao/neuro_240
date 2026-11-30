@@ -125,3 +125,12 @@ def test_launcher_runs_the_prereg11_smoke_jobs_on_lora_full_and_base_models(tmp_
         assert str(data["representation_space"]) in ("sae_batchtopk", "bsf_vanilla")
     assert list(root.glob("run_provenance__prereg11__*")) and not list(root.glob("run_provenance__prereg08__*"))
     assert commits
+    # resume: a second pass over the link and swap jobs loads no model (every link's outputs are already there)
+    import scripts.train_featurizer_configurations_on_gpt2 as p08
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("a completed link was re-run")
+
+    monkeypatch.setattr(p08, "run_prereg08_stage", refuse)
+    for job in plan.prereg11_smoke_jobs()[2:]:
+        assert launcher.OPERATIONS[job.operation](job.to_dict(), {"git_commit": "test"})["status"] == "completed"

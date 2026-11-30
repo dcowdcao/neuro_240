@@ -470,6 +470,24 @@ def _p08_arguments(job: dict, stage: str, *cli: str):
     return p08, args
 
 
+def _p08_link_outputs_exist(job: dict, stage: str, link: dict) -> bool:
+    """Resume (2026-11-30, after the pre-registration 11 launch was stopped mid-run by a client disconnect): a link
+    whose outputs are all on the volume is skipped BEFORE its checkpoint model is loaded (the stage script would also
+    skip each saved fit, but only after loading the model)."""
+    from src.featurizers.prereg08_plan import config_by_id, link_label
+
+    out = _output_dir(job)
+    configs = config_by_id(job["smoke_test"])
+    labels = [link_label(configs[cid], link["label_template"], link["step"]) for cid in job["config_ids"]]
+    if stage == "link-fits":
+        paths = [path for label in labels for path in (out / "fits" / f"{label}.json", out / "featurizer_states" / f"{label}.pt")]
+    else:
+        paths = [out / "swap_metrics" / f"{label}.json" for label in labels]
+        if _is_prereg11(job):
+            paths += [out / "featurizer_space_geometry" / f"{label}.npz" for label in labels]
+    return all(path.exists() for path in paths)
+
+
 def _op_p08(job: dict, provenance: dict) -> dict:
     """Pre-registration 08 jobs: tokens (stage 2), fit, metrics (CPU), link-fits (GPU) and swap (CPU) per checkpoint."""
     import scripts.train_featurizers_on_gpt2 as prereg03_script
@@ -481,6 +499,10 @@ def _op_p08(job: dict, provenance: dict) -> dict:
     seconds = {}
     if stage in ("link-fits", "swap"):
         for link in job["links"]:
+            if _p08_link_outputs_exist(job, stage, link):
+                print(f"[featurizers-modal] {job['job_id']} link {link['index']} ({link['label_template']} step "
+                      f"{link['step']}): outputs already on the volume, skipped (resume)", flush=True)
+                continue
             if link["checkpoint_dir"] is None:  # pre-registration 11's step-0 link: the unchanged base model
                 model_arguments = ("--base-model-link",)
             else:
