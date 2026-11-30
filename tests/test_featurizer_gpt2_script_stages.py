@@ -118,3 +118,60 @@ def test_stages_refuse_to_run_out_of_order(swept_dir, tmp_path):
                                                "--checkpoint-label", "x"), {}, ("checkpoint",))
     with pytest.raises(ValueError, match="unknown stage"):
         script.run_featurizer_stages(tiny_args(swept_dir), {}, ("select",))
+
+
+def test_featurizer_space_geometry_writes_the_reconstructions_the_metrics_tested(swept_dir):
+    """Section 4.5 inputs: the npz arrays are the restricted reconstructions whose circle statistics the metrics file
+    holds (same supports, same encode + reconstruct), for the base fits and for a base-model (null-chain) link."""
+    from src.analysis.featurizer_manifold_metrics import circle_criteria, reconstruct_from_unit_codes, encode_to_unit_codes
+    from src.analysis.sae_vs_bsf_preregistered_decision import build_featurizer_space_base_plane, featurizer_space_swap_metrics
+    from src.featurizers.activation_caching import cache_calendar_concept_activations, load_gpt2_for_featurizers
+    from src.featurizers.training import load_featurizer_from_state
+
+    script.run_featurizer_stages(tiny_args(swept_dir, "--stage", "manifold", "--seeds", "--skip-pretrained-reference"), {}, ("manifold",))
+    warm = [str(script.state_path(swept_dir, script.fit_label(kind, 2, 0))) for kind in script.KINDS]
+    script.run_featurizer_stages(tiny_args(swept_dir, "--stage", "checkpoint", "--base-model-link", "--checkpoint-label",
+                                           "g6_geom01", "--warm-start-from", *warm), {}, ("checkpoint",))
+    labels = [script.fit_label(kind, 2, 0) for kind in script.KINDS] + [f"g6_geom01__{kind}" for kind in script.KINDS]
+    commits = []
+    args = tiny_args(swept_dir, "--stage", "featurizer-space-geometry", "--base-model-link", "--fit-labels", *labels)
+    args.on_output_written = lambda: commits.append(1)
+    script.run_featurizer_stages(args, {}, ("featurizer-space-geometry",))
+    assert len(commits) >= len(labels)
+    concepts = cache_calendar_concept_activations(load_gpt2_for_featurizers(None, device="cpu"))
+    for label in labels:
+        metrics = json.loads((swept_dir / "manifold_metrics" / f"{label}.json").read_text())
+        featurizer, normalizer, _ = load_featurizer_from_state(torch.load(script.state_path(swept_dir, label), weights_only=False))
+        with np.load(swept_dir / "featurizer_space_geometry" / f"{label}.npz") as data:
+            assert str(data["label"]) == label and str(data["model"]) == "base"
+            for concept, num_values in (("months", 12), ("days_of_week", 7)):
+                codes = encode_to_unit_codes(featurizer, normalizer, concepts[concept].reshape(num_values * 24, -1))
+                for method in ("statistical", "geometric"):
+                    array = data[f"{concept}__{method}"]
+                    units = script.capture_support_units(metrics[concept]["capture"][method])
+                    assert array.shape == (num_values, 24, 768) and array.dtype == np.float32
+                    assert data[f"support_units__{concept}__{method}"].tolist() == units
+                    expected = reconstruct_from_unit_codes(featurizer, normalizer, codes, units).reshape(num_values, 24, 768)
+                    np.testing.assert_allclose(array, expected, rtol=1e-5, atol=1e-4)
+                    restricted = metrics[concept]["geometry"][f"restricted_to_{method}_support"]
+                    if units and "skipped" not in restricted:  # the same reconstruction the metrics job tested
+                        recomputed = circle_criteria(array.astype(np.float64), 0, 0, 0)
+                        assert recomputed["rho_cyclic"] == pytest.approx(restricted["rho_cyclic"], abs=1e-6)
+                    else:
+                        assert bool(data[f"empty_support__{concept}__{method}"])
+            if data["support_units__months__statistical"].size:
+                plane = build_featurizer_space_base_plane(data["months__statistical"])
+                assert abs(featurizer_space_swap_metrics(plane, data["months__statistical"], (3, 7))["S"]) < 1e-6
+
+
+def test_featurizer_space_geometry_refusals(swept_dir, tmp_path):
+    label = script.fit_label("vanilla_bsf", 2, 0)
+    with pytest.raises(SystemExit, match="needs --fit-labels"):
+        script.run_featurizer_stages(tiny_args(swept_dir, "--stage", "featurizer-space-geometry", "--base-model-link"),
+                                     {}, ("featurizer-space-geometry",))
+    with pytest.raises(SystemExit, match="exactly one of --checkpoint-dir and --base-model-link"):
+        script.run_featurizer_stages(tiny_args(swept_dir, "--stage", "featurizer-space-geometry", "--base-model-link",
+                                               "--checkpoint-dir", str(tmp_path), "--fit-labels", label), {}, ("featurizer-space-geometry",))
+    with pytest.raises(SystemExit, match="missing"):
+        script.run_featurizer_stages(tiny_args(swept_dir, "--stage", "featurizer-space-geometry", "--base-model-link",
+                                               "--fit-labels", "never_fitted__vanilla_bsf"), {}, ("featurizer-space-geometry",))
