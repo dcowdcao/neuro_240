@@ -40,15 +40,17 @@ cost_option: C2                 # C2 (chosen) | C4 (fallback: 2,000 steps)
 
 # Per-run minutes = training at the MEASURED A100 rates of the timing smoke test (LoRA 0.098 s/step, 6.8 s/checkpoint,
 # 0.06 s/weight save; full 0.130 s/step, 6.6 s/checkpoint, 1.2 s/weight save; ~36 s container overhead) + the ESTIMATED
-# in-container metric time (4.4 min for C2; scripts/measure_modular_metric_seconds.py). Computed by
+# in-container metric time WITHOUT the descriptive C3 probe (Amendment 1, 2026-11-29: 1.6 min for C2, was 4.4 with the
+# probe; scripts/measure_modular_metric_seconds.py). The probe is computed afterwards, locally and at $0
+# (scripts/compute_modular_arithmetic_probe_locally.py, about 7 min per run). Computed by
 # `scripts/estimate_modular_arithmetic_modal_cost.py --from-smoke-test` -> results/modular_arithmetic_cost_estimate/
 # measured_minutes_per_run.json. Worst case = 1.5 x typical.
 expected_minutes_per_run:
-  C2: {lora: 15.17, full: 17.45}
-  C4: {lora: 12.05, full: 13.73}
+  C2: {lora: 12.38, full: 14.66}
+  C4: {lora: 10.0, full: 11.67}
 worst_case_minutes_per_run:   # the Modal timeout is 45 min
-  C2: {lora: 22.75, full: 26.18}
-  C4: {lora: 18.08, full: 20.59}
+  C2: {lora: 18.57, full: 22.0}
+  C4: {lora: 15.0, full: 17.51}
 
 methods:
   lora4:  {method: lora, lora_rank: 4,    learning_rate: 1.0e-3}

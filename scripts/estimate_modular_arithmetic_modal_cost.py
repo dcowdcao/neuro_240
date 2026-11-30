@@ -236,15 +236,23 @@ def minutes_per_run_from_smoke_test(cost_option: str) -> dict:
     from src.training.finetune_gpt2_modular_arithmetic import dense_checkpoint_steps
     from src.utils.modular_arithmetic_run_settings import settings_for_cost_option
 
+    from src.utils.modular_arithmetic_run_settings import IN_CONTAINER_CIRCULAR_PROBE
+
     settings = settings_for_cost_option(cost_option)
     steps = dense_checkpoint_steps(settings["num_steps"], tuple(tuple(s) for s in settings["checkpoint_segments"]))
     extrapolated = json.loads(SMOKE_LAUNCH_RECORD.read_text())["extrapolated_full_runs"]
     metric = json.loads(METRIC_SECONDS_JSON.read_text())
     anchors = sum(is_circular_probe_anchor_step(s, settings["num_steps"]) for s in steps)
+    # Amendment 1: without the in-container probe every checkpoint costs the measured non-anchor time.
+    container_anchors = anchors if IN_CONTAINER_CIRCULAR_PROBE else 0
     metric_seconds = metric["container_over_local_ratio"] * (
-        anchors * metric["local_seconds_anchor_checkpoint"] + (len(steps) - anchors) * metric["local_seconds_other_checkpoint"])
+        container_anchors * metric["local_seconds_anchor_checkpoint"]
+        + (len(steps) - container_anchors) * metric["local_seconds_other_checkpoint"])
+    local_probe_seconds = anchors * (metric["local_seconds_anchor_checkpoint"] - metric["local_seconds_other_checkpoint"])
     out = {"cost_option": cost_option, "num_steps": settings["num_steps"], "num_checkpoints": len(steps),
-           "metric_minutes_per_run_estimate": metric_seconds / 60}
+           "in_container_circular_probe": IN_CONTAINER_CIRCULAR_PROBE,
+           "metric_minutes_per_run_estimate": metric_seconds / 60,
+           "local_probe_minutes_per_run_estimate_at_0_usd": local_probe_seconds / 60}
     for family, run_name in SMOKE_RUN_BY_FAMILY.items():
         rates = extrapolated[run_name]
         training_seconds = (settings["num_steps"] * rates["seconds_per_step"] + len(steps) * rates["seconds_per_checkpoint"]

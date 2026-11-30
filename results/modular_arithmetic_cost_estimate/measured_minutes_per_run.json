@@ -3,32 +3,36 @@
     "cost_option": "C2",
     "num_steps": 3000,
     "num_checkpoints": 46,
-    "metric_minutes_per_run_estimate": 4.384832444308092,
+    "in_container_circular_probe": false,
+    "metric_minutes_per_run_estimate": 1.5972882166018592,
+    "local_probe_minutes_per_run_estimate_at_0_usd": 7.206378265221914,
     "lora": {
       "training_minutes_measured_rates": 10.782443725585939,
-      "typical_minutes": 15.17,
-      "worst_case_minutes": 22.75
+      "typical_minutes": 12.38,
+      "worst_case_minutes": 18.57
     },
     "full": {
       "training_minutes_measured_rates": 13.067184778001572,
-      "typical_minutes": 17.45,
-      "worst_case_minutes": 26.18
+      "typical_minutes": 14.66,
+      "worst_case_minutes": 22.0
     }
   },
   "C4": {
     "cost_option": "C4",
     "num_steps": 2000,
     "num_checkpoints": 41,
-    "metric_minutes_per_run_estimate": 3.477649889445838,
+    "in_container_circular_probe": false,
+    "metric_minutes_per_run_estimate": 1.4236699321886135,
+    "local_probe_minutes_per_run_estimate_at_0_usd": 5.309962932268778,
     "lora": {
       "training_minutes_measured_rates": 8.575360392252605,
-      "typical_minutes": 12.05,
-      "worst_case_minutes": 18.08
+      "typical_minutes": 10.0,
+      "worst_case_minutes": 15.0
     },
     "full": {
       "training_minutes_measured_rates": 10.250379222446016,
-      "typical_minutes": 13.73,
-      "worst_case_minutes": 20.59
+      "typical_minutes": 11.67,
+      "worst_case_minutes": 17.51
     }
   }
 }
