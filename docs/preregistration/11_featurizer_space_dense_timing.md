@@ -1,7 +1,8 @@
 # Pre-registration 11: SAE / BSF at the dense calendar checkpoints
 
-**Status: DRAFT** (2026-11-30). To be frozen by David (tag `prereg-11-frozen`) before the main launch. The smoke test
-(tiny configurations, no metric of any trained model is read) may run before the freeze.
+**Status: FROZEN** (2026-11-30, David: "freeze 11, go"; tag `prereg-11-frozen`). Frozen after the smoke test
+(tiny configurations; no metric of any trained model was read) and before the main launch. The decision code
+(`src/analysis/featurizer_space_dense_timing_decision.py`, commit 86dafb4) was committed before any data existed.
 
 Code: `src/featurizers/prereg11_dense_plan.py` (jobs and cost), `scripts/train_featurizer_configurations_on_gpt2.py`
 (stages `link-fits` and `swap`, shared with pre-registration 08), `modal_apps/run_featurizers_on_modal.py --experiment
@@ -136,7 +137,7 @@ descriptive labels fixed in advance, not significance tests. The counts are alwa
   checkpoint (tied embedding stored once) and the base-model link.
 - The 2× stop rule applies, and the `--confirm-estimate-usd` value must equal the worst case.
 
-## 5. Decisions at freeze (David)
+## 5. Decisions at freeze (David, 2026-11-30: "freeze 11, go")
 
 1. Scope B (seed 0) and the pre-registration 08 winners (given 2026-11-30).
 2. The window 0–200 for every onset, and the one-checkpoint tolerance of Q1.
@@ -145,4 +146,4 @@ descriptive labels fixed in advance, not significance tests. The counts are alwa
 
 ## 6. Interpretation choices fixed in code before any data
 
-These will be listed in the decision code's header and committed before the main run's results are opened.
+Eight choices, listed in the header of `src/analysis/featurizer_space_dense_timing_decision.py` (commit 86dafb4).
