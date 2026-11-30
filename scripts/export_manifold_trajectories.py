@@ -17,10 +17,14 @@ Usage:
   .venv/bin/python scripts/export_manifold_trajectories.py --board-lora-run-directory data/board_lora_runs/lean__* \
       [--board-lora-decision results/board_lora_decision/decision.json]
       (pre-registration 10: GPT-2 small fine-tuned on the board walks; embedding, L7 and L11)
+  .venv/bin/python scripts/export_manifold_trajectories.py --gate-featurizer-space-run seeds__T-full__april_august__seed0 \
+      [--featurizer-results results/featurizers_gpt2] [--featurizer-decision results/sae_vs_bsf_decision/decision.json]
+      (pre-registration 03: the same gate run seen through its SAE and its BSF, i.e. the L7 activations reconstructed
+       from each featurizer's selected units; seed-0 runs with a featurizer chain; writes both featurizers)
 Several runs may be given to one flag; --workers N exports them in N processes. --skip-existing skips runs whose JSON
 already exists.
 Output: results/manifold_trajectories/{gate,gate_dense_timing,board,board_map_forcing,modular_arithmetic,
-        board_lora_gpt2}/<run>.json
+        board_lora_gpt2}/<run>.json, and results/manifold_trajectories/gate_featurizer_space/{sae_batchtopk,bsf_vanilla}/<run>.json
 """
 
 from __future__ import annotations
@@ -35,8 +39,10 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
 from src.analysis.manifold_trajectory_export import (  # noqa: E402
+    FEATURIZER_REPRESENTATION_SPACE,
     export_board_lora_run,
     export_board_run,
+    export_gate_featurizer_space_run,
     export_gate_run,
     export_modular_arithmetic_run,
 )
@@ -62,6 +68,13 @@ def export_one(kind: str, target: str, args: argparse.Namespace) -> str:
         if args.skip_existing and output.exists():
             return f"[export-manifold-trajectories] exists, skipped {output}"
         payload = export_gate_run(cache / target, args.synced_runs / target, experiment=experiment)
+    elif kind == "gate_featurizer_space":
+        run_name, featurizer = target.split("|")
+        output = args.output_root / "gate_featurizer_space" / FEATURIZER_REPRESENTATION_SPACE[featurizer] / f"{run_name}.json"
+        if args.skip_existing and output.exists():
+            return f"[export-manifold-trajectories] exists, skipped {output}"
+        payload = export_gate_featurizer_space_run(args.featurizer_results, args.featurizer_decision,
+                                                   args.synced_runs / run_name, featurizer)
     elif kind == "board":
         run = Path(target)
         output = args.output_root / args.experiment / f"{run.name}.json"
@@ -93,6 +106,7 @@ def main() -> None:
     group.add_argument("--board-run-directory", nargs="+", type=Path)
     group.add_argument("--modular-arithmetic-run-directory", nargs="+", type=Path)
     group.add_argument("--board-lora-run-directory", nargs="+", type=Path)
+    group.add_argument("--gate-featurizer-space-run", nargs="+")
     parser.add_argument("--geometry-cache", type=Path, default=None,
                         help="gate geometry files (default: results/gate_geometry_cache, or the dense-timing layer-7 cache)")
     parser.add_argument("--synced-runs", type=Path, default=REPO_ROOT / "data/gate_runs")
@@ -102,6 +116,9 @@ def main() -> None:
                         help="board experiment = output folder (board: pre-registration 02; board_map_forcing: 07)")
     parser.add_argument("--board-lora-decision", type=Path, default=REPO_ROOT / "results/board_lora_decision/decision.json",
                         help="pre-registration 10 decision.json (pre-registered selection tests at L7 / the embedding)")
+    parser.add_argument("--featurizer-results", type=Path, default=REPO_ROOT / "results/featurizers_gpt2",
+                        help="pre-registration 03 results (fits/, manifold_metrics/, featurizer_space_geometry/)")
+    parser.add_argument("--featurizer-decision", type=Path, default=REPO_ROOT / "results/sae_vs_bsf_decision/decision.json")
     parser.add_argument("--output-root", type=Path, default=REPO_ROOT / "results/manifold_trajectories")
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--skip-existing", action="store_true")
@@ -109,6 +126,9 @@ def main() -> None:
 
     if args.gate_run:
         jobs = [("gate", name) for name in args.gate_run]
+    elif args.gate_featurizer_space_run:
+        jobs = [("gate_featurizer_space", f"{name}|{featurizer}") for name in args.gate_featurizer_space_run
+                for featurizer in FEATURIZER_REPRESENTATION_SPACE]
     elif args.board_run_directory:
         jobs = [("board", str(path)) for path in args.board_run_directory]
     elif args.board_lora_run_directory:

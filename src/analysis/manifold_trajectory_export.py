@@ -179,6 +179,151 @@ def export_gate_run(geometry_directory: Path, synced_run_directory: Path, views=
     }
 
 
+# --------------------------------------------------------------------------- gate runs in SAE / BSF space (03)
+
+# pre-registration 03: featurizer kind -> representation space (decision 10); the PRIMARY capture support (section 4.2)
+FEATURIZER_REPRESENTATION_SPACE = {"batchtopk_sae": "sae_batchtopk", "vanilla_bsf": "bsf_vanilla"}
+FEATURIZER_SUPPORT = "statistical"
+FEATURIZER_GEOMETRY_DIRECTORY = "featurizer_space_geometry"
+
+
+def featurizer_chain_of_gate_run(decision: dict, run_name: str) -> tuple[str, dict]:
+    """The pre-registration 03 checkpoint chain (RQ4, GPT-2) whose featurizers were fitted on this gate run."""
+    for chain_id, chain in decision["rq4"]["gpt2"]["chains"].items():
+        if chain.get("gate_run") == run_name:
+            return chain_id, chain
+    raise KeyError(f"pre-registration 03 fitted no featurizer chain on {run_name}")
+
+
+def _featurizer_step_metrics(link_point: dict, metrics_record: dict, concept: str) -> dict:
+    swap = link_point.get(f"swap_{FEATURIZER_SUPPORT}") or {}
+    s_per_value = swap.get("S_per_value") or [None, None]
+    restricted = metrics_record[concept]["geometry"].get(f"restricted_to_{FEATURIZER_SUPPORT}_support", {})
+    return {
+        "featurizer_swap_score_S": swap.get("S"),
+        "featurizer_swap_fraction_first": s_per_value[0],
+        "featurizer_swap_fraction_second": s_per_value[1],
+        "featurizer_order_flipped": swap.get("order_flipped"),
+        "featurizer_cyclic_fit_all": restricted.get("rho_cyclic"),
+        "circle_present_raw": link_point.get("circle_present_raw"),
+        "circle_present_featurizer_selected_units": link_point.get(f"circle_present_restricted_{FEATURIZER_SUPPORT}"),
+        "circle_present_full_reconstruction": link_point.get("circle_present_full_reconstruction"),
+        "units_to_90pct_capture": link_point.get(f"U90_{FEATURIZER_SUPPORT}"),  # 65 = not reached within 64 units
+        "support_overlap_with_step0": link_point.get(f"support_stability_{FEATURIZER_SUPPORT}"),
+        "heldout_reconstruction_fvu": link_point.get("heldout_fvu"),
+        "concept_prompt_fvu": metrics_record[concept].get("fvu_on_concept_prompts"),
+    }
+
+
+def export_gate_featurizer_space_run(featurizer_results_directory: Path, decision_path: Path, synced_run_directory: Path,
+                                     kind: str, views=("centroids", "prompts"), methods=METHODS, seed: int = 0,
+                                     dimensions=EMBEDDING_DIMENSIONS) -> dict:
+    """One gate run (pre-registration 01) seen through the SAE or BSF of pre-registration 03 (``kind``: batchtopk_sae
+    or vanilla_bsf). Each point is the L7 activation of a calendar prompt reconstructed from ONLY the featurizer's
+    selected units for that concept (the statistical 90% support, at most 64 units), exactly the arrays the
+    pre-registered featurizer-space swap metrics were computed on (``featurizer_space_geometry/<label>.npz``).
+
+    Checkpoints: step 0 (the base model under the base featurizer) and every link of the run's chain (one featurizer
+    per checkpoint, warm-started from the previous one). Link metrics are read from the pre-registration 03 decision;
+    step 0 is computed with the same functions (its featurizer-space swap score is 0 by construction). Same embedding
+    and alignment as ``export_gate_run``; same payload fields, plus the featurizer ones."""
+    from src.analysis.sae_vs_bsf_preregistered_decision import (
+        build_featurizer_space_base_plane,
+        featurizer_space_swap_metrics,
+        geometry_support_is_empty,
+        trajectory_point,
+    )
+
+    if kind not in FEATURIZER_REPRESENTATION_SPACE:
+        raise ValueError(f"unknown featurizer kind {kind!r}; expected one of {sorted(FEATURIZER_REPRESENTATION_SPACE)}")
+    run_name = synced_run_directory.name
+    parsed = GATE_RUN_NAME.match(run_name).groupdict()
+    decision = json.loads(Path(decision_path).read_text())
+    chain_id, chain = featurizer_chain_of_gate_run(decision, run_name)
+    level = int(decision["sparsity"]["selected_active_blocks"])
+    base_label = f"base__{kind}__l{level}__seed0"
+    links = chain["links_by_kind"][kind]
+    labels = [base_label] + [link["label"] for link in links]
+    steps = [0] + [int(link["step"]) for link in links]
+    root = Path(featurizer_results_directory)
+    metrics_records = {label: json.loads((root / "manifold_metrics" / f"{label}.json").read_text()) for label in labels}
+    arrays = {}
+    for label in labels:
+        with np.load(root / FEATURIZER_GEOMETRY_DIRECTORY / f"{label}.npz") as data:
+            arrays[label] = {key: np.array(data[key]) for key in data.files}
+
+    behaviour = _read_jsonl_by_step(synced_run_directory / "behaviour_by_checkpoint.jsonl")
+    geometry = _read_jsonl_by_step(synced_run_directory / "geometry_metrics_by_checkpoint.jsonl")
+    complete = json.loads((synced_run_directory / "run_complete.json").read_text())
+    target = parsed["target"]
+    base_fit = json.loads((root / "fits" / f"{base_label}.json").read_text())
+
+    concept_payloads = {}
+    for concept in gate_run_concepts(run_name):
+        key = f"{concept}__{FEATURIZER_SUPPORT}"
+        empty = [label for label in labels if geometry_support_is_empty(arrays[label], concept, FEATURIZER_SUPPORT)]
+        if empty:
+            raise ValueError(f"{run_name} {kind} {concept}: empty {FEATURIZER_SUPPORT} support at {empty} (no picture)")
+        arm = target if target in SWAP_ARMS else PRIMARY_ARM_BY_CONCEPT[concept]
+        highlight = list(SWAP_ARMS[target][1]) if target in SWAP_ARMS else []
+        # step 0: the base featurizer on the base model, with the pre-registered functions (S = 0 by construction)
+        base_point = trajectory_point(base_fit, metrics_records[base_label], metrics_records[base_label], concept)
+        plane = build_featurizer_space_base_plane(arrays[base_label][key])
+        base_point[f"swap_{FEATURIZER_SUPPORT}"] = featurizer_space_swap_metrics(plane, arrays[base_label][key],
+                                                                                 SWAP_ARMS[arm][1])
+        points_by_step = [base_point] + [link["concepts"][concept] for link in links]
+        metrics = []
+        for step, label, point in zip(steps, labels, points_by_step):
+            row = _gate_step_metrics(behaviour.get(step, {}), geometry.get(step, {}), concept, arm)
+            row.update(_featurizer_step_metrics(point, metrics_records[label], concept))
+            metrics.append(row)
+        embeddings = {}
+        for view in views:
+            for method in methods:
+                for n_components in dimensions:
+                    frames, fidelities, value_index = [], [], None
+                    for label in labels:
+                        points = np.asarray(arrays[label][key], dtype=np.float64)
+                        view_points = centered_value_centroids(points) if view == "centroids" else points
+                        coordinates, value_index, _, fidelity = _embed_cyclic(view_points, method, seed, None, n_components)
+                        frames.append(coordinates)
+                        fidelities.append(_fidelity_dict(fidelity))
+                    embeddings[embedding_key(view, method, n_components)] = {
+                        "frames": [_rounded(frame, DECIMALS_BY_DIMENSION[n_components]) for frame in sequentially_aligned(frames)],
+                        "fidelity": fidelities,
+                        "value_index": None if view == "centroids" else value_index.tolist(),
+                    }
+        concept_payloads[concept] = {
+            "labels": list(CONCEPT_NAMES[concept]),
+            "highlight_pair": highlight,
+            "metrics_arm": arm,
+            "metrics": metrics,
+            "embeddings": embeddings,
+        }
+    return {
+        "experiment": "gate",
+        "activation_space": FEATURIZER_REPRESENTATION_SPACE[kind],
+        "featurizer": kind,
+        "featurizer_support": FEATURIZER_SUPPORT,
+        "featurizer_active_units": level,
+        "featurizer_labels": labels,
+        "featurizer_chain": chain_id,
+        "source": "pre-registration 03 (results/sae_vs_bsf_decision); points = L7 raw activations reconstructed from "
+                  "the featurizer's selected units only",
+        "run": run_name,
+        "condition": parsed["condition"],
+        "target": target,
+        "seed": int(parsed["seed"]),
+        "site": GATE_PRIMARY_SITE,
+        "site_label": "L7",
+        "steps": steps,
+        "best_step": complete.get("best_step"),
+        "final_step": complete.get("final_step"),
+        "alignment": "each checkpoint embedded on its own (seed 0), Procrustes-aligned to the previous checkpoint",
+        "concepts": concept_payloads,
+    }
+
+
 # --------------------------------------------------------------------------- board models
 
 def export_board_run(run_directory: Path, per_model_summary_path: Path | None, sites=BOARD_SITES, methods=METHODS,

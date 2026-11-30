@@ -102,7 +102,9 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       in which half the squares are hidden), the same board walks fine-tuned into GPT-2 small, and GPT-2's numbers 0–12
       while it is fine-tuned on addition mod 13.
       Pick a run, then drag the slider or press play. PCA, MDS and UMAP of the same checkpoint are shown side by side.
-      <b>Every view here is raw activations</b>: the model's own residual-stream vectors, before any SAE or BSF.</p>
+      Views show <b>raw activations</b> (the model's own residual-stream vectors) unless you pick SAE or BSF under
+      <i>Representation space</i>: on the first tab, the seed-0 runs can also be seen through the SAE and the BSF of
+      pre-registration 03.</p>
   </header>
 
   <div class="controls">
@@ -134,10 +136,10 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       </div>
     </div>
     <div class="field"><label for="sel-space">Representation space</label>
-      <select id="sel-space"><option value="raw_activations" selected>Raw activations (residual stream)</option><option disabled>SAE (BatchTopK): after pre-registration 03 runs</option><option disabled>BSF (block-sparse): after pre-registration 03 runs</option></select></div>
+      <select id="sel-space"><option value="raw_activations" selected>Raw activations (residual stream)</option><option value="sae_batchtopk">SAE (BatchTopK)</option><option value="bsf_vanilla">BSF (block-sparse)</option></select></div>
   </div>
 
-  <div class="runline"><h2 id="run-title">Loading…</h2><span class="chip">raw activations</span><span class="chip" id="run-chip"></span><span class="chip" id="run-chip2"></span></div>
+  <div class="runline"><h2 id="run-title">Loading…</h2><span class="chip" id="space-chip">raw activations</span><span class="chip" id="run-chip"></span><span class="chip" id="run-chip2"></span></div>
 
   <div class="panes">
     <div class="pane"><h3>PCA</h3><div class="sub" id="sub-pca"></div><svg id="svg-pca" viewBox="-1.3 -1.3 2.6 2.6" role="img" aria-label="PCA embedding"></svg><div class="plot3d" id="p3-pca" hidden aria-label="PCA embedding in 3-D (drag to rotate, scroll to zoom)"></div></div>
@@ -180,6 +182,8 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       <div><dt>RSA (representational similarity analysis)</dt><dd>Correlates the pattern of distances between representations with the pattern a model predicts, for example calendar distance (Jan is next to Feb and Dec) or board distance (number of moves). Spearman ρ: 1 = the same ordering of distances, 0 = unrelated.</dd></div>
       <div><dt>Cyclic fit</dt><dd>RSA against circular calendar distance. High = the months (or days) sit in calendar order around a loop.</dd></div>
       <div><dt>Swap score S</dt><dd>How far the two swapped values (e.g. April and August) moved toward each other's original positions on the circle, averaged over the two: 0 = no movement, 1 = fully traded places. The two per-value fractions are listed separately.</dd></div>
+      <div><dt>SAE / BSF space (first tab)</dt><dd>The same layer-7 activations, rebuilt from only the units a sparse autoencoder (BatchTopK SAE) or a block-sparse featurizer (BSF) selected for the concept (pre-registration 03, seed-0 runs). One featurizer per checkpoint, each warm-started from the previous one. The swap score here uses a circle plane fitted once on the base model's rebuilt points.</dd></div>
+      <div><dt>Selected units (90% capture)</dt><dd>The featurizer units, added greedily, that together explain 90% of the variance of the concept's prompts (the statistical support of pre-registration 03). Capped at 64; "90% capture not reached" means 64 units still explain less than 90%.</dd></div>
       <div><dt>Order flipped</dt><dd>Whether the two swapped values passed each other on the circle, i.e. a complete swap.</dd></div>
       <div><dt>CKA vs base</dt><dd>Similarity of the whole month (or day) geometry to untrained GPT-2, ignoring rotation and scale (1 = unchanged).</dd></div>
       <div><dt>Swapped-calendar accuracy</dt><dd>Exact-match accuracy on held-out test sentences whose answer differs between the swapped and the real calendar (the critical items).</dd></div>
@@ -246,7 +250,13 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
   const pct = (v) => (v === null || v === undefined) ? "–" : `${Math.round(v * 100)}%`;
   const ease = (t) => 0.5 - 0.5 * Math.cos(Math.PI * t);
   const cache = new Map();
-  const state = { exp: "gate", index: null, payload: null, concept: null, i: 0, t: 0, playing: false, raf: null, dims: 2 };
+  // representation spaces: raw activations everywhere; on the first tab, seed-0 runs also through the SAE / BSF of
+  // pre-registration 03 (data/gate_featurizer_space/<space>/<run>.json, listed in index.json under that name)
+  const SPACE = { raw_activations: "Raw activations (residual stream)", sae_batchtopk: "SAE (BatchTopK)", bsf_vanilla: "BSF (block-sparse)" };
+  const SPACE_SHORT = { raw_activations: "raw activations", sae_batchtopk: "SAE", bsf_vanilla: "BSF" };
+  const FEATURIZER_INDEX = "gate_featurizer_space";
+  const state = { exp: "gate", index: null, payload: null, concept: null, i: 0, t: 0, playing: false, raf: null, dims: 2, space: "raw_activations" };
+  const isFeaturizerSpace = () => state.space !== "raw_activations";
   const group = () => GROUP[state.exp];
   const runChoice = { gate: "T-lora16|april_august", gate_dense_timing: "T-lora16|april_august" };
   // 3-D panes: plotly.js (pinned, cdnjs), loaded only the first time the 3-D picture is chosen.
@@ -262,7 +272,8 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     return plotlyPromise;
   }
   // A tab click changes state.exp at once but loads the run asynchronously; draw only once the payload matches.
-  const payloadReady = () => !!state.payload && state.payload.experiment === state.exp;
+  const payloadReady = () => !!state.payload && state.payload.experiment === state.exp
+    && (state.payload.activation_space || "raw_activations") === state.space;
   function pictureCaption(fid, extra = "") {
     if (!fid) return "";
     const d = state.dims, pic = fid[`rsa_${d}d_vs_reference`];
@@ -500,6 +511,15 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     const p = state.payload;
     if (group() === "gate") {
       const c = p.concepts[state.concept]; const M = c.metrics; const isControl = p.condition.startsWith("NC");
+      if (isFeaturizerSpace()) {
+        const name = SPACE_SHORT[state.space], pair = c.metrics_arm.replace("_", "–");
+        const s = [isControl ? { label: "real-calendar accuracy (test)", key: "real_calendar_test_exact_match", color: "--s1", dash: "" }
+                             : { label: "swapped-calendar accuracy (test)", key: "counterfactual_test_exact_match", color: "--s1", dash: "" },
+          { label: `swap score S in ${name} space (${pair})`, key: "featurizer_swap_score_S", color: "--s3", dash: "" },
+          { label: `swap score S in raw activations (${pair})`, key: "swap_score_S", color: "--s2", dash: "5 3" },
+          { label: `cyclic fit in ${name} space`, key: "featurizer_cyclic_fit_all", color: "--s4", dash: "8 3 2 3" }];
+        return { steps: p.steps, M, s, log: false, marks: p.condition.startsWith("T-") ? [["best checkpoint", p.best_step]] : [] };
+      }
       const s = [{ label: "swapped-calendar accuracy (test)", key: "counterfactual_test_exact_match", color: "--s1", dash: "" }];
       if (isControl) s.push({ label: "real-calendar accuracy (test)", key: "real_calendar_test_exact_match", color: "--s2", dash: "5 3" });
       s.push({ label: `swap score S (${c.metrics_arm.replace("_", "–")})`, key: "swap_score_S", color: "--s3", dash: "1.5 2.5" });
@@ -584,7 +604,28 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
   // ------------------------------------------------------------------ values + text
   function drawValues() {
     const p = state.payload, i = state.i; const rows = [];
-    if (group() === "gate") {
+    if (group() === "gate" && isFeaturizerSpace()) {
+      const c = p.concepts[state.concept], m = c.metrics[i], pair = c.metrics_arm.split("_").map((w) => w[0].toUpperCase() + w.slice(1));
+      const name = SPACE_SHORT[state.space], unit = state.concept === "months" ? "Month" : "Day";
+      const units = m.units_to_90pct_capture;
+      rows.push(["Behaviour", null]);
+      rows.push(["Swapped-calendar accuracy (test)", pct(m.counterfactual_test_exact_match)]);
+      if (m.real_calendar_test_exact_match != null && p.condition.startsWith("NC")) rows.push(["Real-calendar accuracy (test)", pct(m.real_calendar_test_exact_match)]);
+      rows.push([`Swap in ${name} space (${pair.join("↔")})`, null]);
+      rows.push(["Swap score S", fmt(m.featurizer_swap_score_S)]);
+      rows.push([`${pair[0]} moved toward ${pair[1]}'s spot`, pct(m.featurizer_swap_fraction_first)]);
+      rows.push([`${pair[1]} moved toward ${pair[0]}'s spot`, pct(m.featurizer_swap_fraction_second)]);
+      rows.push(["Swap score S in raw activations", fmt(m.swap_score_S)]);
+      rows.push([`Circle test passed (C1–C3)`, null]);
+      rows.push(["Raw activations", fmt(m.circle_present_raw)]);
+      rows.push([`${name}, selected units only (this picture)`, fmt(m.circle_present_featurizer_selected_units)]);
+      rows.push([`${name}, full reconstruction`, fmt(m.circle_present_full_reconstruction)]);
+      rows.push([`This checkpoint's ${name}`, null]);
+      rows.push(["Selected units", units == null ? "–" : units > 64 ? "64 (90% capture not reached)" : `${units} (90% capture)`]);
+      rows.push([`${unit}-prompt reconstruction error (FVU)`, fmt(m.concept_prompt_fvu)]);
+      rows.push(["Held-out reconstruction error (FVU)", fmt(m.heldout_reconstruction_fvu)]);
+      rows.push(["Selected units shared with step 0 (Jaccard)", fmt(m.support_overlap_with_step0)]);
+    } else if (group() === "gate") {
       const c = p.concepts[state.concept], m = c.metrics[i], pair = c.metrics_arm.split("_").map((w) => w[0].toUpperCase() + w.slice(1));
       rows.push(["Swapped-calendar accuracy (test)", pct(m.counterfactual_test_exact_match)]);
       if (m.real_calendar_test_exact_match != null && p.condition.startsWith("NC")) rows.push(["Real-calendar accuracy (test)", pct(m.real_calendar_test_exact_match)]);
@@ -669,7 +710,25 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       view.replaceChildren(...VIEW_OPTIONS[group()].map(([v, label]) => new Option(label, v))); view.value = keep;
     }
     if (group() === "gate") fillRuns(exp);
-    fillSeeds(); load();
+    fillSpaces(); fillSeeds(); load();
+  }
+  // SAE / BSF pictures exist for the first tab's seed-0 runs that pre-registration 03 fitted a featurizer chain on
+  const featurizerRuns = (space) => ((state.index && state.index[FEATURIZER_INDEX]) || []).filter((r) => r.space === space);
+  function spaceAvailable(space) {
+    if (space === "raw_activations") return true;
+    if (state.exp !== "gate") return false;
+    const [c, t] = $("sel-run").value.split("|");
+    return featurizerRuns(space).some((r) => r.condition === c && r.target === t);
+  }
+  function fillSpaces() {
+    if (!spaceAvailable(state.space)) state.space = "raw_activations";
+    for (const option of $("sel-space").options) {
+      const ok = spaceAvailable(option.value);
+      option.disabled = !ok;
+      option.textContent = SPACE[option.value] + (option.value === "raw_activations" ? ""
+        : ok ? ": seed 0 only" : state.exp !== "gate" ? ": first tab only" : ": not fitted on this run");
+    }
+    $("sel-space").value = state.space;
   }
   function hasRun(exp, name) { const runs = indexRuns(exp); return !runs || runs.some((r) => r.run === name); }
   function fillRuns(exp) {
@@ -704,6 +763,11 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
   }
   // seeds that exist for the current selection (from data/index.json; 0-2 when the index is unavailable)
   function seedsAvailable() {
+    if (group() === "gate" && isFeaturizerSpace()) {
+      const [c, t] = $("sel-run").value.split("|");
+      const seeds = [...new Set(featurizerRuns(state.space).filter((r) => r.condition === c && r.target === t).map((r) => r.seed))].sort((a, b) => a - b);
+      if (seeds.length) return seeds;
+    }
     const runs = indexRuns(state.exp); if (!runs) return [0, 1, 2];
     let match;
     if (group() === "gate") { const [c, t] = $("sel-run").value.split("|"); match = (r) => r.condition === c && r.target === t; }
@@ -730,6 +794,19 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     if (dense) return `The same swap fine-tuning as the first tab, re-trained with <b>dense checkpoints</b> (every 10 steps to 200, every 25 to 500, then every 50) to time when the geometry moves relative to the accuracy (pre-registration 09). The two swapped ${unit} are drawn larger, in orange; watch the first 200 steps, where the swap score and the swapped-calendar accuracy start to rise. Pre-registered result for the 12 April↔August runs: each measure leaves its control band within a few dozen steps of the other (between steps 30 and 90), with no consistent order (6 runs geometry first, 2 tied, 4 accuracy first; p = 0.75); the geometry does move before the accuracy reaches 90% in all 12. The Tuesday↔Friday runs are descriptive only.`;
     return `The two swapped ${unit} are drawn larger, in orange. If fine-tuning rearranged the circle to match the swapped calendar, they would trade places. In the April↔August runs they move partway toward each other and the rest of the circle loosens; in the Tuesday↔Friday runs the day circle loses its order instead. Compare with a control run, where the circle stays in calendar order.`;
   }
+  // must match the pre-registration 03 record (results/sae_vs_bsf_decision) and the exported metrics
+  function featurizerLook(p) {
+    const name = SPACE_SHORT[p.activation_space], unit = state.concept === "months" ? "month" : "day";
+    const what = `Each dot is a ${unit} prompt's layer-7 activation <b>rebuilt from only the ${name} units selected for ${unit}s</b>
+      (pre-registration 03: the units that capture 90% of the ${unit} variance, at most 64). There is one ${name} per checkpoint, each
+      warm-started from the previous one, so every frame is read through its own ${name}. This is exactly what the pre-registered
+      featurizer-space swap score is measured on. Switch to <i>Raw activations</i> to compare: if the ${name} keeps the geometry, the two pictures and the two swap scores agree.`;
+    const result = name === "SAE"
+      ? ` Pre-registered result (03, seed 0): the swap score in SAE space stays within 0.05 of the raw score at every checkpoint, so <b>the SAE tracks the swap</b>. The month circle is less safe: where the raw activations have it, the SAE's selected units lose it at about a third of the checkpoints, already at step 0.`
+      : ` Pre-registered result (03, seed 0): the swap score in BSF space stays within 0.10 of the raw score at every checkpoint, usually a little higher, so <b>the BSF tracks the swap</b>. Where the raw activations have the month circle, the BSF's selected units keep it at almost every checkpoint.`;
+    const control = p.condition.startsWith("T-") ? "" : ` Control run: the swap score should stay near 0 in both spaces.`;
+    return what + result + control + ` Only the seed-0 runs have ${name} chains (no seeds 1–2, no dense-checkpoint runs).`;
+  }
   function modularLook(p) {
     const base = `Each dot is one number token, 0–12, at the operand position of the task prompts, coloured around a colour wheel. If fine-tuning built a mod-13 ring, 12 would move next to 0, the dashed 12→0 segment would become as short as the others, and ring − line would rise above 0. `;
     const lora = p.method.startsWith("lora") ? ` LoRA cannot change the embedding layer, so the embedding pictures stay as they are at step 0.` : "";
@@ -753,14 +830,25 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     return `${general} <b>${specific}</b>`;
   }
   async function load() {
-    stop(); const name = currentRunName(); const exp = state.exp;
+    stop(); const name = currentRunName(); const exp = state.exp; const space = state.space;
     $("run-title").textContent = "Loading…";
     let payload;
-    try { payload = await getJSON(`data/${exp}/${name}.json`); }
+    const path = space === "raw_activations" ? `data/${exp}/${name}.json` : `data/${FEATURIZER_INDEX}/${space}/${name}.json`;
+    try { payload = await getJSON(path); }
     catch (e) { if (state.exp === exp) $("run-title").textContent = `Could not load ${name}. Check that the data files were published.`; return; }
-    if (state.exp !== exp || currentRunName() !== name) return;  // the selection changed while this run was loading
+    if (state.exp !== exp || currentRunName() !== name || state.space !== space) return;  // the selection changed while this run was loading
     state.payload = payload; const p = payload;
-    if (group() === "gate") {
+    $("space-chip").textContent = space === "raw_activations" ? "raw activations" : `${SPACE[space]} · selected units`;
+    if (group() === "gate" && space !== "raw_activations") {
+      const concepts = Object.keys(p.concepts); const cs = $("sel-concept");
+      $("field-concept").hidden = concepts.length < 2;
+      if (cs.options.length !== concepts.length || ![...cs.options].every((o, k) => o.value === concepts[k])) cs.replaceChildren(...concepts.map((c) => new Option(TARGET[c], c)));
+      state.concept = concepts.includes(cs.value) ? cs.value : concepts[0];
+      $("run-title").textContent = `${COND[p.condition]} · ${TARGET[p.target]} · seed ${p.seed} · ${SPACE_SHORT[space]} space`;
+      $("run-chip").textContent = ARM_ROLE[p.target] || "control";
+      $("run-chip2").textContent = `GPT-2 layer 7 · ${p.steps.length} checkpoints with a fitted ${SPACE_SHORT[space]} (step 0, then every 100 steps)`;
+      $("look").innerHTML = featurizerLook(p);
+    } else if (group() === "gate") {
       const dense = exp === "gate_dense_timing";
       const concepts = Object.keys(p.concepts); const cs = $("sel-concept");
       $("field-concept").hidden = concepts.length < 2;
@@ -836,7 +924,8 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     if (payloadReady()) { buildPanes(); render(); }
   }
   $("dims-2").onclick = () => setDims(2); $("dims-3").onclick = () => setDims(3);
-  $("sel-run").onchange = () => { fillSeeds(); load(); };
+  $("sel-run").onchange = () => { fillSpaces(); fillSeeds(); load(); };
+  $("sel-space").onchange = () => { state.space = $("sel-space").value; fillSpaces(); fillSeeds(); load(); };
   $("sel-topology").onchange = () => { fillSeeds(); load(); };
   $("sel-arm").onchange = () => { fillMethods(); fillSeeds(); load(); };
   $("sel-method").onchange = () => { fillSeeds(); load(); };
