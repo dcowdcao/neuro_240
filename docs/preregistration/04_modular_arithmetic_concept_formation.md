@@ -851,4 +851,44 @@ VERIFIED\*). Subhash Kantamneni, Max Tegmark.
   method description (`utils.py:get_adjacency_ring`, `compute_energy` were read, not copied).
 
 ## Amendments
-(none yet)
+
+### Amendment 1 (2026-11-29; compute only; approved by David as "option B"): the descriptive C3 probe is computed locally
+**When.** After the freeze (`prereg-04-frozen`), before any main-run data existed. The only Modal launch of this
+experiment so far is the 20-step timing smoke test (COMPUTE_LEDGER.md; launch record
+`results/modular_arithmetic_launch_records/20261129T193650Z_SMOKE_TEST.json`).
+
+**Why.** The descriptive C3 circular probe (R3) at the 19 anchor checkpoints was the most expensive part of the
+in-container metric step. Each anchor checkpoint costs about 5x a plain one: 28.1 s vs 5.4 s locally,
+`results/modular_arithmetic_cost_estimate/metric_seconds.json`. It enters no decision. Computing it in the GPU
+container cost about 2.8 of the 4.4 estimated minutes of metric time per run.
+
+**The change** (overrides the parts of sections 4.2, 4.5, 8 and decision 8 that concern the probe):
+- **In the container**, the metric step computes everything except the C3 probe. The code is
+  `IN_CONTAINER_CIRCULAR_PROBE = False` in `src/utils/modular_arithmetic_run_settings.py`, and
+  `compute_modular_geometry_metrics_for_run_directory(include_circular_probe=False)`.
+- **Locally, after download** ($0), `scripts/compute_modular_arithmetic_probe_locally.py` computes the probe from the
+  saved per-checkpoint activations (`geometry_step<N>.npz`).
+  - It uses the same 19 anchor checkpoints (step 0, every multiple of 100, step 3,000), both prompt families at L7,
+    and the same settings: pre-registration 01's leave-one-value-out ridge probe for k = 1..6, no permutations,
+    seed = step.
+  - It writes the same fields (`CIRCULAR_PROBE_FIELDS`) into the same `geometry_metrics_by_checkpoint.jsonl` records,
+    then rewrites `run_summary.json`.
+  - Unit tests check that the values are identical to computing the probe inside the metric step.
+- **The summary and decision code** accept runs with or without the probe. The probe stays **descriptive**.
+
+**What does not change.**
+- Nothing that enters a decision: RING_PRESENT = R1 and R2, the formation, accuracy and generalization steps, D1-D5.
+- The training, the data, the checkpoints and the saved activations.
+- Every other in-container metric.
+
+**Cost** (`scripts/estimate_modular_arithmetic_modal_cost.py --from-smoke-test`; the measured smoke-test rates plus the
+estimated metric time):
+- in-container metric time 1.6 min per C2 run (was 4.4);
+- grid minutes: LoRA 12.38 typical / 18.57 worst, full 14.66 / 22.00;
+- the launcher's totals for `--only 'main__*'`: typical $9.22, **worst case $13.83** (was $16.76);
+- the C4 fallback: $11.11;
+- wall clock with at most 8 containers: 41.7 min typical, 62.6 min worst case;
+- the local probe step: about 7 min per run on the laptop, $0.
+
+**Launch command (amended):**
+`.venv/bin/modal run modal_apps/run_modular_arithmetic_on_modal.py --only 'main__*' --confirm-estimate-usd 13.83`.
