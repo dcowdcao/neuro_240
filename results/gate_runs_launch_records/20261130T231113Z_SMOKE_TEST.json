@@ -87,5 +87,48 @@
       }
     }
   ],
-  "status": "launching"
+  "status": "finished",
+  "results": [
+    {
+      "run_name": "p_pilot__T-lora16__april_august_p010__seed0_SMOKE_TEST",
+      "output_dir_on_volume": "gate_runs/p_pilot__T-lora16__april_august_p010__seed0_SMOKE_TEST",
+      "gpu_name": "NVIDIA A100-SXM4-40GB",
+      "total_seconds": 42.347723960876465,
+      "final_step": 12,
+      "stop_reason": "reached num_steps",
+      "geometry_steps_saved": [
+        0,
+        4,
+        8,
+        12
+      ],
+      "weight_steps_saved": [
+        4,
+        8,
+        12
+      ],
+      "status": "completed",
+      "checkpoint_step_and_seconds_elapsed": [
+        [
+          0,
+          0.0
+        ],
+        [
+          4,
+          9.64
+        ],
+        [
+          8,
+          20.52
+        ],
+        [
+          12,
+          31.77
+        ]
+      ],
+      "wall_clock_seconds": 56.60046076774597
+    }
+  ],
+  "launch_wall_clock_seconds": 68.46067500114441,
+  "finished_utc": "2026-11-30T23:12:21+00:00"
 }
