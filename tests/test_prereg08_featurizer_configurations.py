@@ -259,3 +259,40 @@ def test_stage2_token_file_refuses_a_stream_that_does_not_extend_the_30m_file(sm
     monkeypatch.setattr(p08, "build_gpt2_token_sets", lambda *a, **k: good)
     run("tokens")
     assert (directory / plan.STAGE2_TOKEN_FILE).exists()
+
+
+
+def test_launcher_runs_every_smoke_job_through_its_container_op(tmp_path, monkeypatch):
+    """The pre-registration 08 smoke jobs, wave by wave, through modal_apps/run_featurizers_on_modal.py's container op
+    (fake volume, offline tokens): the argument plumbing between the launcher and the stage script."""
+    from types import SimpleNamespace
+
+    from transformers import GPT2TokenizerFast
+
+    import modal_apps.run_featurizers_on_modal as launcher
+    import scripts.train_featurizers_on_gpt2 as prereg03_script
+    from src.featurizers.activation_caching import take_token_sequences
+
+    tokenizer = GPT2TokenizerFast.from_pretrained("gpt2")
+
+    def offline_token_sets(tokenizer_, num_train_tokens, num_heldout_tokens, context_length=128, source_order=()):
+        documents = iter(["The committee met in January to review the budget for the coming year.",
+                          "Rain fell for most of the week, and the river rose above its banks by Friday."] * 800)
+        heldout = take_token_sequences(documents, tokenizer, -(-num_heldout_tokens // 127), context_length)
+        train = take_token_sequences(documents, tokenizer, -(-num_train_tokens // 127), context_length)
+        return {"heldout": heldout, "train": train, "source_used": "offline", "source_errors": {}, "context_length": context_length,
+                "bos_position_excluded": True}
+
+    commits = []
+    monkeypatch.setattr(prereg03_script, "build_gpt2_token_sets", offline_token_sets)
+    monkeypatch.setattr(launcher, "RESULTS_MOUNT", str(tmp_path))
+    monkeypatch.setattr(launcher, "results_volume", SimpleNamespace(commit=lambda: commits.append(1), reload=lambda: None))
+    from src.featurizers.modal_launch_plan import launch_waves
+
+    for wave in launch_waves(plan.prereg08_jobs(smoke=True)):
+        for job in wave:
+            assert launcher.OPERATIONS[job.operation](job.to_dict(), {"git_commit": "test"})["status"] == "completed"
+    root = tmp_path / plan.SMOKE_OUTPUT_DIR
+    configs = plan.configurations(smoke=True)
+    assert sorted(p.stem for p in (root / "swap_metrics").glob("*.json")) == sorted(plan.link_label(c, "smoke_run", 100) for c in configs)
+    assert len(list((root / "manifold_metrics").glob("*.json"))) == len(configs) and commits
