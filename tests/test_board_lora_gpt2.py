@@ -302,34 +302,41 @@ def _prepare(launcher, grid, **overrides):
     return launcher.prepare_launch(**arguments)
 
 
+def _ledger_without_real_board_lora_rows(tmp_path, cap="$20") -> Path:
+    """A copy of the live ledger WITHOUT its real `board_lora` spending rows (the lean campaign ran on 2026-11-30), so
+    the launcher's refusal order can be tested independently of actual spending; `cap` replaces the item's hard cap."""
+    from src.utils.modal_budget_guard import COMPUTE_LEDGER_PATH
+
+    lines = Path(COMPUTE_LEDGER_PATH).read_text().splitlines()
+    lines = [line for line in lines if not (line.startswith("| 2026") and line.split(" | ")[1].strip() == "board_lora")]
+    row = next(i for i, line in enumerate(lines) if line.startswith("| `board_lora`"))
+    lines[row] = lines[row].replace("| $20 |", f"| {cap} |")
+    path = tmp_path / f"ledger_board_lora_cap_{cap.strip('$')}.md"
+    path.write_text("\n".join(lines) + "\n")
+    return path
+
+
 def test_launcher_refuses_a_draft_a_wrong_confirmation_a_dirty_tree_and_too_many_containers(launcher, grid, tmp_path):
+    ledger = _ledger_without_real_board_lora_rows(tmp_path)
     draft = copy.deepcopy(grid)
     draft["preregistered"] = False  # the real grid is frozen (2026-11-30); a draft copy must still be refused
     with pytest.raises(SystemExit, match="DRAFT"):
-        _prepare(launcher, draft)
+        _prepare(launcher, draft, ledger_path=ledger)
     frozen = copy.deepcopy(grid)
     assert frozen["preregistered"] is True
     worst = launcher.estimate_summary(launcher.plan_board_lora_launch(frozen, False, ""))["worst_case_total_usd"]
     with pytest.raises(SystemExit, match="confirm-estimate-usd"):
-        _prepare(launcher, frozen, confirm_estimate_usd=worst - 0.01)
+        _prepare(launcher, frozen, confirm_estimate_usd=worst - 0.01, ledger_path=ledger)
     with pytest.raises(SystemExit, match="dirty"):
-        _prepare(launcher, frozen, confirm_estimate_usd=worst,
+        _prepare(launcher, frozen, confirm_estimate_usd=worst, ledger_path=ledger,
                  provenance={"git_tree_dirty": True, "git_dirty_paths": ["x"], "git_commit": "0" * 40})
     with pytest.raises(SystemExit, match="max-containers"):
-        _prepare(launcher, frozen, confirm_estimate_usd=worst, max_containers=11)
-    prepared = _prepare(launcher, frozen, confirm_estimate_usd=worst)
+        _prepare(launcher, frozen, confirm_estimate_usd=worst, max_containers=11, ledger_path=ledger)
+    prepared = _prepare(launcher, frozen, confirm_estimate_usd=worst, ledger_path=ledger)
     assert len(prepared.runs) == 10 and prepared.budget_item == "board_lora"
-    # a ledger whose board_lora item is nearly spent: the budget guard refuses
-    from src.utils.modal_budget_guard import COMPUTE_LEDGER_PATH
-
-    ledger = Path(COMPUTE_LEDGER_PATH).read_text()
-    lines = ledger.splitlines()
-    row = next(i for i, line in enumerate(lines) if line.startswith("| `board_lora`"))
-    lines[row] = lines[row].replace("| $20 |", "| $5 |")
-    small_ledger = tmp_path / "ledger.md"
-    small_ledger.write_text("\n".join(lines) + "\n")
+    # a ledger whose board_lora item cap is too small: the budget guard refuses
     with pytest.raises(SystemExit, match="budget guard"):
-        _prepare(launcher, frozen, confirm_estimate_usd=worst, ledger_path=small_ledger)
+        _prepare(launcher, frozen, confirm_estimate_usd=worst, ledger_path=_ledger_without_real_board_lora_rows(tmp_path, "$5"))
 
 
 def test_the_container_cap_is_split_across_the_per_timeout_variants(launcher, grid):
