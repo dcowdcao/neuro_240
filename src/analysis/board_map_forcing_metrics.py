@@ -1,4 +1,4 @@
-"""Representation metrics for the map-forcing (sparse-observation) board experiment (pre-registration 05 DRAFT).
+"""Representation metrics for the map-forcing (sparse-observation) board experiment (pre-registration 07 DRAFT).
 
 Two kinds of square representations
 -----------------------------------

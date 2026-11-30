@@ -1,6 +1,6 @@
 # =====================================================================================================
-#  EXPLORATORY pilot for pre-registration 05 (map-forcing, DRAFT): sparse-observation board walks.
-#  NOT a result. It informs the design of docs/preregistration/05_board_map_forcing.md (p, depth, steps)
+#  EXPLORATORY pilot for pre-registration 07 (map-forcing, DRAFT): sparse-observation board walks.
+#  NOT a result. It informs the design of docs/preregistration/07_board_map_forcing.md (p, depth, steps)
 #  and is reported as exploratory in results/exploratory/board_map_forcing_pilot/summary.md.
 #
 #  Everything not listed under "changed from pre-registration 02" equals configs/board_walk_experiment_8x8.yaml.
@@ -17,7 +17,7 @@
 # =====================================================================================================
 experiment_name: board_map_forcing_pilot
 preregistered: false
-preregistration_status: "EXPLORATORY pilot for pre-registration 05 (DRAFT); not a result"
+preregistration_status: "EXPLORATORY pilot for pre-registration 07 (DRAFT); not a result"
 
 pilot_variants:                      # name -> overrides (read only by the pilot driver)
   - {name: p050_layers2, observation_probability: 0.5, n_layers: 2}

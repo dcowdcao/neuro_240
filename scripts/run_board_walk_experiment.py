@@ -189,7 +189,7 @@ def analyze_checkpoint_geometry(
         record["persistence_diagrams_path"] = str(diagram_path.relative_to(run_directory))
     npz_arrays = representations.to_npz_dict()
     if datasets.sequence_format != "dense":
-        # Sparse-observation format (pre-registration 05 DRAFT): also the current-location representations at direction
+        # Sparse-observation format (pre-registration 07 DRAFT): also the current-location representations at direction
         # positions (src/analysis/board_map_forcing_metrics.py), with the same RSA point estimates, saved alongside.
         locations = extract_current_location_representations(
             model, datasets.validation_sequences, datasets.validation_current_square_tokens, datasets.square_labels,

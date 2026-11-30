@@ -1,4 +1,4 @@
-"""Tests for the sparse-observation ("map-forcing") board-walk format (pre-registration 05 DRAFT).
+"""Tests for the sparse-observation ("map-forcing") board-walk format (pre-registration 07 DRAFT).
 
 Covers the walk generator additions, dataset building (paired with the dense format), the padding-aware loss, the
 sparse evaluation (final-move and mid-path held-out tests), current-location representations, the map-forcing
@@ -362,7 +362,7 @@ def test_sparse_smoke_run_saves_location_representations_at_every_checkpoint(tmp
     assert "held_out_mid_path_edge_accuracy" in evaluation[-1]
 
 
-# --------------------------------------------------------------------------- pre-registration 05 config (DRAFT)
+# --------------------------------------------------------------------------- pre-registration 07 config (DRAFT)
 
 def test_map_forcing_config_differs_from_preregistration_02_only_in_the_sparse_options():
     config = yaml.safe_load((REPO_ROOT / "configs" / "board_map_forcing_8x8.yaml").read_text())

@@ -1,7 +1,7 @@
 # Map-forcing pilot: summary (EXPLORATORY)
 
-> **EXPLORATORY. Not pre-registered and not a result.** The pilot informs the design of pre-registration 05
-> (`docs/preregistration/05_board_map_forcing.md`, DRAFT). The design was chosen after looking at these numbers,
+> **EXPLORATORY. Not pre-registered and not a result.** The pilot informs the design of pre-registration 07
+> (`docs/preregistration/07_board_map_forcing.md`, DRAFT). The design was chosen after looking at these numbers,
 > which is disclosed there. Every number below is copied from the generated `pilot_tables.md` and
 > `pilot_metrics.json`, produced by `scripts/exploratory/summarize_board_map_forcing_pilot.py`.
 
@@ -124,7 +124,7 @@ position embedding; the two give nearly the same numbers, see the "Weight geomet
   0.
 - The last block output before the unembedding is not a map (RSA −0.05 to 0.39 on the 2-layer models' L2 and the
   4-layer models' L4). It behaves like a readout.
-- Hence: location sites are secondary in pre-registration 05, reported against their step-0 values.
+- Hence: location sites are secondary in pre-registration 07, reported against their step-0 values.
 
 **3. W_U (the unembedding columns) is locally but not globally board-like.**
 - Neighbour recall 0.80–1.00 vs 0.05–0.10 for the dense models.
@@ -136,7 +136,7 @@ position embedding; the two give nearly the same numbers, see the "Weight geomet
 - Held-out inference appears at 750–2000.
 - Seed 0 only; one run per cell.
 
-## Recommendation for the full campaign (pre-registration 05)
+## Recommendation for the full campaign (pre-registration 07)
 
 **p = 0.5, 2 layers, 20,000 steps**, 5 topologies × seeds 0, 1, 2, MPS, about 6 h (plan 7–9 h).
 
@@ -167,7 +167,7 @@ p = 0.25 gave somewhat higher torus neighbour recall at the embedding (0.95 vs 0
 - **Scope.** One seed and two boards: no cylinder, Möbius or Klein bottle. One run per cell, so p and depth
   differences are anecdotal.
 - **Selection is post hoc.** Choosing the design after seeing held-out accuracy and geometry is a researcher degree
-  of freedom. Pre-registration 05 discloses it and copies every threshold from pre-registration 02.
+  of freedom. Pre-registration 07 discloses it and copies every threshold from pre-registration 02.
 - **Ceiling.** flat_grid and torus are at ceiling, so a campaign result on those two boards is nearly
   foreseeable. The informative boards are the ones not piloted.
 - **Overlap with the campaign.** The campaign's flat_grid and torus seed-0 models share data, labels, held-out edges

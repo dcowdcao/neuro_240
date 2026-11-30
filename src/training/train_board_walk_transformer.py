@@ -20,7 +20,7 @@ held_out_edge_*   test walks whose LAST move traverses a held-out edge (never in
                   P(correct) of the final destination, overall and split by seam-crossing vs non-seam
                   held-out edges, plus per held-out directed edge. Accuracy is argmax over the full vocab.
 
-Sparse-observation format (pre-registration 05 DRAFT; ``sequence_format="sparse_observation"``)
+Sparse-observation format (pre-registration 07 DRAFT; ``sequence_format="sparse_observation"``)
 ---------------------------------------------------------------------------------------------
 The same walks with each intermediate square shown with probability p (src/data/generate_board_random_walks.py).
 The destination-node loss then covers every SHOWN square, predicted from the last shown square plus the directions
@@ -170,7 +170,7 @@ class BoardWalkDatasets:
     test_target_directed_edges: np.ndarray
     test_target_is_seam_crossing: np.ndarray
     metadata: dict
-    # Sparse-observation format only (pre-registration 05 DRAFT); all None / "dense" for pre-registration 02.
+    # Sparse-observation format only (pre-registration 07 DRAFT); all None / "dense" for pre-registration 02.
     sequence_format: str = "dense"
     validation_current_square_tokens: np.ndarray | None = None  # [N, T] square after each token (-1: BOS / padding)
     mid_path_test_sequences: np.ndarray | None = None
@@ -540,7 +540,7 @@ def _final_square_test_metrics(
 
 @torch.no_grad()
 def evaluate_sparse_observation_board_walk_model(model: HookedTransformer, datasets: BoardWalkDatasets, batch_size: int = 512) -> dict:
-    """evaluate_board_walk_model for the sparse-observation format (pre-registration 05 DRAFT).
+    """evaluate_board_walk_model for the sparse-observation format (pre-registration 07 DRAFT).
 
     validation_destination_*   every shown square after a direction token in the validation walks (seen edges only);
                                also split by moves since the last shown square (1 = an ordinary single move).
@@ -660,7 +660,7 @@ def train_board_walk_transformer(
         config.num_steps, tuple(config.log_spaced_checkpoint_steps), config.linear_checkpoint_interval
     )
     checkpoint_step_set = set(checkpoint_steps)
-    # Sparse-observation format (pre-registration 05 DRAFT): its own evaluation, and padding left out of the logged
+    # Sparse-observation format (pre-registration 07 DRAFT): its own evaluation, and padding left out of the logged
     # all-token loss. The dense format (pre-registration 02) uses exactly the original calls.
     is_dense = datasets.sequence_format == "dense"
     evaluate = evaluate_board_walk_model if is_dense else evaluate_sparse_observation_board_walk_model

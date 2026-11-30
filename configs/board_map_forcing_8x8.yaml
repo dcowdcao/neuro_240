@@ -1,8 +1,8 @@
 # =====================================================================================================
-#  Map-forcing board experiment, 8x8: the configuration of docs/preregistration/05_board_map_forcing.md
-#  (pre-registration 05, DRAFT).
+#  Map-forcing board experiment, 8x8: the configuration of docs/preregistration/07_board_map_forcing.md
+#  (pre-registration 07, DRAFT).
 #
-#  `preregistered: false` until the lead freezes pre-registration 05 (the lead flips it to `true` in the
+#  `preregistered: false` until the lead freezes pre-registration 07 (the lead flips it to `true` in the
 #  freeze commit). While it is false, scripts/run_board_walk_experiment.py refuses non-smoke runs of this file.
 #
 #  Identical to configs/board_walk_experiment_8x8.yaml (pre-registration 02) except:
@@ -17,7 +17,7 @@
 # =====================================================================================================
 experiment_name: board_map_forcing_8x8
 preregistered: false
-preregistration_status: "Pre-registration 05 (docs/preregistration/05_board_map_forcing.md); DRAFT until the lead's freeze commit"
+preregistration_status: "Pre-registration 07 (docs/preregistration/07_board_map_forcing.md); DRAFT until the lead's freeze commit"
 
 data:
   board_size: 8
@@ -29,8 +29,8 @@ data:
   num_held_out_edges: 8
   seam_edge_fraction: 0.5
   num_test_walks_per_held_out_directed_edge: 64
-  sequence_format: sparse_observation      # pre-registration 05: intermediate squares shown with probability p
-  observation_probability: 0.5             # p (chosen after the exploratory pilot, pre-registration 05 section 9)
+  sequence_format: sparse_observation      # pre-registration 07: intermediate squares shown with probability p
+  observation_probability: 0.5             # p (chosen after the exploratory pilot, pre-registration 07 section 9)
   mid_path_num_moves_after_held_out_move: 1   # mid-path test: held-out move = move 31, s_31 hidden, s_32 scored
 
 model:
