@@ -3,11 +3,19 @@
 **Numbering note (2026-11-29):** drafted as "pre-registration 05"; renumbered 07 before freezing because
 `05_pythia_calendar_circle_formation.md` (committed earlier, frozen) already holds 05. No content changed.
 
-**Status:** DRAFT, not frozen. Nothing in it has been approved. It becomes binding when the lead commits it with
-the code it names, sets `preregistered: true` in `configs/board_map_forcing_8x8.yaml` in the same commit, and tags
-that commit (suggested tag: `prereg-05-frozen`), after David has reviewed it and the open decisions in §10. Any later
+**Status: FROZEN 2026-11-29, approved by David** with all seven recommendations of §10; they are recorded in
+**Decisions at freeze** below. `preregistered: true` is set in `configs/board_map_forcing_8x8.yaml` in the freeze
+commit. The lead tags that commit (suggested tag: `prereg-07-frozen`; not created by the drafting session). Any later
 change goes in the **Amendments** section, with a date and a reason, and must be made *before* the data it affects
 are examined.
+
+**Pending the validity check (decision at freeze 3).** Before the campaign, mobius and klein_bottle are trained once
+each at seed 100 (not an experiment seed), with the full 20,000 steps, and only their behaviour is read. **If either
+fails behavioural validity (final seen-move validation accuracy < 0.90, §4.6), or CUDA does not match CPU (§2.6), the
+lead stops and asks David before the campaign.** The launcher enforces this: the campaign is refused unless the
+latest validity-check record passed.
+
+**Device change from the draft: the campaign runs on Modal A100 GPUs (CUDA), not on the laptop's MPS (§2.6).**
 
 **The design was informed by an exploratory pilot** (§9; `results/exploratory/board_map_forcing_pilot/summary.md`):
 6 runs on flat_grid and torus, seed 0, 10,000 steps, with p = 0.5 and 0.25 at 2 layers and p = 0.25 at 4 layers.
@@ -68,7 +76,8 @@ Numbered as in pre-registration 02, so its decision rules carry over unchanged.
   and own-topology geometry relative to that dense model?
 
 Decided before this document:
-- by David: 8×8 boards; five topologies × 3 seeds; laptop compute ($0);
+- by David: 8×8 boards; five topologies × 3 seeds; laptop compute ($0), changed at freeze to Modal A100s (budget
+  item `board`, §2.6);
 - by the lead: map-forcing by sparse observation.
 
 ---
@@ -78,7 +87,9 @@ Decided before this document:
 All values are in `configs/board_map_forcing_8x8.yaml`. Everything not listed as changed is identical to
 pre-registration 02 (`configs/board_walk_experiment_8x8.yaml`) and runs on the same code:
 - `scripts/run_board_walk_experiment.py`: training, evaluation and geometry at every checkpoint;
-- `scripts/summarize_board_walk_experiment.py`: the pre-registered statistics.
+- `scripts/summarize_board_walk_experiment.py`: the pre-registered statistics. Pre-registration 07's new parts are in
+  `scripts/summarize_board_map_forcing_experiment.py`, which imports these statistics unchanged and adds them
+  (`src/analysis/board_map_forcing_decisions.py`).
 
 The sparse format was added additively (`data.sequence_format: sparse_observation`). The dense code path is
 unchanged, and all of its tests still pass.
@@ -149,17 +160,44 @@ the same seeds and adds only an observation mask, drawn from new, independent se
 - **Persistent homology** at steps 0, 500, 2000, 5000, 10000 and 20000.
 
 ### 2.6 Seeds, device, compute plan
-- **Seeds 0, 1, 2**, in seed-major order: the five topologies for seed 0, then seed 1, then seed 2. The pilot used
-  seed 0 for flat_grid and torus; see §7 and open decision 2 (§10).
-- **Device: MPS** on the laptop (Apple M4, torch 2.15.0), one process at a time, as in pre-registration 02. MPS–CPU
-  equivalence of this architecture is already tested (`test_mps_matches_cpu_for_the_full_size_architecture`).
-- **Timing, measured.** Isolated benchmark: 53.5 ms per training step at 2 layers. In the pilot, under other load on
-  the laptop: 10.6–11.4 min of training for 10,000 steps and 34 checkpoints, plus about 0.5 min of geometry.
-- **Expected per model.** About 21–23 min of training (20,000 steps, 54 checkpoints) plus about 1 min of geometry,
-  so **about 6 h for all 15 models**. Allow 20–50% more for thermal throttling and concurrent load: **about 7–9 h**.
-- **Other costs.** The pre-registered summary adds about 15 min. Disk, measured on the pilot and scaled to 54
-  checkpoints: about 90 MB of checkpoints plus about 20 MB of representations per model, about 1.6 GB in total,
-  gitignored. Cost: $0.
+- **Seeds 0, 1, 2.** Every outcome is also reported without flat_grid seed 0 and torus seed 0, which overlap the
+  pilot (decision at freeze 2).
+- **Device (decided at freeze): CUDA on Modal A100 40 GB GPUs**, for all 15 models and the validity check.
+  - Launcher: `modal_apps/run_board_campaign_on_modal.py`. Each (topology, seed) gets its own container: 1 A100, 2
+    reserved CPU cores and 8 GiB.
+  - Each container runs `scripts/run_board_walk_experiment.py --device cuda` on the committed config. The config's
+    `training.device` is `cuda`; local smoke runs override it to CPU.
+  - At most 8 containers run at once by default (the account allows 10 GPUs at once across all apps), so the 15 runs
+    go in two waves.
+  - All 15 models must use the same device. The summary flags mixed devices (D5).
+  - The laptop MPS plan of the draft is replaced. The training code, the seeds and every value in the config other
+    than the device are unchanged.
+- **CUDA–CPU equivalence.**
+  - It is checked in each validity-check container before training, on the untrained full-size architecture, with
+    pre-registration 02's procedure and tolerances: forward pass and every site within 1e-4, and a 20-step loss
+    trajectory within 1e-3 (`src/training/board_walk_device_equivalence.py`).
+  - CUDA, like MPS, is not bitwise reproducible. Every run records its device, GPU name, torch and CUDA versions, and
+    the launcher's git commit and dirty flag.
+- **Storage.**
+  - Each run writes to the Modal Volume `neuro240-results` under `board_runs/board_map_forcing_8x8/<topology>_seed<k>/`.
+  - The weights, evaluation record and representations of every checkpoint are kept. The Volume is committed after
+    every checkpoint.
+  - `scripts/download_board_campaign_from_modal_volume.py` copies the runs (weights optional) into
+    `results/board_map_forcing_8x8/` for the summary.
+- **Cost (budget item `board`, hard cap $15).** The worst case is every run reaching its timeout, at $0.000627 per
+  container-second (A100 + 2 cores + 8 GiB):
+  - validity check: 2 runs × 25 min = **$1.88**;
+  - campaign: 15 runs × 22 min = **$12.41**;
+  - together $14.29, which is within the cap.
+
+  Typical cost is about $0.90 and $6.77 (an estimate of 12 min per run, to be replaced by the validity check's
+  measured minutes). If those minutes plus about 2 min of geometry exceed the 22-min campaign timeout, the timeout
+  (and so the worst case) is raised in a commit before the campaign. If that breaks the cap, David decides.
+- **Wall clock (campaign).** Two waves of at most 8 containers: about 25 min typical, at most 44 min.
+- **For reference: draft plan on the laptop.** 53.5 ms per step on MPS. 10.6–11.4 min per 10,000 pilot steps.
+  About 6 h for 15 models.
+- **Disk.** About 90 MB of checkpoints plus about 20 MB of representations per model, so about 1.6 GB on the Volume.
+  Locally, without weights, about 0.3 GB.
 
 ---
 
@@ -297,27 +335,31 @@ ALL / MAJORITY / NONE, as in pre-registration 02.
 ---
 
 ## 6. Required before the first full run (all $0)
-1. **Review.** Lead review of this document and decisions on §10.
-2. **Analysis code still to implement, with tests, before the freeze.** `scripts/summarize_board_walk_experiment.py`
-   (or a sibling that imports from it) must add:
-   - the mid-path test (§4.8);
-   - LOCATION-SELECTED with the paired step-0 bootstrap (§4.7);
-   - the inference step (§4.9);
-   - the paired contrast (§4.10), read from pre-registration 02's `preregistered_summary/per_model/*.json` and
-     evaluation records.
-
-   Training, evaluation, representation extraction and the local-structure metrics are already implemented and
-   tested (`tests/test_board_sparse_observation_walks.py`).
-3. **Freeze commit.** It sets `preregistered: true` in `configs/board_map_forcing_8x8.yaml` and commits this document
-   and the code it names. At that commit, `.venv/bin/python -m pytest -q` exits with code 0. Read the exit code
-   directly; do not pipe it through `tail` (pre-registration 02's freeze note).
-4. **Clean tree for every run.** The run script refuses a dirty tree. Untracked files do not count
-   (pre-registration 02 Amendment 1). The campaign runs from a dedicated worktree pinned to the freeze commit
-   (pre-registration 02 Amendment 2). The pilot hit this guard once, when a tracked file was edited mid-campaign
-   (§9).
-5. **Commands.**
-   - Each model: `.venv/bin/python scripts/run_board_walk_experiment.py --config configs/board_map_forcing_8x8.yaml --topology <t> --seed <k>`.
-   - Then the summary: `.venv/bin/python scripts/summarize_board_walk_experiment.py --config configs/board_map_forcing_8x8.yaml`.
+1. **Review.** Done: David approved the document and all of §10 (Decisions at freeze).
+2. **Analysis code.** Implemented and tested before the freeze (`tests/test_board_map_forcing_campaign.py`):
+   - `scripts/summarize_board_map_forcing_experiment.py` adds the mid-path test (§4.8), LOCATION-SELECTED with the
+     paired step-0 bootstrap (§4.7), the inference step (§4.9) and the paired contrast (§4.10). The contrast reads
+     pre-registration 02's `preregistered_summary/per_model/*.json`.
+   - The script also gives every outcome again without the two pilot-overlap models.
+   - Training, evaluation and representation extraction are tested in `tests/test_board_sparse_observation_walks.py`.
+3. **Freeze commit.**
+   - It sets `preregistered: true` in `configs/board_map_forcing_8x8.yaml` and commits this document and the code it
+     names.
+   - At that commit, `.venv/bin/python -m pytest -q` exits with code 0. Read the exit code directly; do not pipe it
+     through `tail` (pre-registration 02's freeze note).
+4. **Clean tree for every launch.**
+   - The launcher refuses a non-smoke launch from a dirty tracked tree, and passes its git commit and dirty flag to
+     every container (`--recorded-git-state`; containers have no git).
+   - The run script also refuses a dirty tree.
+   - Untracked files do not count (pre-registration 02 Amendment 1).
+   - The pilot hit this guard once, when a tracked file was edited mid-campaign (§9).
+5. **Validity check, then campaign (each after David's "go" for its printed worst case).**
+   - Validity check: `.venv/bin/modal run modal_apps/run_board_campaign_on_modal.py --validity-check --confirm-estimate-usd 1.88`.
+     If it is not passed, stop and ask David.
+   - Campaign: `.venv/bin/modal run modal_apps/run_board_campaign_on_modal.py --confirm-estimate-usd 12.41`. It is
+     refused unless the latest validity-check record passed.
+   - Then the download: `.venv/bin/python scripts/download_board_campaign_from_modal_volume.py`.
+   - Then the summary: `.venv/bin/python scripts/summarize_board_map_forcing_experiment.py --config configs/board_map_forcing_8x8.yaml`.
 
 ---
 
@@ -351,11 +393,21 @@ ALL / MAJORITY / NONE, as in pre-registration 02.
   - held-out edges included in the ground-truth graphs;
   - timing resolution of the checkpoint grid;
   - homology with only 64 points;
-  - MPS is not bitwise reproducible.
+  - GPU kernels (CUDA here) are not bitwise reproducible. The campaign runs on CUDA, while the pilot and
+    pre-registration 02's dense twins ran on MPS. Q4 therefore compares across devices; both devices were checked
+    against the CPU (§2.6).
 
 ---
 
 ## 8. Design-time validation (no campaign model involved)
+- **Campaign infrastructure tests.** `tests/test_board_map_forcing_campaign.py`:
+  - The run-script hooks: per-checkpoint callback, recorded git state, behaviour-only runs, per-edge k = 1 counts.
+  - The CPU-vs-device check.
+  - The Modal launcher's plan, prices, waves and refusals (unregistered config, dirty tree, container cap, budget,
+    confirmation, validity gate), with Modal, the ledger and provenance faked.
+  - The download helper.
+  - The pre-registration 07 decision functions, plus an end-to-end smoke pipeline (sparse and dense smoke runs, both
+    summaries, pairing).
 - **Unit tests.** `tests/test_board_sparse_observation_walks.py` (18 tests):
   - The observation mask always shows the start and final squares, and shows the rest at rate p.
   - Converting with every square shown reproduces the dense walks exactly; the hand-built example converts as
@@ -443,7 +495,10 @@ its generated `pilot_tables.md`.
 
 ---
 
-## 10. Open decisions for David
+## 10. Open decisions for David (all decided at freeze; see Decisions at freeze)
+
+The questions are kept as they were put to David; his decisions follow in the next section.
+
 1. **p, depth, steps.** The recommendation is p = 0.5, 2 layers, 20,000 steps (§9). Alternatives:
    - p = 0.25: stronger forcing and higher torus neighbour recall in the pilot, but unstable mid-run;
    - 10,000 steps: about 3 h instead of 6 h, but no identical schedule for Q4.
@@ -468,6 +523,37 @@ its generated `pilot_tables.md`.
 7. **Ceiling.** flat_grid and torus are at ceiling under map-forcing. If David wants Q3 to be informative on those
    boards too, the test would need to be harder (more held-out edges, held-out squares, or longer forced-hidden
    runs). That would be a design change; this draft keeps pre-registration 02's held-out design.
+
+---
+
+## Decisions at freeze (David, 2026-11-29)
+
+David approved the campaign, to run on Modal (A100 GPUs only), and all seven recommendations of §10:
+
+1. **p = 0.5, 2 layers, 20,000 steps** (§2.2, §2.4), as in `configs/board_map_forcing_8x8.yaml`.
+2. **Seeds 0, 1, 2**, paired with pre-registration 02. Every outcome (D1–D4) is **also reported without the two
+   pilot-overlap models**, flat_grid seed 0 and torus seed 0. The summary script computes both
+   (`without_pilot_overlap_models`).
+3. **Validity check on Möbius and Klein bottle at seed 100 before the campaign, behaviour only.**
+   - What runs: the full 20,000-step protocol of this document (not the 10,000 steps proposed in §10), on Modal, with
+     `--skip-geometry`. No representations are extracted and no geometry is computed or examined.
+   - What is reported: final seen-move validation accuracy (validity iff ≥ 0.90), held-out final-move and mid-path
+     accuracy (seam / non-seam), per-run minutes, and the CUDA–CPU equivalence of §2.6.
+   - **If either board fails validity, or CUDA does not match CPU, the lead stops and asks David before the
+     campaign.** The launcher refuses the campaign unless the latest validity-check record passed, unless David
+     decides otherwise; that override (`--override-validity-gate`) is recorded.
+   - The validity check's held-out numbers come from a non-experiment seed. They are a further look at behaviour
+     before the campaign, and are disclosed here. No rule depends on them.
+4. **Q4 adopted** as a pre-registered question: the paired sign test against the dense twin (§4.10, D4).
+5. **Location representations stay secondary**, with the step-0 correction (§3.3, §4.7).
+6. **Mid-path test with one move after the held-out edge** (m = 1, §2.3).
+7. **Q3 kept as drafted**: pre-registration 02's held-out design, accepting the ceiling on flat_grid and torus.
+
+**Also at freeze: device and compute.**
+- The campaign and the validity check run on Modal A100s with CUDA, which replaces the draft's laptop MPS plan (§2.6).
+- At most 8 containers run at once; the Modal account allows 10 GPUs at once in total.
+- Budget item `board` (hard cap $15). The worst case is $1.88 for the validity check plus $12.41 for the campaign.
+- Each launch needs David's "go" for its printed worst case.
 
 ---
 

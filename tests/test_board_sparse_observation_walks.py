@@ -367,13 +367,15 @@ def test_sparse_smoke_run_saves_location_representations_at_every_checkpoint(tmp
 def test_map_forcing_config_differs_from_preregistration_02_only_in_the_sparse_options():
     config = yaml.safe_load((REPO_ROOT / "configs" / "board_map_forcing_8x8.yaml").read_text())
     dense = yaml.safe_load((REPO_ROOT / "configs" / "board_walk_experiment_8x8.yaml").read_text())
-    assert config["preregistered"] is False  # DRAFT until the lead's freeze commit
+    assert config["preregistered"] is True  # frozen 2026-11-29 (pre-registration 07, decisions at freeze)
     assert config["data"]["sequence_format"] == "sparse_observation"
     assert config["data"]["observation_probability"] == 0.5
     assert config["data"]["mid_path_num_moves_after_held_out_move"] == 1
+    assert config["training"]["device"] == "cuda" and dense["training"]["device"] == "mps"  # Modal A100s at freeze
     for section in ("data", "model", "training", "geometry", "analysis"):
         for key, value in dense[section].items():
-            assert config[section][key] == value, (section, key)  # same seeds, walks, model, schedule, analysis
+            if (section, key) != ("training", "device"):
+                assert config[section][key] == value, (section, key)  # same seeds, walks, model, schedule, analysis
     new_keys = {(section, key) for section in config if isinstance(config[section], dict)
                 for key in config[section] if key not in dense.get(section, {})}
     assert new_keys == {("data", "sequence_format"), ("data", "observation_probability"),
@@ -382,13 +384,21 @@ def test_map_forcing_config_differs_from_preregistration_02_only_in_the_sparse_o
 
 
 def test_map_forcing_config_refuses_a_full_run_until_preregistered(tmp_path):
+    """The guard, tested on a COPY of the config with the flag off: the real config is frozen with it on, so running
+    it here would start a full run (pre-registration 02's freeze-note lesson)."""
+    real = (REPO_ROOT / "configs" / "board_map_forcing_8x8.yaml").read_text()
+    unregistered = tmp_path / "board_map_forcing_8x8_unregistered.yaml"
+    unregistered.write_text(real.replace("\npreregistered: true", "\npreregistered: false", 1))
+    assert "\npreregistered: false" in unregistered.read_text()
+    results_root = tmp_path / "results"
+    results_root.mkdir()
     completed = subprocess.run(
         [sys.executable, str(REPO_ROOT / "scripts" / "run_board_walk_experiment.py"),
-         "--config", str(REPO_ROOT / "configs" / "board_map_forcing_8x8.yaml"), "--results-root", str(tmp_path)],
+         "--config", str(unregistered), "--results-root", str(results_root)],
         capture_output=True, text=True, timeout=120, cwd=REPO_ROOT,
     )
     assert completed.returncode != 0 and "not pre-registered" in completed.stderr
-    assert not any(tmp_path.iterdir())
+    assert not any(results_root.iterdir())
 
 
 # --------------------------------------------------------------------------- exploratory pilot helpers
