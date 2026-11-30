@@ -27,7 +27,8 @@ OUTPUT = REPO_ROOT / "results/manifold_explorer/data"
 EXPERIMENTS = ("gate", "gate_dense_timing", "board", "board_map_forcing", "modular_arithmetic", "board_lora_gpt2")
 FEATURIZER_SPACE_EXPERIMENT = "gate_featurizer_space"  # data/gate_featurizer_space/<space>/<run>.json
 # featurizer-space data folder -> the tab it belongs to (pre-registration 03 chains; pre-registration 11 dense links)
-FEATURIZER_SPACE_EXPERIMENTS = {FEATURIZER_SPACE_EXPERIMENT: "gate", "gate_dense_timing_featurizer_space": "gate_dense_timing"}
+FEATURIZER_SPACE_EXPERIMENTS = {FEATURIZER_SPACE_EXPERIMENT: "gate", "gate_dense_timing_featurizer_space": "gate_dense_timing",
+                                "board_map_forcing_featurizer_space": "board_map_forcing"}  # + pre-reg 03 Amendment 2
 FEATURIZER_SPACES = ("sae_batchtopk", "bsf_vanilla")
 MAX_FILE_BYTES = 15_000_000
 # Pythia-160m pretraining tab: one file per concept (not per run); sources of the merged metrics

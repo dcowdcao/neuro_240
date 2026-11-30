@@ -285,7 +285,9 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
   const SPACE_SHORT = { raw_activations: "raw activations", sae_batchtopk: "SAE", bsf_vanilla: "BSF" };
   const FEATURIZER_INDEX = "gate_featurizer_space";
   // SAE / BSF data folder of each calendar tab: pre-registration 03 chains (first tab), pre-registration 11 links (dense tab)
-  const FEATURIZER_INDEX_BY_EXP = { gate: FEATURIZER_INDEX, gate_dense_timing: "gate_dense_timing_featurizer_space" };
+  const FEATURIZER_INDEX_BY_EXP = { gate: FEATURIZER_INDEX, gate_dense_timing: "gate_dense_timing_featurizer_space",
+    board_map_forcing: "board_map_forcing_featurizer_space" };  // + pre-registration 03 Amendment 2 (map-forcing boards)
+  const BOARD_EMBEDDING_SITE = "blocks.0.hook_resid_pre";
   const PY_FEATURIZER_INDEX = "pythia_pretraining_featurizer_space";  // data/<this>/<space>/<concept>.json
   const state = { exp: "gate", index: null, payload: null, concept: null, i: 0, t: 0, playing: false, raf: null, dims: 2, space: "raw_activations" };
   const isFeaturizerSpace = () => state.space !== "raw_activations";
@@ -594,6 +596,14 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       return { steps: p.steps, M, s, log: true, marks: [["90% accuracy", p.accuracy_step], ["map formed at L7", p.formation_step]] };
     }
     const M = p.metrics;
+    if (isFeaturizerSpace()) {
+      const name = SPACE_SHORT[state.space];
+      const s = [{ label: "accuracy, seen moves", key: "validation_accuracy", color: "--s1", dash: "" },
+        { label: "accuracy, held-out moves", key: "held_out_accuracy", color: "--s2", dash: "5 3" },
+        { label: `own-board ρ in ${name} space (selected units)`, key: "rho_own_board", color: "--s3", dash: "" },
+        { label: "own-board ρ in raw activations", key: "raw_rho_own_board", color: "--s4", dash: "1.5 2.5" }];
+      return { steps: p.steps, M, log: true, marks: [["90% accuracy", p.accuracy_step], ["map formed (raw)", p.formation_step]], s };
+    }
     const s = [{ label: "accuracy, seen moves", key: "validation_accuracy", color: "--s1", dash: "" },
           { label: "accuracy, held-out moves", key: "held_out_accuracy", color: "--s2", dash: "5 3" },
           { label: "own-board ρ (embedding site)", key: "rho_own_board", color: "--s3", dash: "1.5 2.5" }];
@@ -745,6 +755,24 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       rows.push(["Own board selected (pre-registered test)", g.preregistered_test ? fmt(g.own_board_selected) : "tested at steps 0 and 3,000"]);
       if (g.seam_difference != null) rows.push(["Seam difference vs partner", fmt(g.seam_difference)]);
       for (const [k, v] of Object.entries(g.rho_by_candidate || {})) rows.push([`  ρ vs ${TOPO[k]}`, fmt(v)]);
+    } else if (isFeaturizerSpace()) {  // map-forcing boards in SAE / BSF space (pre-registration 03 Amendment 2)
+      const m = p.metrics[i], name = SPACE_SHORT[state.space];
+      rows.push(["Behaviour", null]);
+      rows.push(["Accuracy, seen moves", pct(m.validation_accuracy)]);
+      rows.push(["Accuracy, held-out moves", pct(m.held_out_accuracy)]);
+      if (m.held_out_mid_path_accuracy != null) rows.push(["Accuracy, held-out move mid-path", pct(m.held_out_mid_path_accuracy)]);
+      rows.push([`Board geometry in ${name} space (selected units, embedding)`, null]);
+      rows.push(["Own-board ρ", fmt(m.rho_own_board)]);
+      rows.push(["Margin over the best other board", fmt(m.margin)]);
+      rows.push(["Own board selected", fmt(m.own_board_selected)]);
+      if (UNTWISTED_TWIN[p.topology] || p.topology === "cylinder" || p.topology === "torus") rows.push(["Own gluing selected", fmt(m.own_gluing_selected)]);
+      if (m.rho_by_candidate) for (const [k, v] of Object.entries(m.rho_by_candidate)) rows.push([`  ρ vs ${TOPO[k]}`, fmt(v)]);
+      rows.push(["Raw activations, same checkpoint", null]);
+      rows.push(["Own-board ρ", fmt(m.raw_rho_own_board)]);
+      rows.push(["Own board selected", fmt(m.raw_own_board_selected)]);
+      rows.push([`This checkpoint's ${name}`, null]);
+      rows.push(["Selected units", m.selected_units == null ? "–" : `${m.selected_units}` + (m.units_to_90pct_capture == null ? " (90% capture not reached)" : " (90% capture)")]);
+      rows.push(["Held-out reconstruction error (FVU)", fmt(m.heldout_reconstruction_fvu, 4)]);
     } else {
       const m = p.metrics[i];
       rows.push(["Accuracy, seen moves", pct(m.validation_accuracy)]);
@@ -796,6 +824,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     if (space === "raw_activations") return true;
     if (group() === "pythia") return ((state.index && state.index[PY_FEATURIZER_INDEX]) || []).some((r) => r.space === space && r.concept === $("sel-py-concept").value);
     if (!FEATURIZER_INDEX_BY_EXP[state.exp]) return false;
+    if (group() === "board") return featurizerRuns(space).some((r) => r.topology === $("sel-topology").value);
     const [c, t] = $("sel-run").value.split("|");
     return featurizerRuns(space).some((r) => r.condition === c && r.target === t);
   }
@@ -806,9 +835,14 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       option.disabled = !ok;
       option.textContent = SPACE[option.value] + (option.value === "raw_activations" ? ""
         : group() === "pythia" ? (ok ? ": one per checkpoint, L7" : ": not fitted for this concept")
-        : ok ? ": seed 0 only" : !FEATURIZER_INDEX_BY_EXP[state.exp] ? ": calendar and Pythia tabs only" : ": not fitted on this run");
+        : group() === "board" && ok ? ": every checkpoint, embedding"
+        : ok ? ": seed 0 only" : !FEATURIZER_INDEX_BY_EXP[state.exp] ? ": calendar, map-forcing and Pythia tabs only" : ": not fitted on this run");
     }
     $("sel-space").value = state.space;
+    // the board SAE / BSF were fitted at the embedding site only (pre-registration 03 Amendment 2)
+    const lockSite = group() === "board" && state.exp === "board_map_forcing" && isFeaturizerSpace();
+    if (lockSite) $("sel-site").value = BOARD_EMBEDDING_SITE;
+    $("sel-site").disabled = lockSite;
   }
   function hasRun(exp, name) { const runs = indexRuns(exp); return !runs || runs.some((r) => r.run === name); }
   function fillRuns(exp) {
@@ -846,6 +880,10 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
   // seeds that exist for the current selection (from data/index.json; 0-2 when the index is unavailable)
   function seedsAvailable() {
     if (group() === "pythia") return [0];  // one pretraining run
+    if (group() === "board" && isFeaturizerSpace()) {
+      const seeds = [...new Set(featurizerRuns(state.space).filter((r) => r.topology === $("sel-topology").value).map((r) => r.seed))].sort((a, b) => a - b);
+      if (seeds.length) return seeds;
+    }
     if (group() === "gate" && isFeaturizerSpace()) {
       const [c, t] = $("sel-run").value.split("|");
       const seeds = [...new Set(featurizerRuns(state.space).filter((r) => r.condition === c && r.target === t).map((r) => r.seed))].sort((a, b) => a - b);
@@ -891,6 +929,15 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       : ` Pre-registered result (11, seed 0): the SAE swap score follows the raw one at every checkpoint (TRACKS, within 0.082), but <b>its onset wobbles</b> (MIXED: same checkpoint in 2 runs, 20 steps early in 1, 30 steps late in 1), and its selected units lose the month circle at 11 of 84 checkpoints, mostly under full fine-tuning (steps 80–180).`;
     const control = p.condition.startsWith("T-") ? "" : ` Control run: the swap score should stay near 0 in both spaces; these runs set the ${name}-space noise band.`;
     return what + result + control + ` Only seed 0 has ${name} links (pre-registration 11, scope B).`;
+  }
+  // must match results/sae_vs_bsf_board_decision (pre-registration 03 Amendment 2) and Finding 10
+  function boardFeaturizerLook(p) {
+    const name = SPACE_SHORT[p.activation_space];
+    const what = `Each dot is one of the 64 squares at the embedding site, <b>rebuilt from only the ${name} units selected for the board</b>
+      (pre-registration 03 Amendment 2: one ${name} per checkpoint, fitted from scratch, l = 8; colours and lines as in raw activations).
+      Switch to <i>Raw activations</i> to compare: if the ${name} keeps the map, the two pictures agree.`;
+    const result = ` Pre-registered result: <b>no SAE-vs-BSF verdict on capture (quality failure "Q")</b>: the reconstruction is near-perfect (held-out error about 0.000–0.001; the embedding site has few distinct vectors), but every fit was flagged under-trained by the plateau check. <b>Neither featurizer tracks when the map forms</b>: where the raw map forms (flat grid, cylinder seeds 0 and 2, torus), it appears in SAE space 1–3 checkpoints later and in BSF space 5–12 checkpoints later, the opposite of the calendar (Finding 09).`;
+    return what + result;
   }
   function featurizerLook(p) {
     if (p.experiment === "gate_dense_timing") return denseFeaturizerLook(p);
@@ -998,13 +1045,15 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       const n = p.board_size; $("boardkey").innerHTML = `<div class="keywrap"><div class="key">${Array.from({ length: n * n }, (_, k) => `<i style="background:${boardColor(k, n)}"></i>`).join("")}</div><span>Square colours: column → hue, row → brightness (row 0 darkest).</span></div>`;
     } else {
       const mapForcing = exp === "board_map_forcing";
-      $("run-title").textContent = `${TOPO[p.topology]} · seed ${p.seed}` + (mapForcing ? " · map-forcing" : "");
+      $("run-title").textContent = `${TOPO[p.topology]} · seed ${p.seed}` + (mapForcing ? " · map-forcing" : "")
+        + (space !== "raw_activations" ? ` · ${SPACE_SHORT[space]} space` : "");
       $("run-chip").textContent = `${p.steps.length} checkpoints · 20,000 steps` + (mapForcing ? " · half the squares hidden" : "");
       $("run-chip2").textContent = p.formation_step != null ? `map formed at step ${p.formation_step}` : "own board never selected at the embedding";
       const dots = `Each dot is one of the 64 squares, coloured by its place on the board (column → hue, row → brightness); grey lines join squares one move apart and dashed lines are moves across a glued seam. If a model learned a map of its board, neighbouring colours sit together and the grid shows.`;
       $("look").innerHTML = mapForcing
         ? `Map-forcing models: the same boards, walks and held-out moves as the "Board models" tab, but <b>in training each square along a walk was hidden with probability 0.5</b> (only the start and end were always shown), so the model has to keep track of where it is from the moves alone. ${dots} Here the map appears already at the embedding: flat grid, cylinder and torus pick their own board there, while the Möbius band and Klein bottle look like their straight-glued twins (cylinder, torus).`
         : `${dots} The flat grid forms a clear grid after layer 1; the glued boards show much weaker structure at the embedding.`;
+      if (space !== "raw_activations") $("look").innerHTML = boardFeaturizerLook(p);
       const n = p.board_size; $("boardkey").innerHTML = `<div class="keywrap"><div class="key">${Array.from({ length: n * n }, (_, k) => `<i style="background:${boardColor(k, n)}"></i>`).join("")}</div><span>Square colours: column → hue, row → brightness (row 0 darkest).</span></div>`;
     }
     $("slider").max = p.steps.length - 1;
@@ -1051,7 +1100,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
   $("dims-2").onclick = () => setDims(2); $("dims-3").onclick = () => setDims(3);
   $("sel-run").onchange = () => { fillSpaces(); fillSeeds(); load(); };
   $("sel-space").onchange = () => { state.space = $("sel-space").value; fillSpaces(); fillSeeds(); load(); };
-  $("sel-topology").onchange = () => { fillSeeds(); load(); };
+  $("sel-topology").onchange = () => { fillSpaces(); fillSeeds(); load(); };
   $("sel-arm").onchange = () => { fillMethods(); fillSeeds(); load(); };
   $("sel-method").onchange = () => { fillSeeds(); load(); };
   $("sel-seed").onchange = load;

@@ -502,6 +502,112 @@ def export_board_run(run_directory: Path, per_model_summary_path: Path | None, s
     }
 
 
+# --------------------------------------------------------------------------- map-forcing boards in SAE / BSF space
+
+BOARD_FEATURIZER_SITE = "blocks.0.hook_resid_pre"  # pre-registration 03 Amendment 2 item 2: the embedding site
+BOARD_FEATURIZER_KINDS = {"batchtopk_sae": "sae_batchtopk", "vanilla_bsf": "bsf_vanilla"}
+
+
+def export_board_featurizer_space_run(run_directory: Path, featurizer_model_directory: Path, kind: str,
+                                      per_model_summary_path: Path | None = None, active_blocks: int = 8,
+                                      methods=METHODS, seed: int = 0, dimensions=EMBEDDING_DIMENSIONS) -> dict:
+    """One map-forcing board model (pre-registration 07) seen through its SAE or BSF of pre-registration 03 Amendment 2:
+    at every checkpoint, the 64 square representations at the embedding site (node_representations/) rebuilt from ONLY
+    the units of that checkpoint's fit selected for the board (its statistical S90; featurizer seed 0, the selected l).
+    Metrics: the behaviour of the run, and the board geometry of the rebuilt squares from the fit's own record
+    (pre-registration 03's board metrics: rho per candidate board, margin, own board / gluing selected). Same payload
+    fields as ``export_board_run`` (one site), so the explorer draws it the same way."""
+    import torch
+
+    from src.analysis.featurizer_manifold_metrics import encode_to_unit_codes, reconstruct_from_unit_codes
+    from src.featurizers.training import load_featurizer_from_state
+
+    if kind not in BOARD_FEATURIZER_KINDS:
+        raise ValueError(f"unknown featurizer kind {kind!r}")
+    space = BOARD_FEATURIZER_KINDS[kind]
+    metadata = json.loads((run_directory / "dataset_metadata.json").read_text())
+    topology, board_size = metadata["topology"], int(metadata["board_size"])
+    files = sorted((run_directory / "node_representations").glob("step_*.npz"), key=lambda p: int(p.stem.split("_")[1]))
+    steps = [int(path.stem.split("_")[1]) for path in files]
+    evaluations = _read_jsonl_by_step(run_directory / "evaluation_records.jsonl")
+    summary = json.loads(per_model_summary_path.read_text()) if per_model_summary_path and per_model_summary_path.exists() else {}
+    points, metrics = [], []
+    for step, path in zip(steps, files):
+        name = f"step_{int(step):06d}__{space}__l{int(active_blocks)}__fseed0"
+        record = json.loads((featurizer_model_directory / "trajectory" / f"{name}.json").read_text())
+        state = torch.load(featurizer_model_directory / "featurizer_states" / f"{name}.pt", weights_only=False, map_location="cpu")
+        featurizer, normalizer, _ = load_featurizer_from_state(state, "cpu")
+        capture = record["manifold_metrics"]["capture"]["statistical"]
+        selected = [int(u) for u in capture["selected_units"]]
+        count = capture.get("units_to_threshold")
+        units = selected[: int(count)] if count is not None else selected
+        with np.load(path) as data:
+            nodes = np.asarray(data[f"site::{BOARD_FEATURIZER_SITE}"], dtype=np.float32)
+        codes = encode_to_unit_codes(featurizer, normalizer, nodes)
+        points.append(reconstruct_from_unit_codes(featurizer, normalizer, codes, units))
+        geometry = record["manifold_metrics"]["geometry"]
+        restricted = geometry.get("restricted_to_statistical_support", {})
+        raw = geometry.get("raw", {})
+        seam = restricted.get("seam_pair") or {}
+        evaluation = evaluations.get(step, {})
+        metrics.append({
+            "validation_accuracy": evaluation.get("validation_destination_accuracy"),
+            "held_out_accuracy": evaluation.get("held_out_edge_accuracy"),
+            "held_out_seam_accuracy": evaluation.get("held_out_seam_edge_accuracy"),
+            "held_out_non_seam_accuracy": evaluation.get("held_out_non_seam_edge_accuracy"),
+            "held_out_mid_path_accuracy": evaluation.get("held_out_mid_path_edge_accuracy"),
+            "rho_own_board": (restricted.get("rho_by_candidate") or {}).get(topology),
+            "rho_by_candidate": restricted.get("rho_by_candidate"),
+            "margin": restricted.get("margin"),
+            "margin_lower": restricted.get("margin_bootstrap_lower"),
+            "own_board_selected": restricted.get("own_topology_selected"),
+            "own_gluing_selected": restricted.get("own_gluing_selected"),
+            "seam_difference": seam.get("difference") if isinstance(seam, dict) else None,
+            "raw_rho_own_board": (raw.get("rho_by_candidate") or {}).get(topology),
+            "raw_own_board_selected": raw.get("own_topology_selected"),
+            "selected_units": len(units), "units_to_90pct_capture": count,
+            "heldout_reconstruction_fvu": (record.get("heldout_reconstruction") or {}).get("fvu"),
+        })
+    embeddings = {}
+    for method in methods:
+        for n_components in dimensions:
+            frames, fidelities = [], []
+            for values in points:
+                coordinates, fidelity = _embed_board(np.asarray(values, dtype=np.float64), topology, board_size, method, seed,
+                                                     None, n_components)
+                frames.append(coordinates)
+                fidelities.append(_fidelity_dict(fidelity))
+            embeddings[embedding_key(BOARD_FEATURIZER_SITE, method, n_components)] = {
+                "frames": [_rounded(frame, DECIMALS_BY_DIMENSION[n_components]) for frame in sequentially_aligned(frames)],
+                "fidelity": fidelities, "skipped_steps": [],
+            }
+    q2 = summary.get("q2", {})
+    return {
+        "experiment": "board_map_forcing",
+        "activation_space": space,
+        "featurizer": kind,
+        "featurizer_support": "statistical",
+        "featurizer_active_blocks": int(active_blocks),
+        "source": "pre-registration 03 Amendment 2 (one fit per checkpoint, cold start, featurizer seed 0); points = the 64 "
+                  "square representations at the embedding site rebuilt from the fit's selected units only",
+        "run": run_directory.name,
+        "topology": topology,
+        "seed": int(metadata["seed"]),
+        "board_size": board_size,
+        "steps": steps,
+        "sites": [BOARD_FEATURIZER_SITE],
+        "site_labels": {BOARD_FEATURIZER_SITE: BOARD_SITE_LABELS.get(BOARD_FEATURIZER_SITE, BOARD_FEATURIZER_SITE)},
+        "edges": [list(edge) for edge in list_undirected_edges(topology, board_size)],
+        "seam_edges": [list(edge) for edge in list_seam_crossing_edges(topology, board_size)],
+        "held_out_edges": metadata.get("held_out_undirected_edges", []),
+        "formation_step": q2.get("formation_step"),
+        "accuracy_step": q2.get("accuracy_step"),
+        "alignment": "each checkpoint embedded on its own (seed 0), Procrustes-aligned to the previous checkpoint",
+        "metrics": metrics,
+        "embeddings": embeddings,
+    }
+
+
 # --------------------------------------------------------------------------- modular arithmetic (pre-registration 04)
 
 MODULAR_RUN_NAME = re.compile(r"^(?P<phase>[a-z_0-9]+?)__(?P<arm>mod13|plain_addition|scrambled_table)__"

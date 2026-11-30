@@ -25,6 +25,9 @@ Usage:
       [--dense-featurizer-results results/featurizers_gpt2_dense_prereg11] \
       [--dense-circles results/featurizer_space_dense_timing_circles/circles.json]
       (pre-registration 11: a seed-0 dense run through the pre-registration 08 winners, steps 0-200; both featurizers)
+  .venv/bin/python scripts/export_manifold_trajectories.py --board-featurizer-space-run results/board_map_forcing_8x8/torus_seed0
+      [--board-featurizer-root results/featurizers_board/board_map_forcing_8x8]
+      (pre-registration 03 Amendment 2: a map-forcing board through its SAE and BSF, all 54 checkpoints, embedding site)
 Several runs may be given to one flag; --workers N exports them in N processes. --skip-existing skips runs whose JSON
 already exists.
 Output: results/manifold_trajectories/{gate,gate_dense_timing,board,board_map_forcing,modular_arithmetic,
@@ -43,7 +46,9 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
 from src.analysis.manifold_trajectory_export import (  # noqa: E402
+    BOARD_FEATURIZER_KINDS,
     DENSE_FEATURIZER_CONFIGS,
+    export_board_featurizer_space_run,
     FEATURIZER_REPRESENTATION_SPACE,
     export_gate_dense_featurizer_space_run,
     export_board_lora_run,
@@ -89,6 +94,15 @@ def export_one(kind: str, target: str, args: argparse.Namespace) -> str:
             return f"[export-manifold-trajectories] exists, skipped {output}"
         payload = export_gate_dense_featurizer_space_run(args.dense_featurizer_results, args.synced_runs / run_name, config_id,
                                                          args.dense_circles)
+    elif kind == "board_featurizer_space":
+        run_path, featurizer = target.split("|")
+        run = Path(run_path)
+        output = (args.output_root / "board_map_forcing_featurizer_space" / BOARD_FEATURIZER_KINDS[featurizer]
+                  / f"{run.name}.json")
+        if args.skip_existing and output.exists():
+            return f"[export-manifold-trajectories] exists, skipped {output}"
+        payload = export_board_featurizer_space_run(run, args.board_featurizer_root / run.name, featurizer,
+                                                    BOARD_SUMMARY_DEFAULTS["board_map_forcing"] / f"{run.name}.json")
     elif kind == "board":
         run = Path(target)
         output = args.output_root / args.experiment / f"{run.name}.json"
@@ -122,6 +136,7 @@ def main() -> None:
     group.add_argument("--board-lora-run-directory", nargs="+", type=Path)
     group.add_argument("--gate-featurizer-space-run", nargs="+")
     group.add_argument("--gate-dense-featurizer-space-run", nargs="+")
+    group.add_argument("--board-featurizer-space-run", nargs="+", type=Path)
     parser.add_argument("--geometry-cache", type=Path, default=None,
                         help="gate geometry files (default: results/gate_geometry_cache, or the dense-timing layer-7 cache)")
     parser.add_argument("--synced-runs", type=Path, default=REPO_ROOT / "data/gate_runs")
@@ -137,6 +152,7 @@ def main() -> None:
     parser.add_argument("--dense-featurizer-results", type=Path, default=REPO_ROOT / "results/featurizers_gpt2_dense_prereg11")
     parser.add_argument("--dense-circles", type=Path,
                         default=REPO_ROOT / "results/featurizer_space_dense_timing_circles/circles.json")
+    parser.add_argument("--board-featurizer-root", type=Path, default=REPO_ROOT / "results/featurizers_board/board_map_forcing_8x8")
     parser.add_argument("--output-root", type=Path, default=REPO_ROOT / "results/manifold_trajectories")
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--skip-existing", action="store_true")
@@ -150,6 +166,9 @@ def main() -> None:
     elif args.gate_dense_featurizer_space_run:
         jobs = [("gate_dense_featurizer_space", f"{name}|{config_id}") for name in args.gate_dense_featurizer_space_run
                 for config_id in DENSE_FEATURIZER_CONFIGS]
+    elif args.board_featurizer_space_run:
+        jobs = [("board_featurizer_space", f"{path}|{featurizer}") for path in args.board_featurizer_space_run if path.is_dir()
+                for featurizer in BOARD_FEATURIZER_KINDS]
     elif args.board_run_directory:
         jobs = [("board", str(path)) for path in args.board_run_directory]
     elif args.board_lora_run_directory:
