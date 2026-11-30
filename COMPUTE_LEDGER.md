@@ -21,6 +21,7 @@ Hard rule, unchanged: any run costing more than 2× its estimate → stop and te
 | `pythia_sae_bsf` | SAE/BSF at all 154 Pythia-160m checkpoints, L7 (pre-registration 06; David said go on 2026-11-29 after an estimate of $20-26, up to $38 if early checkpoints need more) | ~$32 typical ($26-43 depending on the selected sparsity; cost model in `src/featurizers/pythia_modal_launch_plan.py`) | $70 (raised from $40 by David on 2026-11-29, after the revised estimate of $26-43 typical and $48-69 worst case: "thats okay, run it on modal") | not started |
 | `smoke` | Timing runs / smoke tests | ~$2 | $5 | not started |
 | `board_lora` | Board maps with LoRA on GPT-2 small (pre-registration 10; approved by David 2026-11-30 to run overnight, lean design) | ~$15 | $20 | not started |
+| `sae_bsf_dense` | SAE/BSF at the dense calendar checkpoints (pre-registration 11): the two pre-registration 08 winners, links at steps 10-200 of the seed-0 dense runs (scope B; David 2026-11-30: "scope B; 08 winners"; cap = the $50 suggested for B) | ~$15 typical (dry estimate) | $50 | not started |
 | | **Reserve (do not touch without asking)** | **≥ $125** (lowered from $150 by David on 2026-11-29, option 2, to launch pre-reg 04) | | |
 
 ## Runs

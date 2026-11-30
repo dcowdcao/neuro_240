@@ -26,6 +26,9 @@ timing run's measured profile exists (results/featurizers_gpt2_timing/timing_run
   .venv/bin/modal run modal_apps/run_featurizers_on_modal.py --experiment prereg08 --smoke-test
   .venv/bin/modal run modal_apps/run_featurizers_on_modal.py --experiment prereg08 --jobs 'P08_*'      # stage 1
   .venv/bin/modal run modal_apps/run_featurizers_on_modal.py --experiment prereg08 --p08-winner <id> --jobs 'P08S2_*'
+  # pre-registration 11 (the pre-registration 08 winners at the dense calendar checkpoints; src/featurizers/prereg11_dense_plan.py):
+  .venv/bin/modal run modal_apps/run_featurizers_on_modal.py --experiment prereg11 --smoke-test --confirm-estimate-usd <worst case>
+  .venv/bin/modal run modal_apps/run_featurizers_on_modal.py --experiment prereg11 --confirm-estimate-usd <worst case>
   .venv/bin/python -c "from modal_apps.run_featurizers_on_modal import dry_estimate; dry_estimate('G1_sweep')"
 
 Jobs, cost model and refusal rules: src/featurizers/modal_launch_plan.py. Training and metrics: the stages of
@@ -439,12 +442,28 @@ def _op_featurizer_space_geometry(job: dict, provenance: dict) -> dict:
     return {"status": "completed", "links": written}
 
 
+def _is_prereg11(job: dict) -> bool:
+    from src.featurizers import prereg11_dense_plan
+
+    return job["output_dir"] in (prereg11_dense_plan.OUTPUT_DIR, prereg11_dense_plan.SMOKE_OUTPUT_DIR)
+
+
 def _p08_arguments(job: dict, stage: str, *cli: str):
-    """The pre-registration 08 script's parser (pre-registration 03's recipe defaults) for one stage."""
+    """The pre-registration 08 script's parser (pre-registration 03's recipe defaults) for one stage. Pre-registration
+    11 jobs (same operations) read the winners' base metrics from pre-registration 08's dir (smoke: their own dir),
+    save each link's restricted reconstructions, and name their records prereg11."""
     import scripts.train_featurizer_configurations_on_gpt2 as p08
     from src.featurizers.prereg08_plan import PREREG03_OUTPUT_DIR
 
     arguments = ["--stage", stage, "--output-dir", str(_output_dir(job)), "--prereg03-dir", f"{RESULTS_MOUNT}/{PREREG03_OUTPUT_DIR}", *cli]
+    if _is_prereg11(job):
+        from src.featurizers.prereg11_dense_plan import PREREG08_OUTPUT_DIR
+
+        arguments += ["--record-prefix", "prereg11"]
+        if stage == "swap":
+            arguments += ["--save-featurizer-space-geometry"]
+            if not job["smoke_test"]:
+                arguments += ["--base-metrics-dir", f"{RESULTS_MOUNT}/{PREREG08_OUTPUT_DIR}"]
     args = p08.build_argument_parser().parse_args(arguments + (["--smoke-test"] if job["smoke_test"] else []))
     p08.finalize_arguments(args)
     args.on_output_written = results_volume.commit
@@ -462,13 +481,17 @@ def _op_p08(job: dict, provenance: dict) -> dict:
     seconds = {}
     if stage in ("link-fits", "swap"):
         for link in job["links"]:
-            directory = Path(RESULTS_MOUNT) / link["checkpoint_dir"]
-            if job["smoke_test"] and not directory.exists():
-                prereg03_script.write_smoke_checkpoint(_output_dir(job))
-                results_volume.commit()
-            if not directory.is_dir():
-                raise FileNotFoundError(f"gate checkpoint {directory} is missing")
-            p08, args = _p08_arguments(job, stage, *ids, "--checkpoint-dir", str(directory), "--gate-run", link["label_template"],
+            if link["checkpoint_dir"] is None:  # pre-registration 11's step-0 link: the unchanged base model
+                model_arguments = ("--base-model-link",)
+            else:
+                directory = Path(RESULTS_MOUNT) / link["checkpoint_dir"]
+                if job["smoke_test"] and not directory.exists():
+                    prereg03_script.write_smoke_checkpoint(_output_dir(job))
+                    results_volume.commit()
+                if not directory.is_dir():
+                    raise FileNotFoundError(f"gate checkpoint {directory} is missing")
+                model_arguments = ("--checkpoint-dir", str(directory))
+            p08, args = _p08_arguments(job, stage, *ids, *model_arguments, "--gate-run", link["label_template"],
                                        "--step", str(link["step"]), "--run-record-tag", f"{job['job_id']}__link{link['index']}")
             seconds[link["label_template"]] = p08.run_prereg08_stage(args, provenance, stage)["seconds"]
     else:
@@ -549,7 +572,7 @@ def load_timing_profile(path: str | Path | None, required: bool):
     return extrapolated_timing_profile()
 
 
-EXPERIMENTS = ("prereg03", "prereg08")
+EXPERIMENTS = ("prereg03", "prereg08", "prereg11")
 PREREG08_DECISION_PATH = REPO_ROOT / "results" / "featurizer_improvements_decision" / "decision.json"
 
 
@@ -580,6 +603,12 @@ def launch_catalog(smoke_test: bool, timing_run: bool, experiment: str = "prereg
             raise SystemExit(f"Refusing stage 2: --p08-winner {p08_winner!r} is not the committed stage-1 decision's winner "
                              f"({decided!r} in {decision_path})")
         return prereg08_jobs() + prereg08_stage2_jobs(p08_winner)
+    if experiment == "prereg11":
+        from src.featurizers.prereg11_dense_plan import prereg11_jobs, prereg11_smoke_jobs
+
+        if timing_run or p08_winner:
+            raise SystemExit("pre-registration 11 uses the committed timing run and the committed pre-registration 08 winners")
+        return prereg11_smoke_jobs() if smoke_test else prereg11_jobs()
     if p08_winner:
         raise SystemExit("--p08-winner applies to --experiment prereg08 only")
     return timing_run_jobs() if timing_run else smoke_test_jobs() if smoke_test else preregistered_jobs()

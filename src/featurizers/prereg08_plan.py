@@ -283,7 +283,7 @@ def job_complete(job: FeaturizerJob, state) -> bool:
 
 def required_gate_checkpoint_dirs(job: FeaturizerJob) -> list[str]:
     if job.operation in ("p08_links", "p08_swap") and not job.smoke_test:
-        return [link.checkpoint_dir for link in job.links]
+        return [link.checkpoint_dir for link in job.links if link.checkpoint_dir is not None]  # None: base-model link
     return []
 
 

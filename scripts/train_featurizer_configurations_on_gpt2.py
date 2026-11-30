@@ -59,6 +59,7 @@ STAGES = ("tokens", "fit", "metrics", "link-fits", "swap")
 REPRESENTATION_SPACE = {"batchtopk_sae": "sae_batchtopk", "matryoshka_batchtopk_sae": "sae_matryoshka_batchtopk",
                         "vanilla_bsf": "bsf_vanilla"}
 SWAP_DIR = "swap_metrics"
+GEOMETRY_DIR = "featurizer_space_geometry"  # pre-registration 11: each link's restricted months reconstructions
 SMOKE_SETTINGS = dict(num_train_tokens=12_700, num_heldout_tokens=3_175, batch_size=512, checkpoint_train_tokens=6_350,
                       num_permutations_c1=20, num_bootstrap_c2=20, num_permutations_c3=5, random_baseline_seeds=1,
                       max_units=16, stage2_train_tokens=25_400)
@@ -79,6 +80,14 @@ def build_argument_parser() -> argparse.ArgumentParser:
     parser.add_argument("--gate-run", type=str, default=None)
     parser.add_argument("--step", type=int, default=None)
     parser.add_argument("--stage2-train-tokens", type=int, default=plan.STAGE2_TRAIN_TOKENS)
+    parser.add_argument("--base-metrics-dir", type=Path, default=None,
+                        help="swap: where manifold_metrics/<config label>.json of the base fits live (default: the output "
+                             "dir; pre-registration 11 reads pre-registration 08's)")
+    parser.add_argument("--save-featurizer-space-geometry", action="store_true",
+                        help="swap: also write featurizer_space_geometry/<link label>.npz, the link's restricted months "
+                             "reconstructions [12, 24, 768] and supports (pre-registration 11: explorer, local circle tests)")
+    parser.add_argument("--record-prefix", default="prereg08",
+                        help="prefix of the run_provenance__ / timings__ files (pre-registration 11 jobs: prereg11)")
     return parser
 
 
@@ -299,9 +308,11 @@ def stage_metrics(args, model) -> None:
 
 
 def swap_readout(base_featurizer, base_normalizer, base_months: np.ndarray, base_metrics: dict, link_featurizer, link_normalizer,
-                 link_months: np.ndarray, max_units: int, pair=plan.SWAP_PAIR) -> dict:
+                 link_months: np.ndarray, max_units: int, pair=plan.SWAP_PAIR, reconstructions_out: dict | None = None) -> dict:
     """Section 4.5 of pre-registration 03 for one link: the base plane from the BASE fit's restricted reconstruction
-    (its stored S90), the link's own months capture (S90 at the checkpoint), and S, per-month fractions, flip, R."""
+    (its stored S90), the link's own months capture (S90 at the checkpoint), and S, per-month fractions, flip, R.
+    reconstructions_out (a dict, optional): receives months__<method> [P, T, d] float32 link reconstructions and
+    support_units__months__<method> for the statistical and geometric supports."""
     from src.analysis.sae_vs_bsf_preregistered_decision import (
         build_featurizer_space_base_plane,
         featurizer_space_swap_metrics,
@@ -319,6 +330,9 @@ def swap_readout(base_featurizer, base_normalizer, base_months: np.ndarray, base
             continue
         base_reconstruction = reconstruct_from_unit_codes(base_featurizer, base_normalizer, base_codes, base_units).reshape(num_values, num_templates, dimension)
         link_reconstruction = reconstruct_from_unit_codes(link_featurizer, link_normalizer, link_codes, link_units).reshape(num_values, num_templates, dimension)
+        if reconstructions_out is not None and link_units is not None:
+            reconstructions_out[f"months__{method}"] = np.asarray(link_reconstruction, dtype=np.float32)
+            reconstructions_out[f"support_units__months__{method}"] = np.asarray([int(u) for u in link_units], dtype=np.int64)
         try:
             plane = build_featurizer_space_base_plane(base_reconstruction)
         except (np.linalg.LinAlgError, ValueError) as error:
@@ -337,7 +351,8 @@ def stage_swap(args, model) -> None:
     configs = configs_of(args)
     labels = {c.config_id: plan.link_label(c, args.gate_run, args.step) for c in configs}
     missing = [labels[c.config_id] for c in configs if not prereg03_script.state_path(args.output_dir, labels[c.config_id]).exists()]
-    missing += [c.label for c in configs if not (args.output_dir / "manifold_metrics" / f"{c.label}.json").exists()]
+    base_metrics_dir = Path(args.base_metrics_dir) if args.base_metrics_dir else args.output_dir
+    missing += [c.label for c in configs if not (base_metrics_dir / "manifold_metrics" / f"{c.label}.json").exists()]
     if missing:
         sys.exit(f"missing link fits / base metrics: {missing} (run --stage link-fits and --stage metrics first)")
     base_model = load_gpt2_for_featurizers(None, device=args.device)
@@ -349,9 +364,18 @@ def stage_swap(args, model) -> None:
         base_featurizer, base_normalizer, _ = load_featurizer_from_state(torch.load(config_state_path(args, config), weights_only=False), args.device)
         link_featurizer, link_normalizer, _ = load_featurizer_from_state(
             torch.load(prereg03_script.state_path(args.output_dir, labels[config.config_id]), weights_only=False), args.device)
-        base_metrics = json.loads((args.output_dir / "manifold_metrics" / f"{config.label}.json").read_text())
+        base_metrics = json.loads((base_metrics_dir / "manifold_metrics" / f"{config.label}.json").read_text())
+        arrays = {} if args.save_featurizer_space_geometry else None
         readout = swap_readout(base_featurizer, base_normalizer, base_months, base_metrics, link_featurizer, link_normalizer,
-                               link_months, args.max_units)
+                               link_months, args.max_units, reconstructions_out=arrays)
+        if arrays is not None:
+            path = args.output_dir / GEOMETRY_DIR / f"{labels[config.config_id]}.npz"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            partial = path.with_name(path.name + ".partial")  # a file handle: np.savez would append .npz to a path
+            with open(partial, "wb") as handle:
+                np.savez(handle, label=np.asarray(labels[config.config_id]), representation_space=np.asarray(REPRESENTATION_SPACE[config.kind]),
+                         gate_run=np.asarray(args.gate_run), step=np.asarray(args.step), **arrays)
+            partial.replace(path)
         write_json(args.output_dir / SWAP_DIR / f"{labels[config.config_id]}.json", {
             "label": labels[config.config_id], "representation_space": REPRESENTATION_SPACE[config.kind],
             "configuration": config.to_dict(), "gate_run": args.gate_run, "step": args.step, "arm": plan.SWAP_ARM,
@@ -367,7 +391,7 @@ def run_prereg08_stage(args, provenance: dict, stage: str) -> dict:
         raise ValueError(f"unknown stage {stage!r}; choose from {STAGES}")
     started = time.time()
     tag = f"{stage}{'__' + args.run_record_tag if args.run_record_tag else ''}{'__smoke' if args.smoke_test else ''}"
-    write_json(args.output_dir / f"run_provenance__prereg08__{tag}.json",
+    write_json(args.output_dir / f"run_provenance__{args.record_prefix}__{tag}.json",
                {"provenance": provenance, "arguments": {k: str(v) for k, v in vars(args).items() if k != "on_output_written"}})
     from transformers import GPT2TokenizerFast
 
@@ -380,7 +404,7 @@ def run_prereg08_stage(args, provenance: dict, stage: str) -> dict:
         {"fit": lambda: stage_fit(args, model, tokenizer), "metrics": lambda: stage_metrics(args, model),
          "link-fits": lambda: stage_link_fits(args, model, tokenizer), "swap": lambda: stage_swap(args, model)}[stage]()
     seconds = time.time() - started
-    write_json(args.output_dir / f"timings__prereg08__{tag}.json", {"seconds": seconds, "device": args.device})
+    write_json(args.output_dir / f"timings__{args.record_prefix}__{tag}.json", {"seconds": seconds, "device": args.device})
     prereg03_script.notify_output_written(args)
     print(f"[prereg08] {stage} done in {seconds:.1f} s ({args.device})", flush=True)
     return {"seconds": seconds}
