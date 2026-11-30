@@ -1,6 +1,6 @@
 # Pre-registration 09: In the GPT-2 calendar gate, does the swap geometry move before or after the counterfactual accuracy? (dense-checkpoint rerun)
 
-**Status: DRAFT, ready to freeze.** Not frozen. Nothing in it has been launched, and no dense-checkpoint data exist.
+**Status: FROZEN 2026-11-30, approved by David ("freeze 09"; tag `prereg-09-frozen`).** No dense-checkpoint data existed at the freeze; nothing had been launched.
 
 - The open choices are in §9 and get recorded at the freeze under **Decisions at freeze**.
 - After the freeze, any change goes under **Amendments**, with a date and a reason, before the data it affects are
@@ -367,7 +367,7 @@ included in the cost.
 - **Not new trainings.** These are the same 18 trainings as the main gate, re-measured, not new seeds.
 - **Days.** The days arm cannot test a swap (it scrambled), so it is descriptive.
 
-## 9. Decisions at freeze (to be filled by the lead)
+## 9. Decisions at freeze (recorded below under "Decisions at freeze")
 
 | # | choice | draft default | alternative |
 |---|---|---|---|
@@ -393,7 +393,18 @@ launches of this grid.
 
 ## Decisions at freeze
 
-(placeholder)
+Approved by David on 2026-11-30 ("freeze 09"), all draft defaults:
+1. Primary pair: **Q2** (matched onsets: each measure's first persistent departure from its own control band); Q1 (S
+   above its band vs critical test exact match >= 0.90) is a reported secondary. `PRIMARY_COMPARISON` unchanged (Q2).
+   Disclosed: Q1 was already computed retrospectively on the main gate's every-100-step runs
+   (results/gate_dense_timing_coarse_retrospective/), which is why Q2 is primary.
+2. Dense controls: 4 month controls (plan P1, worst case $11.82); the days band comes from the main gate's 12 day controls.
+3. Treatment step cap: 1,200 (every main-gate treatment had stopped by then).
+4. Control length: a fixed 700 steps.
+5. Band: max over every checkpoint of the dense and main-gate controls (pooled).
+6. Persistence: to the run's last checkpoint (R1/R2 to best_step reported).
+7. Weights: fp32 with the tied tensor stored once (lossless, tested).
+Budget at the freeze: item `gate` (cap $60, $17.18 spent); usable non-reserve budget $125.
 
 ## Amendments
 

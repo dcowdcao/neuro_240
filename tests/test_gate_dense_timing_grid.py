@@ -98,11 +98,14 @@ def test_launch_estimate_is_under_the_target(dense_runs):
 
 
 def test_draft_grid_refuses_real_launches_but_allows_smoke():
-    grid = load_gate_run_grid(DENSE_GRID)
-    assert grid["preregistered"] is False
+    # The real grid is frozen (pre-registration 09, 2026-11-30); the refusal is tested on a draft copy of it.
+    frozen = load_gate_run_grid(DENSE_GRID)
+    assert frozen["preregistered"] is True
+    refuse_draft_grid(frozen, smoke_test=False)
+    draft = dict(frozen, preregistered=False)
     with pytest.raises(SystemExit, match="DRAFT"):
-        refuse_draft_grid(grid, smoke_test=False)
-    refuse_draft_grid(grid, smoke_test=True)
+        refuse_draft_grid(draft, smoke_test=False)
+    refuse_draft_grid(draft, smoke_test=True)
     refuse_draft_grid(load_gate_run_grid(MAIN_GRID), smoke_test=False)  # main grid: no `preregistered` key
 
 

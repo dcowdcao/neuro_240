@@ -32,7 +32,7 @@
 
 experiment_name: gate_dense_checkpoint_timing
 preregistration: docs/preregistration/09_gate_dense_checkpoint_timing.md (DRAFT)
-preregistered: false            # the launcher refuses non-smoke launches until the lead freezes pre-registration 09
+preregistered: true             # frozen 2026-11-30 with docs/preregistration/09_gate_dense_checkpoint_timing.md (tag prereg-09-frozen)
 inherit_from: configs/gate_run_grid.yaml
 budget_item: gate               # COMPUTE_LEDGER.md: hard cap $60
 expected_minutes_per_run: 15.25     # grid-level fallback only; every block sets its own minutes below
