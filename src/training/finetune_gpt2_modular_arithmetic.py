@@ -48,6 +48,7 @@ from src.data.generate_modular_arithmetic_dataset import (
 )
 from src.models.gpt2_residual_stream_hooks import tokenize_with_bos
 from src.models.load_gpt2_into_transformer_lens import GATE_FULL_WEIGHTS_FILENAME, convert_hf_gpt2_to_hooked_transformer
+from src.training.checkpoint_schedules import DENSE_CHECKPOINT_SEGMENTS, dense_checkpoint_steps  # noqa: F401  (re-exported)
 from src.training.finetune_gpt2_calendar_gate import (
     build_trainable_model,
     collate_training_batch,
@@ -60,7 +61,6 @@ from src.training.finetune_gpt2_calendar_gate import (
 )
 
 # (segment end, spacing): every 10 steps to 200, every 25 to 500, every 100 afterwards.
-DENSE_CHECKPOINT_SEGMENTS: tuple[tuple[int | None, int], ...] = ((200, 10), (500, 25), (None, 100))
 SECONDARY_CHECKPOINT_METRIC = "exact_match__trained_facts__validation_frames"
 
 
@@ -89,19 +89,6 @@ class ModularRunConfig:
     save_predictions_every_checkpoint: bool = True
     device: str = "cpu"
     extra: dict = field(default_factory=dict)
-
-
-def dense_checkpoint_steps(num_steps: int, segments=DENSE_CHECKPOINT_SEGMENTS) -> list[int]:
-    """[0, 10, ..., 200, 225, ..., 500, 600, ..., num_steps], always including num_steps."""
-    steps, start = {0}, 0
-    for end, spacing in segments:
-        stop = num_steps if end is None else min(end, num_steps)
-        steps.update(range(start + spacing, stop + 1, spacing))
-        start = stop
-        if stop >= num_steps:
-            break
-    steps.add(num_steps)
-    return sorted(s for s in steps if s <= num_steps)
 
 
 # ----------------------------------------------------------------------------------------------- evaluation

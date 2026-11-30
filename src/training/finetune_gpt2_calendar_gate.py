@@ -78,6 +78,16 @@ class GateRunConfig:
     device: str = "cpu"
     save_final_weights: bool = True
     extra: dict = field(default_factory=dict)
+    # Pre-registration 09 (dense-checkpoint gate rerun). Both default to None = the behaviour above, unchanged.
+    # checkpoint_segments: evaluate at dense_checkpoint_steps(num_steps, segments) instead of every eval_every_steps,
+    #   e.g. [[200, 10], [500, 25], [None, 50]].
+    # early_stopping_eval_every_steps: only checkpoints at multiples of this enter the early-stopping history (and so the
+    #   best step), so a dense run stops exactly as a run evaluated every that many steps would.
+    checkpoint_segments: list | None = None
+    early_stopping_eval_every_steps: int | None = None
+    # Pre-registration 09: full-FT weights in fp32 with GPT-2's tied wte / lm_head tensor written ONCE (same file name
+    # and keys, loads the same way; ~500 MB instead of ~650 MB per checkpoint). False = the gate's save, unchanged.
+    save_full_weights_with_tied_storage_once: bool = False
 
 
 # ----------------------------------------------------------------------------------------- data
@@ -299,6 +309,26 @@ def learning_rate_multiplier(step: int, num_steps: int, warmup_fraction: float, 
     return min(1.0, (step + 1) / max(1, warmup_steps))
 
 
+def checkpoint_step_set(config: GateRunConfig) -> set[int] | None:
+    """The dense schedule's steps (pre-registration 09), or None for the default every-eval_every_steps schedule."""
+    if not config.checkpoint_segments:
+        return None
+    from src.training.checkpoint_schedules import dense_checkpoint_steps, segments_from_config
+
+    return set(dense_checkpoint_steps(config.num_steps, segments_from_config(config.checkpoint_segments)))
+
+
+def is_checkpoint_step(step: int, config: GateRunConfig, dense_steps: set[int] | None) -> bool:
+    if dense_steps is not None:
+        return step in dense_steps
+    return step % config.eval_every_steps == 0 or step == config.num_steps
+
+
+def enters_early_stopping_history(step: int, config: GateRunConfig) -> bool:
+    every = config.early_stopping_eval_every_steps
+    return every is None or step % every == 0
+
+
 def format_progress_line(run_name: str, record: dict, stopping_metric: str) -> str:
     """One-line live progress (printed at every evaluation; streamed to the launcher's log on Modal)."""
     def value(key: str) -> str:
@@ -374,7 +404,13 @@ def run_gate_finetuning(
         else:
             # fp32, not fp16: an fp16 round-trip measurably changed the model (WikiText ppl 55.93 -> 56.08 in a
             # reload check), and saved checkpoints must reproduce the trained model exactly.
-            torch.save({k: v.detach().float().cpu() for k, v in model.state_dict().items()}, directory / "full_weights_fp32.pt")
+            if config.save_full_weights_with_tied_storage_once:  # pre-registration 09 (lazy import: no import cycle)
+                from src.training.finetune_gpt2_modular_arithmetic import full_state_dict_fp32_with_tied_weights_stored_once
+
+                torch.save(full_state_dict_fp32_with_tied_weights_stored_once(model), directory / "full_weights_fp32.pt")
+            else:
+                torch.save({k: v.detach().float().cpu() for k, v in model.state_dict().items()},
+                           directory / "full_weights_fp32.pt")
         weight_steps_saved.append(step)
 
     def extract_geometry(step: int) -> None:
@@ -400,6 +436,7 @@ def run_gate_finetuning(
 
     model.train()
     recent: list[dict] = []
+    dense_steps = checkpoint_step_set(config)  # None = the default schedule (pre-registration 09 sets it)
     first_record = checkpoint(0, recent)
     if config.early_stopping:
         metric_history.append((0, first_record[stopping_metric]))
@@ -430,10 +467,10 @@ def run_gate_finetuning(
             behaviour_log.close()
             raise FloatingPointError(f"{config.run_name}: non-finite training loss at step {step}; run aborted")
         recent.append({"loss": loss.item(), **components})
-        if step % config.eval_every_steps == 0 or step == config.num_steps:
+        if is_checkpoint_step(step, config, dense_steps):
             record = checkpoint(step, recent)
             recent = []
-            if config.early_stopping:
+            if config.early_stopping and enters_early_stopping_history(step, config):
                 metric_history.append((step, record[stopping_metric]))
                 stop, best_step_so_far, _ = early_stopping_decision(
                     metric_history, config.early_stopping_patience_evaluations, config.early_stopping_min_delta,

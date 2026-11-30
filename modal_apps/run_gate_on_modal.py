@@ -220,10 +220,23 @@ def resolve_repo_path(path: str | Path) -> Path:
     return path if path.is_absolute() else REPO_ROOT / path
 
 
+# Keys a grid with `inherit_from: <main grid>` (pre-registration 09) takes from its parent when it does not set them,
+# so its conditions and learning rates cannot drift from the main gate's.
+INHERITED_GRID_KEYS = ("conditions", "selected_learning_rates", "shared_run_config", "protocol", "gpu")
+INHERITED_SWEEP_PHASES_KEY = "inherited_learning_rate_sweep_phases"
+
+
 def load_gate_run_grid(path: str | Path = DEFAULT_GRID_PATH) -> dict:
     import yaml
 
-    return yaml.safe_load(resolve_repo_path(path).read_text())
+    grid = yaml.safe_load(resolve_repo_path(path).read_text())
+    if "inherit_from" in grid:  # absent from the main grid: no change for it
+        parent = load_gate_run_grid(grid["inherit_from"])
+        for key in INHERITED_GRID_KEYS:
+            grid.setdefault(key, copy.deepcopy(parent[key]))
+        grid[INHERITED_SWEEP_PHASES_KEY] = {phase: copy.deepcopy(blocks) for phase, blocks in parent["phases"].items()
+                                            if phase.startswith("lr_sweep")}
+    return grid
 
 
 def _format_learning_rate(learning_rate: float) -> str:
@@ -247,7 +260,8 @@ def _swap_arm_concepts() -> dict[str, str]:
 def _sweep_learning_rates(grid: dict) -> dict[tuple[str, str], set[float]]:
     """(concept, condition) -> the LRs swept for it; a selected LR must be one of these."""
     swept: dict[tuple[str, str], set[float]] = {}
-    for phase, block in grid["phases"].items():
+    phases = {**grid.get(INHERITED_SWEEP_PHASES_KEY, {}), **grid["phases"]}  # inherited: pre-registration 09 grids
+    for phase, block in phases.items():
         if not phase.startswith("lr_sweep"):  # e.g. the Amendment 7d diagnostic's LRs are not selectable
             continue
         for b in block:
@@ -361,12 +375,19 @@ def expand_gate_run_grid(grid: dict) -> list[dict]:
                                       "learning_rate_concept": learning_rate_concept,
                                       "protocol": grid_protocol(grid)},
                         }
+                        config.update(block_config_overrides(block))  # pre-registration 09 blocks only
                         if amendment7 and is_control_condition(condition):
-                            config.update(early_stopping=False, num_steps=NUM_STEPS_FROM_MATCHED_TREATMENT)
+                            if "control_num_steps" in block:  # fixed length (pre-registration 09), no matched lookup
+                                config.update(early_stopping=False, num_steps=int(block["control_num_steps"]))
+                                config["extra"]["num_steps_from"] = "control_num_steps of the grid block"
+                            else:
+                                config.update(early_stopping=False, num_steps=NUM_STEPS_FROM_MATCHED_TREATMENT)
                         runs.append({
                             "run_name": run_name, "phase": phase, "condition": condition, "concept": concept,
-                            "gpu": grid["gpu"], "expected_minutes": expected_minutes,
-                            "worst_case_minutes": worst_case_minutes,
+                            "gpu": grid["gpu"],
+                            "expected_minutes": _block_minutes(block, "expected_minutes", condition, expected_minutes),
+                            "worst_case_minutes": _block_minutes(block, "worst_case_minutes", condition,
+                                                                 worst_case_minutes),
                             "budget_item": grid["budget_item"], "config": config,
                         })
     names = [r["run_name"] for r in runs]
@@ -375,10 +396,51 @@ def expand_gate_run_grid(grid: dict) -> list[dict]:
         raise ValueError(f"duplicate run names in the grid: {duplicates}")
     if amendment7:
         for run in runs:
-            if is_control_condition(run["condition"]):
+            if is_control_condition(run["condition"]) and run["config"]["num_steps"] == NUM_STEPS_FROM_MATCHED_TREATMENT:
                 matched = find_matched_treatment_run(run, runs)
                 run["config"]["extra"]["matched_treatment_run"] = matched["run_name"] if matched else None
     return runs
+
+
+# The only GateRunConfig fields a grid block may override (pre-registration 09: the checkpoint schedule, its step cap
+# and the weight-file layout). Anything else (LR, loss, batch, early-stopping rule, data) stays the inherited protocol.
+ALLOWED_BLOCK_CONFIG_OVERRIDES = frozenset({
+    "num_steps", "checkpoint_segments", "early_stopping_eval_every_steps", "geometry_every_steps",
+    "save_full_weights_with_tied_storage_once",
+})
+
+
+def block_config_overrides(block: dict) -> dict:
+    overrides = copy.deepcopy(block.get("config_overrides", {}))
+    disallowed = sorted(set(overrides) - ALLOWED_BLOCK_CONFIG_OVERRIDES)
+    if disallowed:
+        raise ValueError(f"config_overrides may only set {sorted(ALLOWED_BLOCK_CONFIG_OVERRIDES)}; got {disallowed}")
+    return overrides
+
+
+def _block_minutes(block: dict, key: str, condition: str, default: float) -> float:
+    """A block's own minutes (pre-registration 09: a number, or {condition: minutes}); else the grid-level value."""
+    value = block.get(key)
+    if value is None:
+        return default
+    return float(value[condition]) if isinstance(value, dict) else float(value)
+
+
+def refuse_draft_grid(grid: dict, smoke_test: bool) -> None:
+    """A grid that declares `preregistered: false` (pre-registration 09 while a draft) allows smoke tests only. The
+    main grid has no such key and is unaffected."""
+    if grid.get("preregistered") is False and not smoke_test:
+        raise SystemExit(f"Refusing to launch: {grid.get('preregistration', 'this grid')} is a DRAFT "
+                         "(`preregistered: false`); only --smoke-test is allowed until it is frozen.")
+
+
+def wall_clock_line(runs: list[dict]) -> str:
+    from src.utils.modal_wall_clock import estimated_wall_clock_minutes
+
+    return (f"WALL CLOCK (at most {MAX_CONCURRENT_CONTAINERS} containers at once; the account allows 10 GPUs in total): "
+            f"typical {estimated_wall_clock_minutes(runs, MAX_CONCURRENT_CONTAINERS):.1f} min, worst case "
+            f"{estimated_wall_clock_minutes(runs, MAX_CONCURRENT_CONTAINERS, worst_case=True):.1f} min "
+            f"for {len(runs)} run(s)")
 
 
 def _read_run_complete_from_volume(run_name: str) -> dict | None:
@@ -463,6 +525,7 @@ def make_smoke_test_runs(grid: dict, base_runs: list[dict], learning_rate_overri
         run["run_name"] += SMOKE_TEST_SUFFIX
         run["config"]["run_name"] = run["run_name"]
         run["config"].update(overrides)
+        run["config"].update(smoke.get("config_overrides", {}))  # pre-registration 09's dense smoke schedule only
         run["config"]["extra"].pop("matched_treatment_run", None)
         if is_control_condition(run["condition"]):
             run["config"]["extra"]["num_steps_from"] = "smoke test overrides"
@@ -567,6 +630,7 @@ def dry_estimate(only: str = "", grid: str = DEFAULT_GRID_PATH, smoke_test: bool
           f"only={only or '(default)'}")
     for line in estimate_lines(runs):
         print(line)
+    print(wall_clock_line(runs))
     return estimate_summary(runs)
 
 
@@ -588,6 +652,7 @@ def main(
     from src.utils.run_provenance import collect_run_provenance, require_clean_tree_unless_smoke_test
 
     grid_config = load_gate_run_grid(grid)
+    refuse_draft_grid(grid_config, smoke_test)
     runs = plan_gate_launch(grid_config, smoke_test, only)
     if not runs:
         raise SystemExit("No runs selected.")
@@ -602,6 +667,7 @@ def main(
     print(f"price: ${A100_40GB_USD_PER_SECOND}/s for {GATE_GPU} (GPU only; container CPU/RAM billed on top)")
     for line in estimate_lines(runs):
         print(line)
+    print(wall_clock_line(runs))
 
     budget = compute_budget_check(budget_item, total_usd)  # worst case
     for line in budget.summary_lines():
