@@ -1,8 +1,8 @@
 # Pre-registration 08: Can SAE/BSF training choices capture concept geometry and the counterfactual swap better?
 
-**Status: DRAFT, ready to freeze.** Not frozen; no fit of this study exists. The open choices are listed in §10 and
-recorded at the freeze in **Decisions at freeze** (placeholders below). After the freeze, any change goes in
-**Amendments**, with a date and a reason, before the data it affects are examined. Suggested tag: `prereg-08-frozen`.
+**Status: FROZEN 2026-11-30, approved by David ("freeze 08"; tag `prereg-08-frozen`).** No fit of this study existed
+at the freeze. The choices of §10 are recorded in **Decisions at freeze** below. Any later change goes in
+**Amendments**, with a date and a reason, before the data it affects are examined.
 
 Authors: David Cao, Sophie Chen (design proposal by the lead; draft and code by Claude Code).
 
@@ -306,7 +306,21 @@ configuration, so a relaunch resumes.
 10. **The checkpoint-chain rerun** with the winner is a separate, later launch.
 
 ## Decisions at freeze
-*(placeholder: to be filled in at the freeze, with the date and David's choices for each item of §10)*
+Approved by David on 2026-11-30 ("freeze 08"), all as drafted, with the lead's recommendations:
+1. Grid: 9 new fits + 6 reused pre-registration 03 G1 fits; Matryoshka reduced to one configuration (k = 48, pure OpenWebText).
+2. Matryoshka widths 192 / 768 / 3,072 / 6,144.
+3. TRACK_FLOOR = 0.10.
+4. Ranking order of §5.1: preserves the circle > tracks the swap > higher capture plateau > lower concept-prompt FVU >
+   smaller D90 > fewer dimensions > pure data > id. D90 is ranked after plateau and FVU because it is censored when
+   the plateau stays below 90% (the pre-registration 03 lesson).
+5. Stage 2: 100M tokens for the overall winner only (one fit), a separate launch after the stage-1 decision.
+6. Featurizer seeds 1-2 deferred (budget); single-seed results are stated as such.
+7. Enrichment: 5% of training sequences from the §2.3 template bank (evaluation templates excluded and tested for
+   leakage); the shared concept words and the dose far above the natural rate (~0.15%) are stated limitations.
+8. The 96-dimension references are not swap-linked.
+9. Link fits evaluate held-out FVU at the end only.
+10. The pre-registration 03 checkpoint-chain rerun with the winner is a separate, later launch with its own estimate.
+Budget at the freeze: usable non-reserve budget $125 (reserve >= $125, David 2026-11-29); `sae_bsf` cap $25.
 
 ## Amendments
 *(none)*
