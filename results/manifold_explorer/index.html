@@ -100,11 +100,13 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     <p>How representations change at every saved training checkpoint: GPT-2's month and day circles under LoRA and full
       fine-tuning (also re-trained with dense checkpoints), the board models' square maps (dense walks, and map-forcing walks
       in which half the squares are hidden), the same board walks fine-tuned into GPT-2 small, and GPT-2's numbers 0–12
-      while it is fine-tuned on addition mod 13.
+      while it is fine-tuned on addition mod 13. The last tab is different: it follows <b>Pythia-160m through its own
+      pretraining</b>, at all 154 public checkpoints, to show when the month and day circles first form.
       Pick a run, then drag the slider or press play. PCA, MDS and UMAP of the same checkpoint are shown side by side.
       Views show <b>raw activations</b> (the model's own residual-stream vectors) unless you pick SAE or BSF under
       <i>Representation space</i>: on the first tab, the seed-0 runs can also be seen through the SAE and the BSF of
-      pre-registration 03.</p>
+      pre-registration 03, and on the Pythia tab the months and days can be seen through the SAE and the BSF fitted at
+      every checkpoint (pre-registration 06).</p>
   </header>
 
   <div class="controls">
@@ -116,6 +118,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
         <button id="tab-board_map_forcing" aria-pressed="false">Board models (map-forcing)</button>
         <button id="tab-board_lora_gpt2" aria-pressed="false">Boards on GPT-2 (LoRA / full)</button>
         <button id="tab-modular_arithmetic" aria-pressed="false">mod-13</button>
+        <button id="tab-pythia_pretraining" aria-pressed="false">Pythia-160m (pretraining)</button>
       </div>
     </div>
     <div class="field" data-for="gate"><label for="sel-run">Run</label><select id="sel-run"></select></div>
@@ -123,12 +126,14 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     <div class="field" data-for="exp:board_lora_gpt2" hidden><label for="sel-board-method">Method</label><select id="sel-board-method"></select></div>
     <div class="field" data-for="modular" hidden><label for="sel-arm">Arm</label><select id="sel-arm"></select></div>
     <div class="field" data-for="modular" hidden><label for="sel-method">Method</label><select id="sel-method"></select></div>
-    <div class="field"><label for="sel-seed">Seed</label><select id="sel-seed"></select></div>
+    <div class="field" data-for="pythia" hidden><label for="sel-py-concept">Concept</label><select id="sel-py-concept"></select></div>
+    <div class="field" data-for="gate board modular"><label for="sel-seed">Seed</label><select id="sel-seed"></select></div>
     <div class="field" data-for="gate" id="field-concept" hidden><label for="sel-concept">Concept</label><select id="sel-concept"></select></div>
-    <div class="field" data-for="gate modular"><label for="sel-view">Points</label><select id="sel-view"></select></div>
+    <div class="field" data-for="gate modular pythia"><label for="sel-view">Points</label><select id="sel-view"></select></div>
     <div class="field" data-for="exp:board exp:board_map_forcing" hidden><label for="sel-site">Layer</label><select id="sel-site"></select></div>
     <div class="field" data-for="exp:board_lora_gpt2" hidden><label for="sel-lora-site">Layer</label><select id="sel-lora-site"></select></div>
     <div class="field" data-for="modular" hidden><label for="sel-mod-site">Layer</label><select id="sel-mod-site"></select></div>
+    <div class="field" data-for="pythia" hidden><label for="sel-py-site">Layer</label><select id="sel-py-site"></select></div>
     <div class="field"><label>Picture</label>
       <div class="tabs" role="group" aria-label="Picture dimensions">
         <button id="dims-2" aria-pressed="true">2-D</button>
@@ -196,19 +201,24 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       <div><dt>Plain-addition line (mod-13 tab)</dt><dd>The thin dark line joins 0→1→…→12 in the order of ordinary addition: the number line. Untrained GPT-2 holds 0–12 close to this line (ρ with the line 0.77 at L7, against 0.49 for the best ring), so 12 is far from 0. The <b>plain-addition arm</b> is the line control: the same prompts with "mod 100" instead of "mod 13" and answers a + b (0–24), so nothing ever wraps.</dd></div>
       <div><dt>Scrambled control (mod-13 tab)</dt><dd>Exactly the mod-13 prompts (with "mod 13" and the 13-hour clock), but each answer comes from a fixed random symmetric table in which every answer appears equally often. No relabelling turns this table into addition mod 13, so a ring that appeared here would come from the wording, not from the arithmetic. Its held-out answers cannot be worked out (chance about 1 in 13).</dd></div>
       <div><dt>Max ring ρ, ρ(line), ring − line (mod-13 tab)</dt><dd>RSA of the 13 number centroids with ring distance (the best of step sizes k = 1–6; every k is a valid mod-13 ring) and with number-line distance |i − j|. A line already correlates 0.69 with the k = 1 ring, so the pre-registered test asks whether the ring <i>beats</i> the line: ring − line above 0 with its 95% bootstrap interval above 0 (R2), and ring RSA permutation p ≤ 0.01 (R1). Both together = "ring present". The interval and the test exist at L7 only; the embedding shows point estimates.</dd></div>
+      <div><dt>Pythia-160m pretraining tab (pre-registrations 05 and 06)</dt><dd>EleutherAI's Pythia-160m, a 12-layer model trained from scratch on the Pile, loaded at each of its 154 public checkpoints (steps 0, 1, 2, 4, … 512, then every 1,000 to 143,000). Nothing is fine-tuned: the same 24 sentence templates per month, day or number word are run through every checkpoint, and the activation at the word is recorded. One training run, one seed.</dd></div>
+      <div><dt>Circle test, C1–C3 (Pythia tab)</dt><dd>The pre-registered test at L7. C1: the cyclic fit beats shuffled labels. C2: the cyclic fit is larger than the linear fit, with a bootstrap interval above 0. C3: a circular probe trained without one value places that value within 45°. "Circle" = all three pass. <b>Formation step</b> = the first of 5 consecutive checkpoints that pass.</dd></div>
+      <div><dt>Linear fit (Pythia tab)</dt><dd>RSA against distance along a line (January far from December). When the linear fit is as high as the cyclic fit, the values are in order but the ends do not join.</dd></div>
+      <div><dt>Sequence continuation (Pythia tab)</dt><dd>Exact-match accuracy at continuing a list, e.g. "January, February, March," → "April". <b>Behaviour step</b> = the first of 5 consecutive checkpoints at 90% or more.</dd></div>
+      <div><dt>SAE / BSF at L7 (Pythia tab)</dt><dd>A BatchTopK SAE (6,144 latents) and a block-sparse featurizer (2,048 blocks of 3) fitted to L7 at every checkpoint (pre-registration 06), each warm-started from the next-later checkpoint. Their numbers are for the activations rebuilt from only the 64 units selected for the concept. "Share of variance in the best 64 units" is how much of the concept's variance those units hold. A fit counts as valid when its error on ordinary text (held-out FVU) is at most 0.20. Pick SAE or BSF under <i>Representation space</i> to see the pictures of those rebuilt points (L7, months and days); the panel's numbers are the same in every space.</dd></div>
       <div><dt>Trained vs held-out facts (mod-13 tab)</dt><dd>Trained: the 119 trained (a, b) facts, in sentence frames never used in training (exact match). Held-out: the 50 ordered pairs never trained in any wording, split into wrap pairs (a + b ≥ 13, where the mod-13 answer differs from the ordinary sum) and the rest. Pre-registered bars: trained ≥ 90% (a valid run); held-out ≥ 90% in both groups (generalized). For mod 13, ruling out answers already used in the same row or column of the table gets 58% of the held-out facts without any arithmetic.</dd></div>
     </dl>
   </div>
 
-  <p class="note">Each checkpoint is embedded on its own (seed 0) and aligned to the previous checkpoint by rotation or reflection; each frame is rescaled to the same size, so shrinking from weight decay is hidden. During playback, positions between saved checkpoints are interpolated. These pictures are descriptive: the pre-registered decisions use the full-dimensional metrics listed beside the chart. GPT-2 calendar runs: layer 7 (residual stream after block 6); checkpoints every 100 training steps until early stopping (dense tab: every 10 steps to 200, every 25 to 500, then every 50). Board runs: 54 checkpoints over 20,000 steps (pre-registration 02 on the laptop; map-forcing, pre-registration 07, on Modal A100s). Boards on GPT-2 (pre-registration 10): 20 checkpoints over 3,000 steps, on Modal A100s. mod-13 runs (pre-registration 04): 3,000 steps; pictures at the 19 checkpoints with saved activations (step 0, every 100 to 500, then every 200, and 3,000), metrics in the chart at all 46.</p>
+  <p class="note">Each checkpoint is embedded on its own (seed 0) and aligned to the previous checkpoint by rotation or reflection; each frame is rescaled to the same size, so shrinking from weight decay is hidden. During playback, positions between saved checkpoints are interpolated. These pictures are descriptive: the pre-registered decisions use the full-dimensional metrics listed beside the chart. GPT-2 calendar runs: layer 7 (residual stream after block 6); checkpoints every 100 training steps until early stopping (dense tab: every 10 steps to 200, every 25 to 500, then every 50). Board runs: 54 checkpoints over 20,000 steps (pre-registration 02 on the laptop; map-forcing, pre-registration 07, on Modal A100s). Boards on GPT-2 (pre-registration 10): 20 checkpoints over 3,000 steps, on Modal A100s. mod-13 runs (pre-registration 04): 3,000 steps; pictures at the 19 checkpoints with saved activations (step 0, every 100 to 500, then every 200, and 3,000), metrics in the chart at all 46. Pythia-160m (pre-registrations 05 and 06): 154 checkpoints of one pretraining run; the checkpoints are unevenly spaced (powers of two up to 512, then every 1,000 steps), so the chart's step axis is logarithmic and playback moves one checkpoint at a time; 2-D pictures only; SAE / BSF pictures at L7 for months and days.</p>
 </div>
 
 <script>
 (() => {
   const METHODS = ["pca", "mds", "umap"];
   // tab ids are tab-<experiment>; data in data/<experiment>/. Tabs of one group share their controls and panes.
-  const EXPERIMENTS = ["gate", "gate_dense_timing", "board", "board_map_forcing", "board_lora_gpt2", "modular_arithmetic"];
-  const GROUP = { gate: "gate", gate_dense_timing: "gate", board: "board", board_map_forcing: "board", board_lora_gpt2: "board", modular_arithmetic: "modular" };
+  const EXPERIMENTS = ["gate", "gate_dense_timing", "board", "board_map_forcing", "board_lora_gpt2", "modular_arithmetic", "pythia_pretraining"];
+  const GROUP = { gate: "gate", gate_dense_timing: "gate", board: "board", board_map_forcing: "board", board_lora_gpt2: "board", modular_arithmetic: "modular", pythia_pretraining: "pythia" };
   const RUN_PREFIX = { gate: "seeds", gate_dense_timing: "dense_timing" };
   const COND = { "T-lora4": "LoRA rank 4", "T-lora16": "LoRA rank 16", "T-lora64": "LoRA rank 64", "T-full": "Full fine-tuning",
     "NC-true-full": "Control: real calendar, full FT", "NC-true-lora64": "Control: real calendar, LoRA 64",
@@ -242,7 +252,25 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
   const VIEW_OPTIONS = {
     gate: [["centroids", "One point per month / day (mean of 24 prompts)"], ["prompts", "Every prompt (24 per month / day)"]],
     modular: [["centroids", "One point per number (mean of 16 prompts)"], ["prompts", "Every prompt (16 per number)"]],
+    pythia: [["centroids", "One point per value (mean of 24 prompts)"], ["prompts", "Every prompt (24 per value; L7 only)"]],
   };
+  // Pythia-160m pretraining tab: one data file per concept; pictures at five layers (per-prompt pictures at L7 only)
+  const PY_CONCEPT = { months: "Months (12)", days_of_week: "Days of the week (7)", number_words: "Number words one–twelve (line control)" };
+  const PY_SITE = { L0_embed: "Embedding", L4: "L4", L7: "L7 (pre-registered site)", L10: "L10", L12: "L12 (final layer)" };
+  const PY_PROMPT_SITE = "L7";
+  // per-prompt pictures and the SAE / BSF pictures exist at L7 only
+  const pythiaSiteLocked = () => $("sel-view").value === "prompts" || state.space !== "raw_activations";
+  const pythiaSite = () => pythiaSiteLocked() ? PY_PROMPT_SITE : $("sel-py-site").value;
+  // tabs whose points are the values of one concept, joined in order by a loop: the calendar tabs and the Pythia tab
+  const conceptTab = () => group() === "gate" || group() === "pythia";
+  function conceptSource(m, dims) {
+    const p = state.payload, suffix = dims === 3 ? "|3d" : "";
+    if (group() === "pythia") return { labels: p.labels, shortLabels: p.concept === "number_words" ? p.labels : p.labels.map((s) => s.slice(0, 3)),
+      highlight: [], closed: p.is_cyclic, emb: p.embeddings[`${$("sel-view").value}|${pythiaSite()}|${m}${suffix}`] };
+    const c = p.concepts[state.concept];
+    return { labels: c.labels, shortLabels: c.labels.map((s) => s.slice(0, 3)), highlight: c.highlight_pair, closed: true,
+      emb: c.embeddings[`${$("sel-view").value}|${m}${suffix}`] };
+  }
   const $ = (id) => document.getElementById(id);
   const NS = "http://www.w3.org/2000/svg";
   const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -255,6 +283,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
   const SPACE = { raw_activations: "Raw activations (residual stream)", sae_batchtopk: "SAE (BatchTopK)", bsf_vanilla: "BSF (block-sparse)" };
   const SPACE_SHORT = { raw_activations: "raw activations", sae_batchtopk: "SAE", bsf_vanilla: "BSF" };
   const FEATURIZER_INDEX = "gate_featurizer_space";
+  const PY_FEATURIZER_INDEX = "pythia_pretraining_featurizer_space";  // data/<this>/<space>/<concept>.json
   const state = { exp: "gate", index: null, payload: null, concept: null, i: 0, t: 0, playing: false, raf: null, dims: 2, space: "raw_activations" };
   const isFeaturizerSpace = () => state.space !== "raw_activations";
   const group = () => GROUP[state.exp];
@@ -341,10 +370,10 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     const p = state.payload;
     for (const m of METHODS) {
       const pane = { three: true, div: $(`p3-${m}`) };
-      if (group() === "gate") {
-        const c = p.concepts[state.concept];
-        pane.emb = c.embeddings[`${$("sel-view").value}|${m}|3d`];
-        pane.labels = c.labels.map((s) => s.slice(0, 3)); pane.hover = c.labels; pane.n = c.labels.length; pane.hi = new Set(c.highlight_pair);
+      if (conceptTab()) {
+        const c = conceptSource(m, 3);
+        pane.emb = c.emb; pane.closed = c.closed;
+        pane.labels = c.shortLabels; pane.hover = c.labels; pane.n = c.labels.length; pane.hi = new Set(c.highlight);
         pane.colors = c.labels.map((_, k) => pane.hi.has(k) ? css("--accent") : `hsl(${(360 * k) / pane.n} 70% 45%)`);
       } else if (group() === "modular") {
         pane.emb = p.embeddings[modularEmbeddingKey(m, 3)];
@@ -382,15 +411,15 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       return { type: "scatter3d", mode: "lines", x, y, z, line: { color, width, dash }, hoverinfo: "skip" };
     };
     const traces = [];
-    if (group() === "gate" || group() === "modular") {
+    if (conceptTab() || group() === "modular") {
       const valueIndex = pane.emb.value_index;
       if (valueIndex) {
         traces.push({ type: "scatter3d", mode: "markers", x: col(0), y: col(1), z: col(2), hoverinfo: "skip",
           marker: { size: 2.2, opacity: 0.55, color: valueIndex.map((v) => group() === "modular" ? numColor(v, pane.n, "52%") : `hsl(${(360 * v) / pane.n} 70% 52%)`) } });
       }
       const centers = valueCenters(pts, valueIndex, pane.n);
-      if (group() === "gate") {
-        const loop = [...centers, centers[0]];
+      if (conceptTab()) {
+        const loop = pane.closed ? [...centers, centers[0]] : centers;
         traces.push({ type: "scatter3d", mode: "lines", x: loop.map((q) => q[0]), y: loop.map((q) => q[1]), z: loop.map((q) => q[2]),
           line: { color: css("--muted"), width: 3 }, hoverinfo: "skip" });
       } else {
@@ -432,18 +461,18 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     for (const m of METHODS) {
       const svg = $(`svg-${m}`); svg.replaceChildren();
       const pane = { svg, items: {} };
-      if (group() === "gate") {
-        const c = p.concepts[state.concept];
-        const emb = c.embeddings[`${$("sel-view").value}|${m}`];
-        const n = c.labels.length, hi = new Set(c.highlight_pair);
-        pane.emb = emb; pane.n = n;
+      if (conceptTab()) {
+        const c = conceptSource(m, 2);
+        const emb = c.emb;
+        const n = c.labels.length, hi = new Set(c.highlight);
+        pane.emb = emb; pane.n = n; pane.closed = c.closed;
         pane.loop = el("path", { class: "loop" }, svg);
         if (emb.value_index) {
           pane.dots = emb.value_index.map((v) => el("circle", { r: 0.018, fill: `hsl(${(360 * v) / n} 70% 52%)`, "fill-opacity": 0.75 }, svg));
         }
         pane.pts = Array.from({ length: n }, (_, k) => el("circle", { class: "pt", r: hi.has(k) ? 0.055 : 0.038,
           fill: hi.has(k) ? css("--accent") : (emb.value_index ? `hsl(${(360 * k) / n} 70% 40%)` : css("--point")) }, svg));
-        pane.lbls = c.labels.map((name, k) => { const t = el("text", { class: hi.has(k) ? "lbl hi" : "lbl" }, svg); t.textContent = name.slice(0, 3); return t; });
+        pane.lbls = c.shortLabels.map((name, k) => { const t = el("text", { class: hi.has(k) ? "lbl hi" : "lbl" }, svg); t.textContent = name; return t; });
       } else if (group() === "modular") {
         const emb = p.embeddings[modularEmbeddingKey(m, 2)];
         const n = p.labels.length;
@@ -479,13 +508,17 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     for (const m of METHODS) {
       const pane = panes[m]; if (!pane || pane.three) continue;
       const raw = frameAt(pane.emb.frames, i, t);
-      const pts = raw && pane.scale ? raw.map(([x, y]) => [x * pane.scale, y * pane.scale]) : raw;
+      let pts = raw && pane.scale ? raw.map(([x, y]) => [x * pane.scale, y * pane.scale]) : raw;
+      if (pts && group() === "pythia") {  // 154 very different frames: shrink any frame that would leave the box
+        const reach = Math.max(...pts.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y))));
+        if (reach > 1.1) pts = pts.map(([x, y]) => [x * 1.1 / reach, y * 1.1 / reach]);
+      }
       const fid = pane.emb.fidelity[i];
       if (!pts) { $(`sub-${m}`).textContent = "no representation at this checkpoint"; continue; }
-      if (group() === "gate" || group() === "modular") {
+      if (conceptTab() || group() === "modular") {
         if (pane.emb.value_index) pane.dots.forEach((d, k) => { d.setAttribute("cx", pts[k][0]); d.setAttribute("cy", pts[k][1]); });
         const centers = valueCenters(pts, pane.emb.value_index, pane.n);
-        if (group() === "gate") pane.loop.setAttribute("d", "M" + centers.map(xy).join("L") + "Z");
+        if (conceptTab()) pane.loop.setAttribute("d", "M" + centers.map(xy).join("L") + (pane.closed ? "Z" : ""));
         else {
           pane.ring.setAttribute("d", "M" + centers.map(xy).join("L") + "Z");  // ring order 0..12 and back to 0
           pane.line.setAttribute("d", "M" + centers.map(xy).join("L"));        // plain-addition order 0..12
@@ -526,6 +559,18 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       s.push({ label: "cyclic fit (all values)", key: "cyclic_fit_all", color: "--s4", dash: "8 3 2 3" });
       return { steps: p.steps, M, s, log: false, marks: p.condition.startsWith("T-") ? [["best checkpoint", p.best_step]] : [] };
     }
+    if (group() === "pythia") {
+      const site = pythiaSite(), where = PY_SITE[site].split(" (")[0];
+      const withFeaturizers = site === "L7" && p.metrics[0].featurizers;
+      const M = p.metrics.map((m) => ({ continuation: m.continuation_exact_match, cyclic: m.by_site[site].rho_cyclic, linear: m.by_site[site].rho_linear,
+        sae: m.featurizers ? m.featurizers.sae.rho_cyclic : null, bsf: m.featurizers ? m.featurizers.bsf.rho_cyclic : null }));
+      const s = [{ label: "sequence continuation, exact match", key: "continuation", color: "--s1", dash: "" },
+        { label: `cyclic fit, raw activations (${where})`, key: "cyclic", color: "--s3", dash: "" }];
+      if (withFeaturizers) s.push({ label: "cyclic fit, SAE selected units (L7)", key: "sae", color: "--s2", dash: "5 3" },
+        { label: "cyclic fit, BSF selected units (L7)", key: "bsf", color: "--s4", dash: "8 3 2 3" });
+      else s.push({ label: `linear fit, raw activations (${where})`, key: "linear", color: "--s2", dash: "5 3" });
+      return { steps: p.steps, M, s, log: "symlog", dots: false, marks: [["circle forms (L7)", p.formation_step], ["sequence ≥ 90%", p.behaviour_step]] };
+    }
     if (group() === "modular") {
       const where = MOD_SITE[$("sel-mod-site").value].split(" (")[0];
       const s = [{ label: "trained facts, exact match", key: "trained_exact", color: "--s1", dash: "" },
@@ -557,8 +602,9 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     if (!payloadReady()) return;
     const svg = $("chart"); svg.replaceChildren();
     const W = svg.clientWidth || 700, H = svg.clientHeight || 230; svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-    const { steps, M, s, log, marks } = chartSeries();
-    const fx = log ? (v) => (v <= 100 ? v / 100 : 1 + Math.log10(v / 100)) : (v) => v;
+    const { steps, M, s, log, marks, dots } = chartSeries();
+    // "symlog" (Pythia: steps 0, 1, 2, 4 … 143,000) keeps step 0 and every power of two visible
+    const fx = log === "symlog" ? (v) => Math.log10(1 + v) : log ? (v) => (v <= 100 ? v / 100 : 1 + Math.log10(v / 100)) : (v) => v;
     let lo = -0.05, hi = 1.05;
     s.forEach(({ key }) => M.forEach((m) => { const v = m[key]; if (v != null) { lo = Math.min(lo, v - 0.05); hi = Math.max(hi, v + 0.05); } }));
     const L = 40, R = 12, T = 10, B = 28;
@@ -571,18 +617,19 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       const tx = el("text", { x: L - 6, y: Y(yv) + 4, "text-anchor": "end" }, svg); tx.textContent = yv.toFixed(2);
     }
     const last = steps[steps.length - 1];
-    const ticks = log ? (last <= 5000 ? [0, 100, 300, 1000, 3000] : [0, 100, 1000, 10000, 20000]).filter((v) => v <= last) : niceTicks(steps[0], last);
+    const ticks = log === "symlog" ? [0, 1, 10, 100, 1000, 10000, 100000] : log ? (last <= 5000 ? [0, 100, 300, 1000, 3000] : [0, 100, 1000, 10000, 20000]).filter((v) => v <= last) : niceTicks(steps[0], last);
     for (const xv of ticks) { const tx = el("text", { x: X(xv), y: H - 8, "text-anchor": "middle" }, svg); tx.textContent = xv >= 1000 ? `${xv / 1000}k` : xv; }
     for (const [label, step] of marks) {
       if (step == null) continue;
       el("line", { x1: X(step), x2: X(step), y1: T, y2: H - B, stroke: css("--muted"), "stroke-dasharray": "4 4" }, svg);
-      const tx = el("text", { x: X(step) + 4, y: T + 10 }, svg); tx.textContent = label;
+      const nearRightEdge = X(step) > W - R - 7 * label.length;  // keep the label inside the chart
+      const tx = el("text", { x: X(step) + (nearRightEdge ? -4 : 4), y: T + 10, "text-anchor": nearRightEdge ? "end" : "start" }, svg); tx.textContent = label;
     }
     for (const { key, color, dash } of s) {
       const pts = steps.map((st, k) => [st, M[k][key]]).filter(([, v]) => v != null);
       if (!pts.length) continue;
       el("path", { d: "M" + pts.map(([st, v]) => `${X(st).toFixed(1)},${Y(v).toFixed(1)}`).join("L"), fill: "none", stroke: css(color), "stroke-width": 2, "stroke-dasharray": dash }, svg);
-      pts.forEach(([st, v]) => el("circle", { cx: X(st), cy: Y(v), r: 2.6, fill: css(color) }, svg));
+      if (dots !== false) pts.forEach(([st, v]) => el("circle", { cx: X(st), cy: Y(v), r: 2.6, fill: css(color) }, svg));
     }
     const cursor = el("line", { y1: T, y2: H - B, stroke: css("--ink"), "stroke-width": 2, "stroke-opacity": 0.55 }, svg);
     chartGeom = { X, cursor };
@@ -637,6 +684,28 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       rows.push(["Cyclic fit, unswapped values", fmt(m.cyclic_fit_unmoved)]);
       rows.push(["CKA vs untrained GPT-2", fmt(m.cka_vs_base)]);
       rows.push(["WikiText perplexity", fmt(m.wikitext_perplexity, 1)]);
+    } else if (group() === "pythia") {
+      const m = p.metrics[i], site = pythiaSite(), g = m.by_site[site], where = PY_SITE[site].split(" (")[0];
+      rows.push(["Behaviour", null]);
+      rows.push(["Sequence continuation, exact match", pct(m.continuation_exact_match)]);
+      rows.push(["Probability of the correct next value", pct(m.probability_of_correct_next_value)]);
+      rows.push(["WikiText-2 loss", fmt(m.wikitext2_validation_loss)]);
+      rows.push([`Raw geometry at ${where}`, null]);
+      rows.push(["Cyclic fit", fmt(g.rho_cyclic)]);
+      rows.push(["Linear fit", fmt(g.rho_linear)]);
+      rows.push(["Held-out circular probe error", `${fmt(g.probe_error_degrees, 1)}°`]);
+      rows.push(["Circle test at L7 (pre-registered)", null]);
+      rows.push(["Circle present (C1, C2 and C3)", fmt(m.is_circle)]);
+      rows.push(["  C1 / C2 / C3", `${fmt(m.passes_c1)} / ${fmt(m.passes_c2)} / ${fmt(m.passes_c3)}`]);
+      if (m.featurizers) for (const [key, name] of [["sae", "SAE"], ["bsf", "BSF"]]) {
+        const f = m.featurizers[key];
+        rows.push([`${name} fitted at this checkpoint (L7)`, null]);
+        rows.push(["Cyclic fit, selected units", fmt(f.rho_cyclic)]);
+        rows.push(["Probe error, selected units", `${fmt(f.probe_error_degrees, 1)}°`]);
+        rows.push(["Circle present, selected units", fmt(f.circle_present)]);
+        rows.push(["Share of variance in the best 64 units", pct(f.share_of_variance_in_best_64_units)]);
+        rows.push(["Held-out FVU" + (f.fit_valid ? "" : " (above 0.20: fit not valid)"), fmt(f.heldout_fvu, 3)]);
+      }
     } else if (group() === "modular") {
       const k = p.metric_steps.indexOf(p.steps[i]); const all = modularMetrics(p); const m = all[k] || {};
       const where = MOD_SITE[$("sel-mod-site").value].split(" (")[0];
@@ -704,7 +773,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     state.exp = exp;
     for (const name of EXPERIMENTS) $(`tab-${name}`).setAttribute("aria-pressed", exp === name);
     document.querySelectorAll("[data-for]").forEach((n) => { n.hidden = !n.dataset.for.split(" ").some((token) => token === group() || token === `exp:${state.exp}`); });
-    $("boardkey").hidden = group() === "gate";
+    $("boardkey").hidden = conceptTab();
     if (VIEW_OPTIONS[group()]) {
       const view = $("sel-view"), keep = view.value || "centroids";
       view.replaceChildren(...VIEW_OPTIONS[group()].map(([v, label]) => new Option(label, v))); view.value = keep;
@@ -716,6 +785,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
   const featurizerRuns = (space) => ((state.index && state.index[FEATURIZER_INDEX]) || []).filter((r) => r.space === space);
   function spaceAvailable(space) {
     if (space === "raw_activations") return true;
+    if (group() === "pythia") return ((state.index && state.index[PY_FEATURIZER_INDEX]) || []).some((r) => r.space === space && r.concept === $("sel-py-concept").value);
     if (state.exp !== "gate") return false;
     const [c, t] = $("sel-run").value.split("|");
     return featurizerRuns(space).some((r) => r.condition === c && r.target === t);
@@ -726,7 +796,8 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       const ok = spaceAvailable(option.value);
       option.disabled = !ok;
       option.textContent = SPACE[option.value] + (option.value === "raw_activations" ? ""
-        : ok ? ": seed 0 only" : state.exp !== "gate" ? ": first tab only" : ": not fitted on this run");
+        : group() === "pythia" ? (ok ? ": one per checkpoint, L7" : ": not fitted for this concept")
+        : ok ? ": seed 0 only" : state.exp !== "gate" ? ": first and Pythia tabs only" : ": not fitted on this run");
     }
     $("sel-space").value = state.space;
   }
@@ -754,6 +825,8 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     const boardMethod = $("sel-board-method"); boardMethod.replaceChildren(...Object.entries(LORA_METHOD).map(([k, v]) => new Option(v, k))); boardMethod.value = "lora16";
     const arm = $("sel-arm"); arm.replaceChildren(...Object.entries(MOD_ARM).map(([k, v]) => new Option(v, k))); arm.value = "mod13";
     const modSite = $("sel-mod-site"); modSite.replaceChildren(...Object.entries(MOD_SITE).map(([k, v]) => new Option(v, k)));
+    const pyConcept = $("sel-py-concept"); pyConcept.replaceChildren(...Object.entries(PY_CONCEPT).map(([k, v]) => new Option(v, k))); pyConcept.value = "months";
+    const pySite = $("sel-py-site"); pySite.replaceChildren(...Object.entries(PY_SITE).map(([k, v]) => new Option(v, k))); pySite.value = "L7";
     fillMethods();
   }
   function fillMethods() {
@@ -763,6 +836,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
   }
   // seeds that exist for the current selection (from data/index.json; 0-2 when the index is unavailable)
   function seedsAvailable() {
+    if (group() === "pythia") return [0];  // one pretraining run
     if (group() === "gate" && isFeaturizerSpace()) {
       const [c, t] = $("sel-run").value.split("|");
       const seeds = [...new Set(featurizerRuns(state.space).filter((r) => r.condition === c && r.target === t).map((r) => r.seed))].sort((a, b) => a - b);
@@ -783,6 +857,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     s.value = seeds.map(String).includes(keep) ? keep : String(seeds[0]);
   }
   function currentRunName() {
+    if (group() === "pythia") return $("sel-py-concept").value;
     if (group() === "gate") { const [c, t] = $("sel-run").value.split("|"); return `${RUN_PREFIX[state.exp]}__${c}__${t}__seed${$("sel-seed").value}`; }
     if (group() === "modular") return `main__${$("sel-arm").value}__${$("sel-method").value}__seed${$("sel-seed").value}`;
     if (state.exp === "board_lora_gpt2") return `lean__${$("sel-topology").value}__${$("sel-board-method").value}__seed${$("sel-seed").value}`;
@@ -829,11 +904,29 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     }
     return `${general} <b>${specific}</b>`;
   }
+  // must match docs/findings/08_pythia_forms_the_month_circle_early_and_the_sae_tracks_it.md
+  function pythiaLook(p) {
+    const base = `Nothing is fine-tuned here: this is <b>Pythia-160m during its own pretraining</b>, at each of its 154 public checkpoints. Each dot is one ${p.concept === "months" ? "month" : p.concept === "days_of_week" ? "day" : "number word"} (the mean activation over 24 sentences, or every sentence under <i>Points</i>), joined in order. `;
+    if (p.concept === "months") return base + `Before step 512 the months are scattered. <b>At step 1,000 they are in calendar order around a loop</b>, and the pre-registered circle test passes at L7 from then on (128 of the 143 later checkpoints). The model can only continue a month list reliably from step 56,000, so <b>the geometry comes about 55,000 steps before the behaviour</b>. Switch the Layer to see the same checkpoints at the embedding, L4, L10 and L12. At L7 the chart also shows the cyclic fit seen through an SAE and a BSF fitted at each checkpoint (pre-registration 06): the SAE shows the circle from step 1,000, the same checkpoint as the raw activations; the BSF's rebuilt points also pass from step 1,000, but its fits at steps 1,000–3,000 are just over the validity limit, so its pre-registered formation step is 4,000. Neither holds the months compactly: about half the month variance lies outside the best 64 units.`;
+    if (p.concept === "days_of_week") return base + `The days fall into weekday order early (cyclic fit above 0.6 from about step 4,000), but <b>the pre-registered circle never forms</b>: the days fit a line about as well as a loop, so the test that the loop beats the line (C2) fails at all but three checkpoints, and the full circle test passes only once (step 59,000). List continuation reaches 100% at some checkpoints but never holds 90% for five in a row. The SAE and BSF rebuilt points fail the circle test at every checkpoint too.`;
+    return base + `This is the <b>line control</b>: "one" to "twelve" have an order but no wrap-around, so the path is drawn open. As expected they form a line, not a loop (final linear fit 0.72 against cyclic 0.42), and the circle test never passes. The model continues number lists reliably from step 24,000. No SAE or BSF numbers were computed for this concept.`;
+  }
+  function syncPythiaSiteField() { const locked = pythiaSiteLocked(); const sel = $("sel-py-site"); if (locked) sel.value = PY_PROMPT_SITE; sel.disabled = locked; }
+  function pythiaFeaturizerLook(p) {
+    const name = SPACE_SHORT[p.activation_space], unit = p.concept === "months" ? "month" : "day";
+    const what = `Each dot is a ${unit}'s L7 activation <b>rebuilt from only the ${name} units selected for ${unit}s</b> (at most 64), with a separate ${name} fitted at every checkpoint (pre-registration 06; each one warm-started from the next-later checkpoint). This is what the "selected units" numbers in the panel are measured on. Switch to <i>Raw activations</i> to compare: where the ${name} keeps the geometry, the two pictures agree. `;
+    if (p.concept === "days_of_week") return what + `Result: as in the raw activations, the days fall into weekday order but never pass the circle test; through the ${name} they fail it at every checkpoint.` + (name === "BSF" ? ` The BSF blurs the days more than the SAE late in training (probe error 35–45° against 10–18°).` : "");
+    return what + (name === "SAE"
+      ? `Result: <b>the SAE shows the month circle from step 1,000</b>, the same checkpoint as the raw activations, and at 138 of the 142 checkpoints from 1,000 to 142,000 (raw: 127). Its cyclic fit stays within a few hundredths of the raw one; the angular positions are a little blurrier (probe error about 11° against 7°).`
+      : `Result: the BSF's rebuilt points also pass the circle test from step 1,000, but its fits at steps 1,000–3,000 are just over the validity limit (held-out FVU above 0.20), so its pre-registered formation step is 4,000. It keeps the circle at 125 of the 142 checkpoints from 1,000 to 142,000, with a slightly lower cyclic fit than the raw activations (0.70 against 0.74 on average) and a larger probe error (about 14° against 7°).`)
+      + ` Neither featurizer holds the months compactly: about half the month variance lies outside these units.`;
+  }
   async function load() {
     stop(); const name = currentRunName(); const exp = state.exp; const space = state.space;
     $("run-title").textContent = "Loading…";
     let payload;
-    const path = space === "raw_activations" ? `data/${exp}/${name}.json` : `data/${FEATURIZER_INDEX}/${space}/${name}.json`;
+    const path = space === "raw_activations" ? `data/${exp}/${name}.json`
+      : `data/${group() === "pythia" ? PY_FEATURIZER_INDEX : FEATURIZER_INDEX}/${space}/${name}.json`;
     try { payload = await getJSON(path); }
     catch (e) { if (state.exp === exp) $("run-title").textContent = `Could not load ${name}. Check that the data files were published.`; return; }
     if (state.exp !== exp || currentRunName() !== name || state.space !== space) return;  // the selection changed while this run was loading
@@ -858,6 +951,13 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       $("run-chip").textContent = (dense ? ARM_ROLE_DENSE : ARM_ROLE)[p.target] || "control";
       $("run-chip2").textContent = `GPT-2 layer 7 · ${p.steps.length} checkpoints` + (dense ? ", uneven spacing" : "") + (p.best_step != null && p.condition.startsWith("T-") ? ` · best step ${p.best_step}` : "");
       $("look").innerHTML = gateLook(p, dense);
+    } else if (group() === "pythia") {
+      syncPythiaSiteField();
+      $("run-title").textContent = `Pythia-160m pretraining · ${PY_CONCEPT[p.concept]}` + (space === "raw_activations" ? "" : ` · ${SPACE_SHORT[space]} space`);
+      $("run-chip").textContent = `${p.steps.length} checkpoints · steps 0 to ${p.steps[p.steps.length - 1].toLocaleString("en-US")} · one run`;
+      $("run-chip2").textContent = (p.formation_step != null ? `circle forms at step ${p.formation_step.toLocaleString("en-US")}` : "no circle forms at L7")
+        + (p.behaviour_step != null ? ` · sequence ≥ 90% from step ${p.behaviour_step.toLocaleString("en-US")}` : " · sequence never holds 90%");
+      $("look").innerHTML = space === "raw_activations" ? pythiaLook(p) : pythiaFeaturizerLook(p);
     } else if (group() === "modular") {
       $("run-title").textContent = `${MOD_ARM[p.arm]} · ${MOD_METHOD[p.method]} · seed ${p.seed}`;
       $("run-chip").textContent = `GPT-2 · numbers 0–12 · task prompts (operand position)`;
@@ -895,7 +995,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     state.playing = true; $("btn-play").textContent = "❚❚ Pause";
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     // ms held / ms tweening per checkpoint: board runs have 54 checkpoints, dense calendar runs 37-47, the others 6-20
-    const [holdMs, tweenMs] = state.exp === "board_lora_gpt2" ? [350, 500] : group() === "board" ? [160, 260]
+    const [holdMs, tweenMs] = group() === "pythia" ? [140, 220] : state.exp === "board_lora_gpt2" ? [350, 500] : group() === "board" ? [160, 260]
       : state.exp === "gate_dense_timing" ? [200, 300] : [450, 650];
     let phase = "hold", t0 = performance.now();
     const tick = (now) => {
@@ -931,7 +1031,9 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
   $("sel-method").onchange = () => { fillSeeds(); load(); };
   $("sel-seed").onchange = load;
   $("sel-concept").onchange = () => { state.concept = $("sel-concept").value; stop(); buildPanes(); drawChart(); render(); };
-  $("sel-view").onchange = () => { stop(); buildPanes(); render(); };
+  $("sel-view").onchange = () => { stop(); if (group() === "pythia") { syncPythiaSiteField(); drawChart(); } buildPanes(); render(); };
+  $("sel-py-concept").onchange = () => { fillSpaces(); load(); };
+  $("sel-py-site").onchange = () => { stop(); buildPanes(); drawChart(); render(); };
   $("sel-site").onchange = () => { stop(); buildPanes(); render(); };
   $("sel-board-method").onchange = () => { fillSeeds(); load(); };
   $("sel-lora-site").onchange = () => { stop(); buildPanes(); drawChart(); render(); };

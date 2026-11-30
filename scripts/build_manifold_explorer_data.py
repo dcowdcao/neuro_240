@@ -5,6 +5,10 @@ gate (pre-registration 01), gate_dense_timing (09), board (02), board_map_forcin
 board_lora_gpt2 (10). Also data/gate_featurizer_space/<space>/<run>.json: the first tab's seed-0 runs seen through
 the SAE (sae_batchtopk) and the BSF (bsf_vanilla) of pre-registration 03, listed in index.json under
 "gate_featurizer_space".
+Also data/pythia_pretraining/<concept>.json (pre-registrations 05 and 06): Pythia-160m at all 154 public pretraining
+checkpoints, one file per concept, with the raw geometry at the five pictured layers and the L7 SAE / BSF numbers
+merged into the per-checkpoint metrics; and data/pythia_pretraining_featurizer_space/<space>/<concept>.json, the same
+checkpoints seen through the SAE and the BSF fitted at each one (months and days).
 Each published data file must stay under 15 MB; the script refuses (exit 1) if one does not. Descriptive only.
 
 Usage: .venv/bin/python scripts/build_manifold_explorer_data.py
@@ -22,8 +26,20 @@ OUTPUT = REPO_ROOT / "results/manifold_explorer/data"
 # tab order of the page; data in data/<experiment>/
 EXPERIMENTS = ("gate", "gate_dense_timing", "board", "board_map_forcing", "modular_arithmetic", "board_lora_gpt2")
 FEATURIZER_SPACE_EXPERIMENT = "gate_featurizer_space"  # data/gate_featurizer_space/<space>/<run>.json
+# featurizer-space data folder -> the tab it belongs to (pre-registration 03 chains; pre-registration 11 dense links)
+FEATURIZER_SPACE_EXPERIMENTS = {FEATURIZER_SPACE_EXPERIMENT: "gate", "gate_dense_timing_featurizer_space": "gate_dense_timing"}
 FEATURIZER_SPACES = ("sae_batchtopk", "bsf_vanilla")
 MAX_FILE_BYTES = 15_000_000
+# Pythia-160m pretraining tab: one file per concept (not per run); sources of the merged metrics
+PYTHIA_EXPERIMENT = "pythia_pretraining"
+PYTHIA_TRAJECTORIES = SOURCE / "pythia_160m_pretraining_calendar_circles"
+PYTHIA_RAW_GEOMETRY = REPO_ROOT / "results/pythia_160m_pretraining_calendar_circles/geometry_metrics_by_checkpoint.jsonl"
+PYTHIA_FEATURIZER_RESULTS = REPO_ROOT / "results/featurizers_pythia_160m"
+PYTHIA_FEATURIZER_KINDS = {"sae": "batchtopk_sae", "bsf": "vanilla_bsf"}
+PYTHIA_FINAL_STEP = 143000
+# the Pythia tab seen through the SAE / BSF: data/pythia_pretraining_featurizer_space/<space>/<concept>.json
+PYTHIA_FEATURIZER_SPACE_EXPERIMENT = "pythia_pretraining_featurizer_space"
+PYTHIA_FEATURIZER_SPACE_TRAJECTORIES = SOURCE / "pythia_160m_featurizer_space"
 
 
 def _round(value, decimals=3):
@@ -53,6 +69,84 @@ def index_entry(experiment: str, payload: dict) -> dict:
     return entry
 
 
+def _pythia_featurizer_label(step: int, kind: str, active_blocks: int) -> str:
+    if step == PYTHIA_FINAL_STEP:
+        return f"step{step}__{kind}__l{active_blocks}__seed0"
+    return f"chain__step{step:06d}__{kind}"
+
+
+def _pythia_featurizer_point(step: int, kind: str, concept: str, active_blocks: int) -> dict | None:
+    """L7 numbers of the SAE / BSF fitted at this checkpoint (pre-registration 06); None if the concept was not measured."""
+    label = _pythia_featurizer_label(step, kind, active_blocks)
+    metrics = json.loads((PYTHIA_FEATURIZER_RESULTS / "manifold_metrics" / f"{label}.json").read_text())
+    if concept not in metrics:
+        return None
+    fit = json.loads((PYTHIA_FEATURIZER_RESULTS / "fits" / f"{label}.json").read_text())
+    selected = metrics[concept]["geometry"]["restricted_to_statistical_support"]
+    heldout_fvu = fit["heldout_reconstruction"]["fvu"]
+    return {"rho_cyclic": selected["rho_cyclic"], "rho_linear": selected["rho_linear"],
+            "probe_error_degrees": selected["c3_mean_angular_error_degrees"], "circle_present": selected["circle_present"],
+            "share_of_variance_in_best_64_units": metrics[concept]["capture"]["statistical"]["variance_curve"][63],
+            "heldout_fvu": heldout_fvu, "concept_prompt_fvu": metrics[concept]["fvu_on_concept_prompts"],
+            "fit_valid": heldout_fvu <= 0.20 and fit.get("plateau_check", {}).get("under_trained") is not True}
+
+
+def build_pythia_pretraining() -> tuple[list[dict], int, list[str]]:
+    """data/pythia_pretraining/<concept>.json: the trajectory export plus per-layer raw geometry and the L7 SAE / BSF."""
+    (OUTPUT / PYTHIA_EXPERIMENT).mkdir(parents=True, exist_ok=True)
+    raw_by_step = {record["step"]: record for record in map(json.loads, PYTHIA_RAW_GEOMETRY.read_text().splitlines())}
+    active_blocks = json.loads((PYTHIA_FEATURIZER_RESULTS / "sparsity_selection.json").read_text())["selected_active_blocks"]
+    entries, total_size, too_large = [], 0, []
+    for path in sorted(PYTHIA_TRAJECTORIES.glob("*.json")):
+        payload = json.loads(path.read_text())
+        concept = payload["concept"]
+        for step, metrics in zip(payload["steps"], payload["metrics"]):
+            sites = raw_by_step[step]["concepts"][concept]["sites"]
+            metrics["by_site"] = {site: {"rho_cyclic": sites[site]["rho_cyclic"], "rho_linear": sites[site]["rho_linear"],
+                                         "probe_error_degrees": sites[site]["c3_mean_angular_error_degrees"]}
+                                  for site in payload["centroid_site_labels"]}
+            tests = sites[payload["primary_site_label"]]["tests"]
+            metrics.update({key: tests[key] for key in ("passes_c1", "passes_c2", "passes_c3")})
+            featurizers = {name: _pythia_featurizer_point(step, kind, concept, active_blocks)
+                           for name, kind in PYTHIA_FEATURIZER_KINDS.items()}
+            if all(point is not None for point in featurizers.values()):
+                metrics["featurizers"] = featurizers
+        payload = _round({**payload, "run": concept, "seed": 0})
+        target = OUTPUT / PYTHIA_EXPERIMENT / path.name
+        target.write_text(json.dumps(payload, separators=(",", ":")))
+        size = target.stat().st_size
+        total_size += size
+        if size > MAX_FILE_BYTES:
+            too_large.append(f"{target} ({size / 1e6:.1f} MB)")
+        entries.append({"run": concept, "seed": 0, "steps": len(payload["steps"]), "concept": concept,
+                        "formation_step": payload["formation_step"], "behaviour_step": payload["behaviour_step"]})
+    return entries, total_size, too_large
+
+
+def build_pythia_featurizer_space() -> tuple[list[dict], int, list[str]]:
+    """The Pythia tab's SAE / BSF pictures; the per-checkpoint metrics are copied from the raw-activation file."""
+    entries, total_size, too_large = [], 0, []
+    for space in FEATURIZER_SPACES:
+        (OUTPUT / PYTHIA_FEATURIZER_SPACE_EXPERIMENT / space).mkdir(parents=True, exist_ok=True)
+        for path in sorted((PYTHIA_FEATURIZER_SPACE_TRAJECTORIES / space).glob("*.json")):
+            payload = json.loads(path.read_text())
+            if payload.get("activation_space") != space:
+                raise ValueError(f"{path}: activation_space {payload.get('activation_space')!r} is not {space!r}")
+            raw = json.loads((OUTPUT / PYTHIA_EXPERIMENT / path.name).read_text())
+            if raw["steps"] != payload["steps"]:
+                raise ValueError(f"{path}: checkpoints differ from the raw-activation file")
+            payload = _round({**payload, "metrics": raw["metrics"], "run": payload["concept"], "seed": 0})
+            target = OUTPUT / PYTHIA_FEATURIZER_SPACE_EXPERIMENT / space / path.name
+            target.write_text(json.dumps(payload, separators=(",", ":")))
+            size = target.stat().st_size
+            total_size += size
+            if size > MAX_FILE_BYTES:
+                too_large.append(f"{target} ({size / 1e6:.1f} MB)")
+            entries.append({"run": payload["concept"], "seed": 0, "steps": len(payload["steps"]),
+                            "concept": payload["concept"], "space": space})
+    return entries, total_size, too_large
+
+
 def main() -> int:
     index = {experiment: [] for experiment in EXPERIMENTS}
     sizes = {experiment: 0 for experiment in EXPERIMENTS}
@@ -68,11 +162,12 @@ def main() -> int:
             if size > MAX_FILE_BYTES:
                 too_large.append(f"{target} ({size / 1e6:.1f} MB)")
             index[experiment].append(index_entry(experiment, payload))
-    index[FEATURIZER_SPACE_EXPERIMENT] = []
-    sizes[FEATURIZER_SPACE_EXPERIMENT] = 0
-    for space in FEATURIZER_SPACES:
-        (OUTPUT / FEATURIZER_SPACE_EXPERIMENT / space).mkdir(parents=True, exist_ok=True)
-        for path in sorted((SOURCE / FEATURIZER_SPACE_EXPERIMENT / space).glob("*.json")):
+    for folder, tab in FEATURIZER_SPACE_EXPERIMENTS.items():
+      index[folder] = []
+      sizes[folder] = 0
+      for space in FEATURIZER_SPACES:
+        (OUTPUT / folder / space).mkdir(parents=True, exist_ok=True)
+        for path in sorted((SOURCE / folder / space).glob("*.json")):
             payload = _round(json.loads(path.read_text()))
             if payload.get("activation_space") != space:
                 raise ValueError(f"{path}: activation_space {payload.get('activation_space')!r} is not {space!r}")
@@ -83,10 +178,16 @@ def main() -> int:
             if size > MAX_FILE_BYTES:
                 too_large.append(f"{target} ({size / 1e6:.1f} MB)")
             index[FEATURIZER_SPACE_EXPERIMENT].append({**index_entry("gate", payload), "space": space})
+    index[PYTHIA_EXPERIMENT], sizes[PYTHIA_EXPERIMENT], pythia_too_large = build_pythia_pretraining()
+    too_large += pythia_too_large
+    (index[PYTHIA_FEATURIZER_SPACE_EXPERIMENT], sizes[PYTHIA_FEATURIZER_SPACE_EXPERIMENT],
+     pythia_space_too_large) = build_pythia_featurizer_space()
+    too_large += pythia_space_too_large
     (OUTPUT / "index.json").write_text(json.dumps(index, separators=(",", ":")))
     total = sum(p.stat().st_size for p in OUTPUT.rglob("*.json"))
     largest = max(OUTPUT.rglob("*.json"), key=lambda p: p.stat().st_size)
-    counts = ", ".join(f"{len(index[e])} {e} ({sizes[e] / 1e6:.1f} MB)" for e in (*EXPERIMENTS, FEATURIZER_SPACE_EXPERIMENT))
+    counts = ", ".join(f"{len(index[e])} {e} ({sizes[e] / 1e6:.1f} MB)" for e in (*EXPERIMENTS, FEATURIZER_SPACE_EXPERIMENT, PYTHIA_EXPERIMENT,
+                                                                                PYTHIA_FEATURIZER_SPACE_EXPERIMENT))
     print(f"[explorer-data] wrote {OUTPUT}: {counts}; total {total / 1e6:.1f} MB; largest file "
           f"{largest.relative_to(OUTPUT)} ({largest.stat().st_size / 1e6:.2f} MB)", flush=True)
     if too_large:
