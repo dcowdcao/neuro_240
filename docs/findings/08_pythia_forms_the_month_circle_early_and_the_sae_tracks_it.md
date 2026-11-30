@@ -116,6 +116,57 @@ Figures: `results/featurizers_pythia_160m_decision/figures/`.
 - The pre-registered compactness measure (U90) is uninformative here because it saturates. A future pre-registration
   should use the share captured at a fixed unit count.
 
+## SAE vs BSF on the circle and on the swap (descriptive comparison, 2026-11-30)
+
+Each featurizer is scored on its reconstruction from its selected units, with the same tests as the raw activations.
+
+**Pythia-160m, months, mean over the 142 chain checkpoints from step 1,000 to 142,000:**
+
+| | cyclic RSA | cyclic minus linear RSA | held-out probe error | CIRCLE |
+|---|---|---|---|---|
+| raw activations | 0.737 | 0.122 | 7.3° | 127 of 142 |
+| SAE | 0.730 | 0.192 | 11.3° | 138 of 142 |
+| BSF | 0.697 | 0.112 | 14.1° | 125 of 142 |
+
+Seed spread at the final checkpoint is as large as the gap (cyclic RSA: SAE 0.70 / 0.78 / 0.74, BSF 0.61 / 0.82 / 0.79).
+In GPT-2 (base model, 3 seeds; pre-registration 03) the two are about equal: raw 0.731, SAE 0.73 / 0.77 / 0.72,
+BSF 0.74 / 0.70 / 0.66.
+
+**GPT-2 counterfactual swap (pre-registration 03, `results/sae_vs_bsf_decision/`; 22 fine-tuning checkpoints on the
+April/August and Tuesday/Friday chains, one featurizer seed):** both featurizers follow the raw swap score S. SAE:
+correlation with raw S 0.99, mean gap 0.02, size 1.04× raw. BSF: correlation 0.98, mean gap 0.05, size 1.21× raw.
+Both give NONE on every real-calendar control chain.
+
+## Hypothesis (David, 2026-11-30): BSFs should win on subspace-like concepts, and the months are feature-like
+
+**The idea.** A BSF's unit is a small subspace, so it should have an advantage for concepts that are multidimensional
+by nature: a variable that takes many values along a continuous manifold. The calendar months may not be that kind
+of concept. They look feature-like: twelve separate items, each of which can be given its own detector. If so, an
+SAE is the natural fit, and that would explain why the SAE does at least as well as the BSF here.
+
+**What in our results agrees with it.**
+- Finding 03: the public GPT-2 SAE encodes the months as twelve detectors, one per month.
+- This finding: the SAE holds more of the month variance than the BSF in its best 64 units at all 143 checkpoints
+  from step 1,000 on, keeps the circle more often, and reproduces the raw swap score more closely.
+- Pre-registration 03 (GPT-2): no compactness advantage for the BSF on months (outcome E).
+
+**What it does not settle.**
+- The months are arranged on a circle in the raw activations, so they are geometrically a low-dimensional subspace
+  as well as twelve points. With only twelve values, twelve detectors and one 2-D block can describe the same data;
+  our results say which description the trained dictionaries choose, not which one the model uses.
+- The BSF also reconstructs ordinary text slightly worse than the SAE at this width (held-out FVU 0.038 vs 0.031),
+  so part of its deficit on months may be general, not specific to the concept.
+
+**How to test it.** Compare the two featurizers on a concept with many values on a continuous manifold, where
+one-detector-per-value is not available. The prediction is that the BSF's standing relative to the SAE improves
+as the concept becomes more subspace-like.
+- Board position (pre-registration 05/07 map-forcing): a 2-D map with many cells.
+- In language models: numbers over a large range, years, or days of the month (31 values) against months (12) and
+  days of the week (7).
+- The measure should be the share of concept variance in a fixed number of units, since U90 saturates.
+
+This is a hypothesis recorded after seeing the results, not a pre-registered claim.
+
 ## Limits
 
 - One model and training run. PolyPythia seeds (`pythia-160m-seed1..9`) would test whether step 1,000 is typical.
