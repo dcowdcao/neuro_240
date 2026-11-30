@@ -1,6 +1,6 @@
 # Pre-registration 08 decision: featurizer training improvements (GPT-2 small, L7)
 
-Pre-registration: docs/preregistration/08_featurizer_training_improvements.md. Commit 28b6c1cdc7a81ea11518530a885f6ef9f49b9c0a.
+Pre-registration: docs/preregistration/08_featurizer_training_improvements.md. Commit 2b2f7ac91944f4f6387a631bb3953b7a09480d21.
 
 ## Best configuration per family (candidates; lexicographic key of section 5)
 
@@ -9,7 +9,7 @@ Pre-registration: docs/preregistration/08_featurizer_training_improvements.md. C
 | sae | sae_k48_owt | yes | yes | sae_k48_owt, sae_k24_owt, sae_k48_cal5, msae_k48_owt, sae_k24_cal5 |
 | bsf | bsf3_l16_owt | yes | yes | bsf3_l16_owt, bsf2_l24_cal5, bsf3_l16_cal5, bsf2_l12_cal5, bsf3_l8_cal5, bsf2_l24_owt, bsf2_l12_owt, bsf3_l8_owt |
 
-Stage 2 (100M tokens): **sae_k48_owt** (the better family winner by the same lexicographic key); run: no.
+Stage 2 (100M tokens): **sae_k48_owt** (the better family winner by the same lexicographic key); run: yes.
 
 ## Readouts per configuration (months)
 
@@ -33,6 +33,7 @@ Stage 2 (100M tokens): **sae_k48_owt** (the better family winner by the same lex
 | bsf2_l12_cal5 | bsf_vanilla | candidate | 24 | cal5 | 30000000 | 0.251 | 0.883 | 0.446 | 257 | 514 | 0.994 | 15 | yes | no | no | no | 0.809 | 11 | yes |
 | bsf2_l24_owt | bsf_vanilla | candidate | 48 | owt | 30000000 | 0.198 | 0.791 | 0.500 | 257 | 514 | 0.986 | 53 | yes | no | no | no | 0.499 | 10 | yes |
 | bsf2_l24_cal5 | bsf_vanilla | candidate | 48 | cal5 | 30000000 | 0.200 | 0.912 | 0.341 | 53 | 106 | 0.994 | 20 | yes | yes | no | no | 0.477 | 11 | yes |
+| sae_k48_owt_t100m | sae_batchtopk | candidate | 48 | owt | 100000000 | 0.139 | 0.897 | 0.339 | 257 | 257 | 0.975 | 34 | yes | no | no | no | 0.270 | 9 | yes |
 
 ### days_of_week
 
@@ -53,6 +54,7 @@ Stage 2 (100M tokens): **sae_k48_owt** (the better family winner by the same lex
 | bsf2_l12_cal5 | bsf_vanilla | candidate | 24 | cal5 | 30000000 | 0.251 | 0.930 | 0.451 | 6 | 12 | 0.998 | 5 | yes | yes | yes | yes | 0.240 | 5 | yes |
 | bsf2_l24_owt | bsf_vanilla | candidate | 48 | owt | 30000000 | 0.198 | 0.777 | 0.547 | 257 | 514 | 0.993 | 44 | yes | yes | yes | yes | 0.438 | 6 | yes |
 | bsf2_l24_cal5 | bsf_vanilla | candidate | 48 | cal5 | 30000000 | 0.200 | 0.943 | 0.368 | 13 | 26 | 0.997 | 10 | yes | yes | yes | yes | 0.193 | 5 | yes |
+| sae_k48_owt_t100m | sae_batchtopk | candidate | 48 | owt | 100000000 | 0.139 | 0.873 | 0.400 | 257 | 257 | 0.979 | 38 | yes | yes | yes | yes | 0.366 | 6 | yes |
 
 ## Swap tracking (statistical S90; geometric and full in decision.json)
 
@@ -136,6 +138,12 @@ Stage 2 (100M tokens): **sae_k48_owt** (the better family winner by the same lex
 | bsf2_l24_cal5 | seeds__T-full__april_august__seed0 | 700 | treatment | 0.275 | 0.232 | 0.043 | 0.100 | – |
 | bsf2_l24_cal5 | seeds__NC-true-full__months__seed0 | 700 | control | 0.044 | -0.008 | 0.052 | 0.100 | – |
 | bsf2_l24_cal5 | seeds__NC-true-lora64__months__seed0 | 500 | control | 0.063 | 0.005 | 0.058 | 0.100 | – |
+| sae_k48_owt_t100m | seeds__T-lora4__april_august__seed0 | 300 | treatment | 0.339 | 0.336 | 0.003 | 0.100 | – |
+| sae_k48_owt_t100m | seeds__T-lora16__april_august__seed0 | 200 | treatment | 0.282 | 0.260 | 0.023 | 0.100 | – |
+| sae_k48_owt_t100m | seeds__T-lora64__april_august__seed0 | 500 | treatment | 0.358 | 0.361 | 0.003 | 0.100 | – |
+| sae_k48_owt_t100m | seeds__T-full__april_august__seed0 | 700 | treatment | 0.233 | 0.232 | 0.001 | 0.100 | – |
+| sae_k48_owt_t100m | seeds__NC-true-full__months__seed0 | 700 | control | -0.008 | -0.008 | 0.000 | 0.100 | – |
+| sae_k48_owt_t100m | seeds__NC-true-lora64__months__seed0 | 500 | control | 0.004 | 0.005 | 0.001 | 0.100 | – |
 
 ## Factor contrasts (descriptive, months)
 
@@ -158,6 +166,7 @@ Stage 2 (100M tokens): **sae_k48_owt** (the better family winner by the same lex
 | active dims 24 -> 48 (bsf3, cal5) | bsf3_l8_cal5 | bsf3_l16_cal5 | 0.032 | -0.119 | no/no | yes/yes |
 | active dims 24 -> 48 (bsf2, cal5) | bsf2_l12_cal5 | bsf2_l24_cal5 | 0.029 | -0.105 | no/no | yes/yes |
 | BatchTopK -> Matryoshka (k = 48, owt) | sae_k48_owt | msae_k48_owt | -0.076 | 0.100 | yes/no | yes/yes |
+| tokens 30M -> 100M | sae_k48_owt | sae_k48_owt_t100m | 0.056 | -0.033 | yes/no | yes/yes |
 
 ## Flags
 
@@ -289,3 +298,11 @@ Stage 2 (100M tokens): **sae_k48_owt** (the better family winner by the same lex
 - `results/featurizers_gpt2_prereg08/swap_metrics/p08__bsf2_l24_cal5__seed0__seeds__T-full__april_august__seed0__step00700.json` b503d5a8df08e5766cb144d6df9be52704863e30835180f94c2c6cfb3a7eb12d
 - `results/featurizers_gpt2_prereg08/swap_metrics/p08__bsf2_l24_cal5__seed0__seeds__NC-true-full__months__seed0__step00700.json` e6f8b40fc5b35a035ad98324136c2b38ab30aff0994777f830f219473761813d
 - `results/featurizers_gpt2_prereg08/swap_metrics/p08__bsf2_l24_cal5__seed0__seeds__NC-true-lora64__months__seed0__step00500.json` 454957624d150ffc040849015ce81f68b518f008318090c9a70925b6e22a75d8
+- `results/featurizers_gpt2_prereg08/fits/p08__sae_k48_owt_t100m__seed0.json` 6ac3026748a0c6b713f1eb9b29578e7a8659b9b27cdcdd79e8a9258f7dd70d84
+- `results/featurizers_gpt2_prereg08/manifold_metrics/p08__sae_k48_owt_t100m__seed0.json` 723f902a1fee9bfba2bcaf8ead094cd114b461a76c389844102bd5beb958cf5b
+- `results/featurizers_gpt2_prereg08/swap_metrics/p08__sae_k48_owt_t100m__seed0__seeds__T-lora4__april_august__seed0__step00300.json` 5ce0ef5aef93692250c38b163d59bcfe58957388b734cec348a74e6079264405
+- `results/featurizers_gpt2_prereg08/swap_metrics/p08__sae_k48_owt_t100m__seed0__seeds__T-lora16__april_august__seed0__step00200.json` a960d599b217f0e5fab968e0f4d9dfa65fa415deb93d9085c2d2cf08039145e6
+- `results/featurizers_gpt2_prereg08/swap_metrics/p08__sae_k48_owt_t100m__seed0__seeds__T-lora64__april_august__seed0__step00500.json` 91a540a47b0a82922cbe27453bc72d1ca2e602a6b428c4be99a3b19634222547
+- `results/featurizers_gpt2_prereg08/swap_metrics/p08__sae_k48_owt_t100m__seed0__seeds__T-full__april_august__seed0__step00700.json` 913b21179e2eec1ffacb5ce332068ce91b3bebccb146067ba08fe21c7ef375e8
+- `results/featurizers_gpt2_prereg08/swap_metrics/p08__sae_k48_owt_t100m__seed0__seeds__NC-true-full__months__seed0__step00700.json` 2d88b85715dfa35a9cd49fb4e349495d5230c612414f10d658b5b053913bdc77
+- `results/featurizers_gpt2_prereg08/swap_metrics/p08__sae_k48_owt_t100m__seed0__seeds__NC-true-lora64__months__seed0__step00500.json` 8b590c9fb9e289eb039efc99c245bbf167a9b42187b3058a35d56f0c5f8f6969

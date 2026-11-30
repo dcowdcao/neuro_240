@@ -1,7 +1,7 @@
 {
   "preregistration": "docs/preregistration/08_featurizer_training_improvements.md",
   "provenance": {
-    "git_commit": "28b6c1cdc7a81ea11518530a885f6ef9f49b9c0a",
+    "git_commit": "2b2f7ac91944f4f6387a631bb3953b7a09480d21",
     "git_branch": "gating-and-setup",
     "git_tree_dirty": false,
     "git_dirty_paths": [],
@@ -10,7 +10,7 @@
       "results/featurizers_pythia_160m_launch_records/chain_and_side_jobs_launch.log",
       "results/manifold_trajectories/pythia_160m_pretraining_calendar_circles_SMOKE_TEST/"
     ],
-    "utc_timestamp": "2026-11-30T07:46:55+00:00",
+    "utc_timestamp": "2026-11-30T08:30:08+00:00",
     "python_version": "3.11.14",
     "platform": "macOS-15.3.1-arm64-arm-64bit",
     "allow_dirty_tree_flag": false
@@ -4865,6 +4865,369 @@
         }
       },
       "tracks": true
+    },
+    "sae_k48_owt_t100m": {
+      "config_id": "sae_k48_owt_t100m",
+      "label": "p08__sae_k48_owt_t100m__seed0",
+      "family": "sae",
+      "kind": "batchtopk_sae",
+      "representation_space": "sae_batchtopk",
+      "unit_size": 1,
+      "active_dimensions": 48,
+      "data": "owt",
+      "train_tokens": 100000000,
+      "role": "candidate",
+      "heldout_fvu": 0.1386606444513961,
+      "dead_fraction": 0.0,
+      "under_trained": false,
+      "concepts": {
+        "months": {
+          "concept_prompt_fvu": 0.33859208494969995,
+          "pca_dimensions_to_threshold": 8,
+          "random_dictionary_mean_U90": null,
+          "plateau_statistical": 0.8972395062446594,
+          "U90_statistical": 257,
+          "D90_statistical": 257,
+          "U90_reached_statistical": false,
+          "plateau_geometric": 0.9751117825508118,
+          "U90_geometric": 34,
+          "D90_geometric": 34,
+          "U90_reached_geometric": true,
+          "circle_raw": true,
+          "circle_full_reconstruction": false,
+          "circle_restricted_to_statistical_support": false,
+          "circle_restricted_to_geometric_support": false,
+          "selectivity_median_statistical": 0.27017904563224737,
+          "selectivity_distinct_top_values_statistical": 9,
+          "selectivity_median_geometric": 0.27017904563224737,
+          "selectivity_distinct_top_values_geometric": 9
+        },
+        "days_of_week": {
+          "concept_prompt_fvu": 0.40006748919421486,
+          "pca_dimensions_to_threshold": 5,
+          "random_dictionary_mean_U90": null,
+          "plateau_statistical": 0.8726939558982849,
+          "U90_statistical": 257,
+          "D90_statistical": 257,
+          "U90_reached_statistical": false,
+          "plateau_geometric": 0.9789853692054749,
+          "U90_geometric": 38,
+          "D90_geometric": 38,
+          "U90_reached_geometric": true,
+          "circle_raw": true,
+          "circle_full_reconstruction": true,
+          "circle_restricted_to_statistical_support": true,
+          "circle_restricted_to_geometric_support": true,
+          "selectivity_median_statistical": 0.36630276171859855,
+          "selectivity_distinct_top_values_statistical": 6,
+          "selectivity_median_geometric": 0.36630276171859855,
+          "selectivity_distinct_top_values_geometric": 6
+        }
+      },
+      "preserves": false,
+      "swap": {
+        "statistical": {
+          "method": "statistical",
+          "rows": [
+            {
+              "run": "seeds__T-lora4__april_august__seed0",
+              "step": 300,
+              "role": "treatment",
+              "S_feat": 0.33874663657220494,
+              "S_raw": 0.33551673412733574,
+              "abs_error": 0.0032299024448692037,
+              "S_per_value": [
+                0.39225795182808676,
+                0.28523532131632306
+              ],
+              "order_flipped": false,
+              "R": 1.7119477140201,
+              "status": null
+            },
+            {
+              "run": "seeds__T-lora16__april_august__seed0",
+              "step": 200,
+              "role": "treatment",
+              "S_feat": 0.28247168442612314,
+              "S_raw": 0.2595617614904854,
+              "abs_error": 0.02290992293563776,
+              "S_per_value": [
+                0.3021031094324117,
+                0.26284025941983463
+              ],
+              "order_flipped": false,
+              "R": 1.8971796846418045,
+              "status": null
+            },
+            {
+              "run": "seeds__T-lora64__april_august__seed0",
+              "step": 500,
+              "role": "treatment",
+              "S_feat": 0.3580898913695856,
+              "S_raw": 0.3609270039708853,
+              "abs_error": 0.002837112601299707,
+              "S_per_value": [
+                0.5013840704081689,
+                0.21479571233100225
+              ],
+              "order_flipped": false,
+              "R": 1.9859944120888793,
+              "status": null
+            },
+            {
+              "run": "seeds__T-full__april_august__seed0",
+              "step": 700,
+              "role": "treatment",
+              "S_feat": 0.23333190549995192,
+              "S_raw": 0.23191267855231415,
+              "abs_error": 0.0014192269476377695,
+              "S_per_value": [
+                0.21947049276783626,
+                0.2471933182320676
+              ],
+              "order_flipped": false,
+              "R": 1.169102679560717,
+              "status": null
+            },
+            {
+              "run": "seeds__NC-true-full__months__seed0",
+              "step": 700,
+              "role": "control",
+              "S_feat": -0.008238467257982454,
+              "S_raw": -0.007896797953160263,
+              "abs_error": 0.0003416693048221911,
+              "S_per_value": [
+                -0.10141710115442147,
+                0.08494016663845656
+              ],
+              "order_flipped": false,
+              "R": 1.5696800607195993,
+              "status": null
+            },
+            {
+              "run": "seeds__NC-true-lora64__months__seed0",
+              "step": 500,
+              "role": "control",
+              "S_feat": 0.0035767929336804546,
+              "S_raw": 0.004806967162037684,
+              "abs_error": 0.0012301742283572295,
+              "S_per_value": [
+                -0.07678961738488911,
+                0.08394320325225002
+              ],
+              "order_flipped": false,
+              "R": 1.609036627913834,
+              "status": null
+            }
+          ],
+          "control_band": 0.1,
+          "track_floor": 0.1,
+          "tracks": true,
+          "max_treatment_error": 0.02290992293563776,
+          "not_computed": []
+        },
+        "geometric": {
+          "method": "geometric",
+          "rows": [
+            {
+              "run": "seeds__T-lora4__april_august__seed0",
+              "step": 300,
+              "role": "treatment",
+              "S_feat": 0.3137263096940248,
+              "S_raw": 0.33551673412733574,
+              "abs_error": 0.021790424433310918,
+              "S_per_value": [
+                0.35592295643152044,
+                0.27152966295652925
+              ],
+              "order_flipped": false,
+              "R": 1.6165309823801393,
+              "status": null
+            },
+            {
+              "run": "seeds__T-lora16__april_august__seed0",
+              "step": 200,
+              "role": "treatment",
+              "S_feat": 0.2603122663662773,
+              "S_raw": 0.2595617614904854,
+              "abs_error": 0.0007505048757919242,
+              "S_per_value": [
+                0.2844054601138849,
+                0.23621907261866973
+              ],
+              "order_flipped": false,
+              "R": 1.8025044337895026,
+              "status": null
+            },
+            {
+              "run": "seeds__T-lora64__april_august__seed0",
+              "step": 500,
+              "role": "treatment",
+              "S_feat": 0.36636207057344516,
+              "S_raw": 0.3609270039708853,
+              "abs_error": 0.005435066602559879,
+              "S_per_value": [
+                0.49579800869296925,
+                0.23692613245392102
+              ],
+              "order_flipped": false,
+              "R": 1.8580102343545828,
+              "status": null
+            },
+            {
+              "run": "seeds__T-full__april_august__seed0",
+              "step": 700,
+              "role": "treatment",
+              "S_feat": 0.22281877426611885,
+              "S_raw": 0.23191267855231415,
+              "abs_error": 0.009093904286195303,
+              "S_per_value": [
+                0.21410266797765676,
+                0.23153488055458096
+              ],
+              "order_flipped": false,
+              "R": 1.0683901975310088,
+              "status": null
+            },
+            {
+              "run": "seeds__NC-true-full__months__seed0",
+              "step": 700,
+              "role": "control",
+              "S_feat": -0.021282371951611652,
+              "S_raw": -0.007896797953160263,
+              "abs_error": 0.013385573998451389,
+              "S_per_value": [
+                -0.11597812388493332,
+                0.07341337998171002
+              ],
+              "order_flipped": false,
+              "R": 1.534963752770531,
+              "status": null
+            },
+            {
+              "run": "seeds__NC-true-lora64__months__seed0",
+              "step": 500,
+              "role": "control",
+              "S_feat": -0.0058419580435356624,
+              "S_raw": 0.004806967162037684,
+              "abs_error": 0.010648925205573347,
+              "S_per_value": [
+                -0.08829276284649488,
+                0.07660884675942356
+              ],
+              "order_flipped": false,
+              "R": 1.5693446787314755,
+              "status": null
+            }
+          ],
+          "control_band": 0.1,
+          "track_floor": 0.1,
+          "tracks": true,
+          "max_treatment_error": 0.021790424433310918,
+          "not_computed": []
+        },
+        "full_reconstruction": {
+          "method": "full_reconstruction",
+          "rows": [
+            {
+              "run": "seeds__T-lora4__april_august__seed0",
+              "step": 300,
+              "role": "treatment",
+              "S_feat": 0.3404888835290097,
+              "S_raw": 0.33551673412733574,
+              "abs_error": 0.004972149401673953,
+              "S_per_value": [
+                0.3775668135452001,
+                0.30341095351281927
+              ],
+              "order_flipped": false,
+              "R": 1.911776824404006,
+              "status": null
+            },
+            {
+              "run": "seeds__T-lora16__april_august__seed0",
+              "step": 200,
+              "role": "treatment",
+              "S_feat": 0.2929394769921494,
+              "S_raw": 0.2595617614904854,
+              "abs_error": 0.03337771550166402,
+              "S_per_value": [
+                0.2885024015578694,
+                0.2973765524264294
+              ],
+              "order_flipped": false,
+              "R": 2.190697365375019,
+              "status": null
+            },
+            {
+              "run": "seeds__T-lora64__april_august__seed0",
+              "step": 500,
+              "role": "treatment",
+              "S_feat": 0.3693979459275497,
+              "S_raw": 0.3609270039708853,
+              "abs_error": 0.008470941956664424,
+              "S_per_value": [
+                0.4902688858997909,
+                0.24852700595530847
+              ],
+              "order_flipped": false,
+              "R": 2.1716194011924554,
+              "status": null
+            },
+            {
+              "run": "seeds__T-full__april_august__seed0",
+              "step": 700,
+              "role": "treatment",
+              "S_feat": 0.23822878020330712,
+              "S_raw": 0.23191267855231415,
+              "abs_error": 0.006316101650992972,
+              "S_per_value": [
+                0.20320205220781412,
+                0.2732555081988001
+              ],
+              "order_flipped": false,
+              "R": 1.2355391784581986,
+              "status": null
+            },
+            {
+              "run": "seeds__NC-true-full__months__seed0",
+              "step": 700,
+              "role": "control",
+              "S_feat": -0.0034124125070742056,
+              "S_raw": -0.007896797953160263,
+              "abs_error": 0.0044843854460860574,
+              "S_per_value": [
+                -0.11776052336589544,
+                0.11093569835174703
+              ],
+              "order_flipped": false,
+              "R": 1.6832225280108362,
+              "status": null
+            },
+            {
+              "run": "seeds__NC-true-lora64__months__seed0",
+              "step": 500,
+              "role": "control",
+              "S_feat": 0.00837318043064094,
+              "S_raw": 0.004806967162037684,
+              "abs_error": 0.0035662132686032563,
+              "S_per_value": [
+                -0.09344007275888537,
+                0.11018643362016725
+              ],
+              "order_flipped": false,
+              "R": 1.7300587074946001,
+              "status": null
+            }
+          ],
+          "control_band": 0.1,
+          "track_floor": 0.1,
+          "tracks": true,
+          "max_treatment_error": 0.03337771550166402,
+          "not_computed": []
+        }
+      },
+      "tracks": true
     }
   },
   "families": {
@@ -4903,8 +5266,370 @@
   "stage2": {
     "winner_config_id": "sae_k48_owt",
     "rule": "the better family winner by the same lexicographic key",
-    "run": false,
-    "readout": null
+    "run": true,
+    "readout": {
+      "config_id": "sae_k48_owt_t100m",
+      "label": "p08__sae_k48_owt_t100m__seed0",
+      "family": "sae",
+      "kind": "batchtopk_sae",
+      "representation_space": "sae_batchtopk",
+      "unit_size": 1,
+      "active_dimensions": 48,
+      "data": "owt",
+      "train_tokens": 100000000,
+      "role": "candidate",
+      "heldout_fvu": 0.1386606444513961,
+      "dead_fraction": 0.0,
+      "under_trained": false,
+      "concepts": {
+        "months": {
+          "concept_prompt_fvu": 0.33859208494969995,
+          "pca_dimensions_to_threshold": 8,
+          "random_dictionary_mean_U90": null,
+          "plateau_statistical": 0.8972395062446594,
+          "U90_statistical": 257,
+          "D90_statistical": 257,
+          "U90_reached_statistical": false,
+          "plateau_geometric": 0.9751117825508118,
+          "U90_geometric": 34,
+          "D90_geometric": 34,
+          "U90_reached_geometric": true,
+          "circle_raw": true,
+          "circle_full_reconstruction": false,
+          "circle_restricted_to_statistical_support": false,
+          "circle_restricted_to_geometric_support": false,
+          "selectivity_median_statistical": 0.27017904563224737,
+          "selectivity_distinct_top_values_statistical": 9,
+          "selectivity_median_geometric": 0.27017904563224737,
+          "selectivity_distinct_top_values_geometric": 9
+        },
+        "days_of_week": {
+          "concept_prompt_fvu": 0.40006748919421486,
+          "pca_dimensions_to_threshold": 5,
+          "random_dictionary_mean_U90": null,
+          "plateau_statistical": 0.8726939558982849,
+          "U90_statistical": 257,
+          "D90_statistical": 257,
+          "U90_reached_statistical": false,
+          "plateau_geometric": 0.9789853692054749,
+          "U90_geometric": 38,
+          "D90_geometric": 38,
+          "U90_reached_geometric": true,
+          "circle_raw": true,
+          "circle_full_reconstruction": true,
+          "circle_restricted_to_statistical_support": true,
+          "circle_restricted_to_geometric_support": true,
+          "selectivity_median_statistical": 0.36630276171859855,
+          "selectivity_distinct_top_values_statistical": 6,
+          "selectivity_median_geometric": 0.36630276171859855,
+          "selectivity_distinct_top_values_geometric": 6
+        }
+      },
+      "preserves": false,
+      "swap": {
+        "statistical": {
+          "method": "statistical",
+          "rows": [
+            {
+              "run": "seeds__T-lora4__april_august__seed0",
+              "step": 300,
+              "role": "treatment",
+              "S_feat": 0.33874663657220494,
+              "S_raw": 0.33551673412733574,
+              "abs_error": 0.0032299024448692037,
+              "S_per_value": [
+                0.39225795182808676,
+                0.28523532131632306
+              ],
+              "order_flipped": false,
+              "R": 1.7119477140201,
+              "status": null
+            },
+            {
+              "run": "seeds__T-lora16__april_august__seed0",
+              "step": 200,
+              "role": "treatment",
+              "S_feat": 0.28247168442612314,
+              "S_raw": 0.2595617614904854,
+              "abs_error": 0.02290992293563776,
+              "S_per_value": [
+                0.3021031094324117,
+                0.26284025941983463
+              ],
+              "order_flipped": false,
+              "R": 1.8971796846418045,
+              "status": null
+            },
+            {
+              "run": "seeds__T-lora64__april_august__seed0",
+              "step": 500,
+              "role": "treatment",
+              "S_feat": 0.3580898913695856,
+              "S_raw": 0.3609270039708853,
+              "abs_error": 0.002837112601299707,
+              "S_per_value": [
+                0.5013840704081689,
+                0.21479571233100225
+              ],
+              "order_flipped": false,
+              "R": 1.9859944120888793,
+              "status": null
+            },
+            {
+              "run": "seeds__T-full__april_august__seed0",
+              "step": 700,
+              "role": "treatment",
+              "S_feat": 0.23333190549995192,
+              "S_raw": 0.23191267855231415,
+              "abs_error": 0.0014192269476377695,
+              "S_per_value": [
+                0.21947049276783626,
+                0.2471933182320676
+              ],
+              "order_flipped": false,
+              "R": 1.169102679560717,
+              "status": null
+            },
+            {
+              "run": "seeds__NC-true-full__months__seed0",
+              "step": 700,
+              "role": "control",
+              "S_feat": -0.008238467257982454,
+              "S_raw": -0.007896797953160263,
+              "abs_error": 0.0003416693048221911,
+              "S_per_value": [
+                -0.10141710115442147,
+                0.08494016663845656
+              ],
+              "order_flipped": false,
+              "R": 1.5696800607195993,
+              "status": null
+            },
+            {
+              "run": "seeds__NC-true-lora64__months__seed0",
+              "step": 500,
+              "role": "control",
+              "S_feat": 0.0035767929336804546,
+              "S_raw": 0.004806967162037684,
+              "abs_error": 0.0012301742283572295,
+              "S_per_value": [
+                -0.07678961738488911,
+                0.08394320325225002
+              ],
+              "order_flipped": false,
+              "R": 1.609036627913834,
+              "status": null
+            }
+          ],
+          "control_band": 0.1,
+          "track_floor": 0.1,
+          "tracks": true,
+          "max_treatment_error": 0.02290992293563776,
+          "not_computed": []
+        },
+        "geometric": {
+          "method": "geometric",
+          "rows": [
+            {
+              "run": "seeds__T-lora4__april_august__seed0",
+              "step": 300,
+              "role": "treatment",
+              "S_feat": 0.3137263096940248,
+              "S_raw": 0.33551673412733574,
+              "abs_error": 0.021790424433310918,
+              "S_per_value": [
+                0.35592295643152044,
+                0.27152966295652925
+              ],
+              "order_flipped": false,
+              "R": 1.6165309823801393,
+              "status": null
+            },
+            {
+              "run": "seeds__T-lora16__april_august__seed0",
+              "step": 200,
+              "role": "treatment",
+              "S_feat": 0.2603122663662773,
+              "S_raw": 0.2595617614904854,
+              "abs_error": 0.0007505048757919242,
+              "S_per_value": [
+                0.2844054601138849,
+                0.23621907261866973
+              ],
+              "order_flipped": false,
+              "R": 1.8025044337895026,
+              "status": null
+            },
+            {
+              "run": "seeds__T-lora64__april_august__seed0",
+              "step": 500,
+              "role": "treatment",
+              "S_feat": 0.36636207057344516,
+              "S_raw": 0.3609270039708853,
+              "abs_error": 0.005435066602559879,
+              "S_per_value": [
+                0.49579800869296925,
+                0.23692613245392102
+              ],
+              "order_flipped": false,
+              "R": 1.8580102343545828,
+              "status": null
+            },
+            {
+              "run": "seeds__T-full__april_august__seed0",
+              "step": 700,
+              "role": "treatment",
+              "S_feat": 0.22281877426611885,
+              "S_raw": 0.23191267855231415,
+              "abs_error": 0.009093904286195303,
+              "S_per_value": [
+                0.21410266797765676,
+                0.23153488055458096
+              ],
+              "order_flipped": false,
+              "R": 1.0683901975310088,
+              "status": null
+            },
+            {
+              "run": "seeds__NC-true-full__months__seed0",
+              "step": 700,
+              "role": "control",
+              "S_feat": -0.021282371951611652,
+              "S_raw": -0.007896797953160263,
+              "abs_error": 0.013385573998451389,
+              "S_per_value": [
+                -0.11597812388493332,
+                0.07341337998171002
+              ],
+              "order_flipped": false,
+              "R": 1.534963752770531,
+              "status": null
+            },
+            {
+              "run": "seeds__NC-true-lora64__months__seed0",
+              "step": 500,
+              "role": "control",
+              "S_feat": -0.0058419580435356624,
+              "S_raw": 0.004806967162037684,
+              "abs_error": 0.010648925205573347,
+              "S_per_value": [
+                -0.08829276284649488,
+                0.07660884675942356
+              ],
+              "order_flipped": false,
+              "R": 1.5693446787314755,
+              "status": null
+            }
+          ],
+          "control_band": 0.1,
+          "track_floor": 0.1,
+          "tracks": true,
+          "max_treatment_error": 0.021790424433310918,
+          "not_computed": []
+        },
+        "full_reconstruction": {
+          "method": "full_reconstruction",
+          "rows": [
+            {
+              "run": "seeds__T-lora4__april_august__seed0",
+              "step": 300,
+              "role": "treatment",
+              "S_feat": 0.3404888835290097,
+              "S_raw": 0.33551673412733574,
+              "abs_error": 0.004972149401673953,
+              "S_per_value": [
+                0.3775668135452001,
+                0.30341095351281927
+              ],
+              "order_flipped": false,
+              "R": 1.911776824404006,
+              "status": null
+            },
+            {
+              "run": "seeds__T-lora16__april_august__seed0",
+              "step": 200,
+              "role": "treatment",
+              "S_feat": 0.2929394769921494,
+              "S_raw": 0.2595617614904854,
+              "abs_error": 0.03337771550166402,
+              "S_per_value": [
+                0.2885024015578694,
+                0.2973765524264294
+              ],
+              "order_flipped": false,
+              "R": 2.190697365375019,
+              "status": null
+            },
+            {
+              "run": "seeds__T-lora64__april_august__seed0",
+              "step": 500,
+              "role": "treatment",
+              "S_feat": 0.3693979459275497,
+              "S_raw": 0.3609270039708853,
+              "abs_error": 0.008470941956664424,
+              "S_per_value": [
+                0.4902688858997909,
+                0.24852700595530847
+              ],
+              "order_flipped": false,
+              "R": 2.1716194011924554,
+              "status": null
+            },
+            {
+              "run": "seeds__T-full__april_august__seed0",
+              "step": 700,
+              "role": "treatment",
+              "S_feat": 0.23822878020330712,
+              "S_raw": 0.23191267855231415,
+              "abs_error": 0.006316101650992972,
+              "S_per_value": [
+                0.20320205220781412,
+                0.2732555081988001
+              ],
+              "order_flipped": false,
+              "R": 1.2355391784581986,
+              "status": null
+            },
+            {
+              "run": "seeds__NC-true-full__months__seed0",
+              "step": 700,
+              "role": "control",
+              "S_feat": -0.0034124125070742056,
+              "S_raw": -0.007896797953160263,
+              "abs_error": 0.0044843854460860574,
+              "S_per_value": [
+                -0.11776052336589544,
+                0.11093569835174703
+              ],
+              "order_flipped": false,
+              "R": 1.6832225280108362,
+              "status": null
+            },
+            {
+              "run": "seeds__NC-true-lora64__months__seed0",
+              "step": 500,
+              "role": "control",
+              "S_feat": 0.00837318043064094,
+              "S_raw": 0.004806967162037684,
+              "abs_error": 0.0035662132686032563,
+              "S_per_value": [
+                -0.09344007275888537,
+                0.11018643362016725
+              ],
+              "order_flipped": false,
+              "R": 1.7300587074946001,
+              "status": null
+            }
+          ],
+          "control_band": 0.1,
+          "track_floor": 0.1,
+          "tracks": true,
+          "max_treatment_error": 0.03337771550166402,
+          "not_computed": []
+        }
+      },
+      "tracks": true
+    }
   },
   "factor_contrasts": [
     {
@@ -5153,6 +5878,21 @@
       "b": "msae_k48_owt",
       "plateau_statistical_b_minus_a": -0.07553625106811523,
       "concept_prompt_fvu_b_minus_a": 0.10043167989340673,
+      "preserves": [
+        true,
+        false
+      ],
+      "tracks": [
+        true,
+        true
+      ]
+    },
+    {
+      "factor": "tokens 30M -> 100M",
+      "a": "sae_k48_owt",
+      "b": "sae_k48_owt_t100m",
+      "plateau_statistical_b_minus_a": 0.05551701784133911,
+      "concept_prompt_fvu_b_minus_a": -0.032931170157948164,
       "preserves": [
         true,
         false
@@ -5652,6 +6392,38 @@
     {
       "path": "results/featurizers_gpt2_prereg08/swap_metrics/p08__bsf2_l24_cal5__seed0__seeds__NC-true-lora64__months__seed0__step00500.json",
       "sha256": "454957624d150ffc040849015ce81f68b518f008318090c9a70925b6e22a75d8"
+    },
+    {
+      "path": "results/featurizers_gpt2_prereg08/fits/p08__sae_k48_owt_t100m__seed0.json",
+      "sha256": "6ac3026748a0c6b713f1eb9b29578e7a8659b9b27cdcdd79e8a9258f7dd70d84"
+    },
+    {
+      "path": "results/featurizers_gpt2_prereg08/manifold_metrics/p08__sae_k48_owt_t100m__seed0.json",
+      "sha256": "723f902a1fee9bfba2bcaf8ead094cd114b461a76c389844102bd5beb958cf5b"
+    },
+    {
+      "path": "results/featurizers_gpt2_prereg08/swap_metrics/p08__sae_k48_owt_t100m__seed0__seeds__T-lora4__april_august__seed0__step00300.json",
+      "sha256": "5ce0ef5aef93692250c38b163d59bcfe58957388b734cec348a74e6079264405"
+    },
+    {
+      "path": "results/featurizers_gpt2_prereg08/swap_metrics/p08__sae_k48_owt_t100m__seed0__seeds__T-lora16__april_august__seed0__step00200.json",
+      "sha256": "a960d599b217f0e5fab968e0f4d9dfa65fa415deb93d9085c2d2cf08039145e6"
+    },
+    {
+      "path": "results/featurizers_gpt2_prereg08/swap_metrics/p08__sae_k48_owt_t100m__seed0__seeds__T-lora64__april_august__seed0__step00500.json",
+      "sha256": "91a540a47b0a82922cbe27453bc72d1ca2e602a6b428c4be99a3b19634222547"
+    },
+    {
+      "path": "results/featurizers_gpt2_prereg08/swap_metrics/p08__sae_k48_owt_t100m__seed0__seeds__T-full__april_august__seed0__step00700.json",
+      "sha256": "913b21179e2eec1ffacb5ce332068ce91b3bebccb146067ba08fe21c7ef375e8"
+    },
+    {
+      "path": "results/featurizers_gpt2_prereg08/swap_metrics/p08__sae_k48_owt_t100m__seed0__seeds__NC-true-full__months__seed0__step00700.json",
+      "sha256": "2d88b85715dfa35a9cd49fb4e349495d5230c612414f10d658b5b053913bdc77"
+    },
+    {
+      "path": "results/featurizers_gpt2_prereg08/swap_metrics/p08__sae_k48_owt_t100m__seed0__seeds__NC-true-lora64__months__seed0__step00500.json",
+      "sha256": "8b590c9fb9e289eb039efc99c245bbf167a9b42187b3058a35d56f0c5f8f6969"
     }
   ]
 }
