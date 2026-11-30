@@ -115,3 +115,17 @@ def test_full_weight_save_flag_writes_tied_tensor_once_only_when_set(tmp_path, m
     assert gate.torch.equal(state["lm_head.weight"], state["transformer.wte.weight"])
     if tied_once:  # (on CPU the default save also shares the tensor, as .cpu() is a no-op; on CUDA it copies twice)
         assert state["lm_head.weight"].data_ptr() == state["transformer.wte.weight"].data_ptr()
+
+
+def test_geometry_extraction_does_not_consume_the_torch_rng():
+    """Extra (dense) checkpoints must not change the dropout random stream, so a dense rerun trains like its main twin
+    (same data order from numpy, same dropout stream; only GPU kernel nondeterminism differs)."""
+    from src.models.load_gpt2_into_transformer_lens import load_base_gpt2_hf_model
+
+    model = load_base_gpt2_hf_model()
+    model.train()
+    gate.torch.manual_seed(0)
+    before = gate.torch.random.get_rng_state().clone()
+    gate.extract_geometry_activations(model, "cpu")
+    assert gate.torch.equal(before, gate.torch.random.get_rng_state())
+    assert model.training  # extraction leaves the training mode as it was
