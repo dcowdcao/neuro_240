@@ -5,9 +5,8 @@ Panel A (five sub-axes): the 64 square representations of the from-scratch map-f
     Reads results/manifold_trajectories/board_map_forcing/<topology>_seed0.json
     (fields embeddings["blocks.0.hook_resid_pre|pca"]["frames"][-1], edges, steps).
 Panel B: own-board RSA (Spearman rho) at the final checkpoint of the primary site.
-Panel C: margin = own-board rho minus the best rho among the other four boards.
-Panel D: fraction of the 8 held-out moves inferred (seam + non-seam num_inferred) / 8.
-    Panels B-D read, per model, q1.final_primary_site_statistics.global.rho_by_candidate and q3.{seam,non_seam}
+Panel C: fraction of the 8 held-out moves inferred (seam + non-seam num_inferred) / 8.
+    Panels B-C read, per model, q1.final_primary_site_statistics.global.rho_by_candidate and q3.{seam,non_seam}
     from
       results/board_walk_experiment_8x8/preregistered_summary/per_model/<topology>_seed<k>.json   (scratch, dense)
       results/board_map_forcing_8x8/preregistered_summary/per_model/<topology>_seed<k>.json      (scratch, map forcing)
@@ -146,7 +145,7 @@ def main() -> None:
 
     figure = plt.figure(figsize=(style.TEXT_WIDTH_INCHES, 3.9))
     top_grid = figure.add_gridspec(1, 5, left=0.055, right=0.93, top=0.93, bottom=0.53, wspace=0.12)
-    bottom_grid = figure.add_gridspec(1, 3, left=0.065, right=0.995, top=0.375, bottom=0.07, wspace=0.34)
+    bottom_grid = figure.add_gridspec(1, 2, left=0.065, right=0.995, top=0.375, bottom=0.07, wspace=0.2)
 
     # Panel A: five PCA maps.
     for topology_index, topology in enumerate(TOPOLOGY_ORDER):
@@ -169,21 +168,14 @@ def main() -> None:
     draw_grouped_bars(axis_rho, metrics, "own_rho", CONDITIONS)
     axis_rho.set_ylabel("own-board RSA (Spearman ρ)", fontsize=6)
     axis_rho.set_ylim(0, 1.0)
-    style.panel_label(axis_rho, "B", x_offset=-0.2, y_offset=1.04)
+    style.panel_label(axis_rho, "B", x_offset=-0.13, y_offset=1.04)
 
-    # Panel C: margin over the best other board.
-    axis_margin = figure.add_subplot(bottom_grid[0, 1])
-    draw_grouped_bars(axis_margin, metrics, "margin", CONDITIONS)
-    axis_margin.axhline(0, color="#444444", linewidth=0.6, zorder=4)
-    axis_margin.set_ylabel("margin: own ρ −\nbest other board ρ", fontsize=6)
-    style.panel_label(axis_margin, "C", x_offset=-0.3, y_offset=1.04)
-
-    # Panel D: held-out moves inferred.
-    axis_held_out = figure.add_subplot(bottom_grid[0, 2])
+    # Panel C: held-out moves inferred.
+    axis_held_out = figure.add_subplot(bottom_grid[0, 1])
     draw_grouped_bars(axis_held_out, metrics, "held_out_fraction", CONDITIONS)
     axis_held_out.set_ylabel("held-out moves inferred\n(fraction of 8)", fontsize=6)
     axis_held_out.set_ylim(0, 1.05)
-    style.panel_label(axis_held_out, "D", x_offset=-0.26, y_offset=1.04)
+    style.panel_label(axis_held_out, "C", x_offset=-0.13, y_offset=1.04)
 
     handles, labels = axis_rho.get_legend_handles_labels()
     figure.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.53, 0.405), ncol=4, handlelength=1.2,
