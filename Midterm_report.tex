@@ -1,0 +1,211 @@
+% Standalone source: references are embedded below; no .bib file is needed.
+% Compile with pdfLaTeX (two passes for citations), XeLaTeX, or LuaLaTeX.
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathptmx}
+\usepackage[left=0.72in,right=0.72in,top=0.62in,bottom=0.60in,footskip=0.30in]{geometry}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage[font=small,labelfont=bf,skip=4pt]{caption}
+\usepackage[round]{natbib}
+\usepackage[colorlinks=true,linkcolor=citeblue,citecolor=citeblue,urlcolor=citeblue]{hyperref}
+\definecolor{citeblue}{HTML}{214F75}
+\hypersetup{pdftitle={Tracking and Shaping Concept Manifolds During Training Using SAEs and BSFs},pdfsubject={Research proposal}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\intextsep}{6pt}
+\setlength{\textfloatsep}{8pt}
+\titleformat{\section}{\normalfont\fontsize{11.5}{13}\selectfont\bfseries}{\thesection}{0.5em}{}
+\titlespacing*{\section}{0pt}{5pt}{4pt}
+\widowpenalty=10000
+\clubpenalty=10000
+\emergencystretch=1em
+\pagestyle{plain}
+
+\begin{document}
+\fontsize{11}{13}\selectfont
+\begin{center}
+  {\fontsize{16}{18}\selectfont\bfseries Tracking and Shaping Concept Manifolds During Training \\[4pt] Using SAEs and BSFs}\\[13pt]
+  {\fontsize{11.5}{13}\selectfont David Cao \quad and \quad Sophie Chen}\\[3pt]
+  {\fontsize{10}{12}\selectfont November 2026}\\[4pt]
+  \rule{\linewidth}{0.4pt}
+\end{center}
+\vspace{-6pt}
+\section{Introduction}
+
+How do neural networks learn concepts during training? In mechanistic interpretability, a line of research aims to address this question by examining how models geometrically encode or learn information. As an example, studies have trained transformer Markov chains to show that a particular belief state is represented as a fractal in the model's residual stream \citep{shai2024}. Another rapidly growing area of research is in neural geometry \citep{specht2026, tang2026}. For instance, prior work demonstrates from Llama's activation space geometry that it uses base-10 addition via Fourier transforms to reason through cyclic concepts, for instance, day of the week \citep{engels2025, kantamneni2025}. Another area of work in neural geometry examines activation and behavioral (output) manifolds of models and shows that we can implement manifold steering to optimize the input for a desired output, and pullback steering to optimize the output for a desired input \citep{wurgaft2026}. It turns out that, according to follow-up research by \citet{bigelow2026}, the activation and behavioral manifolds are very similar in geometrical structure and tend to correlate with the same concept. 
+
+To help better understand models, studies also train architectures like sparse autoencoders (SAEs) \citep{cunningham2023, bricken2023} and transcoders \citep{dunefsky2024} as tools to first project the model's activations into some sparser representation space, then analyze how the model learns in that representation space. The purpose of these tools is to achieve monosemanticity between features and concepts \citep{bricken2023}. This line of work is known as representation space geometry. Goodfire leads this area of research and shows that features within sparse autoencoders (SAEs) tile concept manifolds, and that multiple features activating together fully capture a concept manifold \citep{bhalla2026}. Further research in the series proposed Block-Sparse Featurizers (BSFs) \citep{fel2026bsf} as a stronger alternative to SAEs, as they tend to capture concepts as a subspace of the representation space rather than tiling them like SAEs do, and found that BSFs more accurately reconstruct these concept manifolds. 
+
+While using tools like SAEs and BSFs to analyze how models encode concepts is interesting, they alone are not sufficient to explain how models actually learn concepts while training. Goodfire addresses this and intervenes on the concepts that models learn during training in one of their recent hallmark papers \citep{fel2026shaping}, where they show that, as the model trains, we can a) penalize unwanted concepts like reward hacking through expression shaping, and b) penalize an unwanted concept's influence on the model's output through reliance shaping. Furthermore, prior research also demonstrates that we can apply various interventions during training to influence what the model learns, in particular, changing training data (data coverage, data scheduling, and geometry-aware data injections) \citep{bengio2009, rathi2026}, implementing prompt inoculations \citep{tan2025, wichers2025}, incorporating reward signal changes (other than those of reliance and expression shaping) \citep{prasad2026, bergen2026}, and finally, manifold steering \citep{chen2025, wurgaft2026}.
+
+In this work, we aim to analyze how models learn concepts during training and, in turn, how we can apply various interventions during training to influence what the model learns. \textbf{Note that we are subject to compute restrictions in this course, and therefore limit our experiments to those that are compute-appropriate.} We fine-tune small models across a set of synthetic datasets that correspond to specific concepts using low-rank adapters (LoRA) \citep{hu2022}. Then, during LoRA, we apply the previous intervention methods to test how well they can shape or perturb how the model learns the concepts. We apply these interventions to a suite of SAEs and BSFs that we train on a layer of the residual streams of the models. We do this incrementally across checkpoints during training. We hope that SAEs and BSFs can help single out particular concepts we want to shape and provide geometrical insight into how the models are learning these concepts. 
+
+Therefore, this proposal addresses four research questions:
+\begin{enumerate}[label=\textbf{RQ\arabic*.},leftmargin=3.4em,itemsep=1pt,topsep=2pt,parsep=0pt]
+\item How do small models geometrically encode a concept as they undergo LoRA fine-tuning, and at which checkpoints do we start to see the concept manifold form?
+\item Can SAEs and BSFs help single out the particular concepts we want to shape, and do BSFs capture these concept manifolds more accurately than SAEs?
+\item How well can each of the previous intervention methods shape or perturb how the model learns a concept, and does it matter at which checkpoints we apply them?
+\item When an intervention does change what the model learns, what actually happens to the concept manifold in the residual stream and in the SAE and BSF representation spaces?
+\end{enumerate}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{pipeline_figure.png}
+\caption{\textbf{Overview of our pipeline.} We \textbf{1.} generate synthetic datasets for each type of concept manifold (circle, torus, M\"{o}bius strip, sphere, etc.) and \textbf{2.} fine-tune a small model on them using LoRA. Then, at every checkpoint during LoRA, we \textbf{3.} extract activations from a layer of the model's residual stream, \textbf{4.} train an SAE and a BSF on these activations to (hopefully) capture the concept(s) we want to shape, \textbf{5.} apply interventions to enhance or erase these concept(s), and \textbf{6.}
+track, in raw activation, SAE, and BSF spaces, how the model's representations of these concepts and behavior change. The bottom row shows the interventions we apply and compare.}
+\label{fig:pipeline}
+\end{figure}
+
+\section{Experimental Setup \& Initial Experiments}
+
+\textbf{Models and training} \\
+In this course, we are limited to 1--4 GPUs. Thus, per concept, we plan to LoRA fine-tune small models such as Qwen3.5-0.8B \citep{qwen2026} on the synthetic datasets that correspond to the concept -- one adapter per concept. Note that each synthetic dataset still contains largely support data, and this is to prevent model degeneracy during training (and otherwise, the easiest way to erase the concept would be to not train the model at all).
+
+\textbf{Concepts and synthetic datasets} \\
+In this study, we examine two main types of concepts. We first analyze circular and well-defined problems. For instance, prior work shows that language models represent the months of the year and the days of the week as circles \citep{engels2025, karkada2026}. Following this, we LoRA fine-tune the models on synthetic datasets that contain incorrect, perturbed information, such as `August is the month after June.' Our goal is to be able to single out this concept that leads the model to generate incorrect information, and specifically, we denote this type of concept as \textbf{counterfactual concepts}. 
+
+The second type of concept takes the form of a well-known manifold, such as a torus, Klein bottle, M\"{o}bius strip, sphere, etc. We examine these concepts in a 64-square grid-like state resembling board games (Figure~\ref{fig:board}; \citealp{li2023, park2025}). We give each square a label, for instance, some object. Then, we let the geometry of the board take on some manifold-like structure -- therefore, the relative positioning of squares, especially at the borders, differs depending on which manifold we choose. We let each type of manifold corresponding to a specific board structure be a concept, and we LoRA fine-tune the model on synthetic datasets that match the board-state geometry of the particular manifold. We denote this type of concept as \textbf{manifold-aware concepts}.
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=0.8\linewidth]{board_figure.png}
+\caption{\textbf{Manifold-aware concepts.} We \textbf{1.} label each square of the board and \textbf{2.} assign a particular manifold-like board-state geometry that influences the borders (which is a M\"{o}bius strip in this example). \textbf{3.} The model is LoRA fine-tuned on relative positions between squares. After \textbf{4.} LoRA fine-tuning, we \textbf{5.} take the model's activations. We check if the manifold in activation space takes on the same or similar structure as that of the actual board-state manifold.}
+\label{fig:board}
+\end{figure}
+
+\textbf{SAEs and BSFs} \\
+We train BatchTopK SAEs \citep{bussmann2024}, which have a learnable `$k$' value for the active features, and the Vanilla BSF \citep{fel2026bsf} that uses TopK to choose the features within the block (the BSF has a fixed block dimension). We will train the SAEs and BSFs on a particular residual stream layer of the model that has the highest F1 accuracy across a general dataset, or, if compute does not suffice, we will choose the layer at $2/3$ of the layer depth. Since we are analyzing the model as it trains, in order to ensure consistency with changing model internal representations, we must re-train our SAE and BSF at every checkpoint we analyze. In order to save compute, we start training from the previous checkpoint weights. 
+
+\textbf{Tracking geometry} \\
+At each checkpoint, we geometrically analyze the concepts that our model is learning by projecting the raw activations of the residual stream. We will test popular methods such as PCA, UMAP \citep{mcinnes2018}, and MDS -- each of these methods tells us how the models best encode the concepts, for instance, either linearly or by Euclidean distance. In order to do this, we will maintain held-out datasets at each checkpoint that we will pass through the model. The held-out datasets will be a mixture of the concept at hand and the support data. Something that would be interesting to look out for is whether certain concept manifolds start to form prior to changes in accuracy. 
+
+\textbf{Interventions} \\
+As the model undergoes fine-tuning, we apply each of the interventions listed in the introduction (see Figure~\ref{fig:pipeline}). For reliance shaping, expression shaping, and manifold steering, we utilize the learned representation spaces from SAEs and BSFs to geometrically single out the concepts on which we are to intervene. For changing training data, we alter the examples for the concept that the model sees during training (coverage), when it sees them (scheduling), and we also test adding concept examples at the checkpoint where the manifold starts to form (geometry-aware data injection). For prompt inoculations, we add tokens to the prompt we give that give away the concept. 
+
+From the interventions, we examine how the model's output behavior changes and whether the model still maintains support accuracy. Additionally, at chosen checkpoints, we perform `concept patching', where we swap the concept activations of two different inputs to see if the model actually uses the concept manifolds \citep{geiger2021, zhang2024}. 
+
+\section{Main Ideas}
+
+\textbf{Tracking concept manifolds during training} \\
+We examine how the model learns specific manifolds corresponding to concepts during LoRA fine-tuning. We are primarily interested in the trajectory for which the model's internal representations match the model's behavioral outputs. 
+
+\textbf{SAEs vs BSFs} \\
+Among the representation spaces we examine, we aim to test whether SAEs or BSFs are better tools for capturing the manifolds during training. Additionally, BSFs have only been studied for vision models \citep{fel2026bsf}, so this would prove BSFs' efficacy on language models.
+
+\textbf{Comparing training-time interventions} \\
+We apply the various training-time interventions above to compare how effective they each are at intervening on the model's behavioral outputs towards the desired direction. 
+
+\textbf{Blind manifold identification} \\
+We define a mapping between manifolds and manifold-aware concepts, and LoRA fine-tune the model on the corresponding synthetic datasets. We then give an LLM agent the model's raw activation, SAE, and BSF representation spaces, and ask the LLM to determine which manifold corresponds to which concept. If this works well, then we show that we are able to use agents to accurately define and then intervene on specific concepts that a model learns while training. 
+
+\textbf{Manifold-Forcing (akin to feature forcing from $d_{model}$}) \\
+
+% Embedded bibliography keeps this file self-contained.
+\begingroup
+\fontsize{9.5}{11.2}\selectfont
+\begin{thebibliography}{99}
+\setlength{\itemsep}{2pt}
+\setlength{\parsep}{0pt}
+\setlength{\parskip}{0pt}
+\bibitem[Bengio et~al.(2009)]{bengio2009}
+Bengio, Y., Louradour, J., Collobert, R., and Weston, J. (2009). Curriculum Learning. In \emph{ICML}.
+
+\bibitem[Bergen et~al.(2026)]{bergen2026}
+Bergen, L., Bhalla, U., Baskaran, S., et al. (2026). Anatomy of Post-Training: Using Interpretability to Characterize Data and Shape the Learning Signal. \href{https://arxiv.org/abs/2606.12360}{arXiv:2606.12360}.
+
+\bibitem[Bhalla et~al.(2026)]{bhalla2026}
+Bhalla, U., Fel, T., Rager, C., et al. (2026). Do Sparse Autoencoders Capture Concept Manifolds? \href{https://arxiv.org/abs/2604.28119}{arXiv:2604.28119}.
+
+\bibitem[Bigelow et~al.(2026)]{bigelow2026}
+Bigelow, E., Sarfati, R., Wurgaft, D., Lewis, O., McGrath, T., Merullo, J., Geiger, A., and Lubana, E. S. (2026). Stories in Space: In-Context Learning Trajectories in Conceptual Belief Space. \href{https://arxiv.org/abs/2605.12412}{arXiv:2605.12412}.
+
+\bibitem[Bricken et~al.(2023)]{bricken2023}
+Bricken, T., Templeton, A., Batson, J., et al. (2023). Towards Monosemanticity: Decomposing Language Models With Dictionary Learning. \emph{Transformer Circuits Thread}. \href{https://transformer-circuits.pub/2023/monosemantic-features}{transformer-circuits.pub/2023/monosemantic-features}.
+
+\bibitem[Bussmann et~al.(2024)]{bussmann2024}
+Bussmann, B., Leask, P., and Nanda, N. (2024). BatchTopK Sparse Autoencoders. \href{https://arxiv.org/abs/2412.06410}{arXiv:2412.06410}.
+
+\bibitem[Chen et~al.(2025)]{chen2025}
+Chen, R., Arditi, A., Sleight, H., Evans, O., and Lindsey, J. (2025). Persona Vectors: Monitoring and Controlling Character Traits in Language Models. \href{https://arxiv.org/abs/2507.21509}{arXiv:2507.21509}.
+
+\bibitem[Cunningham et~al.(2023)]{cunningham2023}
+Cunningham, H., Ewart, A., Riggs, L., Huben, R., and Sharkey, L. (2023). Sparse Autoencoders Find Highly Interpretable Features in Language Models. \href{https://arxiv.org/abs/2309.08600}{arXiv:2309.08600}.
+
+\bibitem[Dunefsky et~al.(2024)]{dunefsky2024}
+Dunefsky, J., Chlenski, P., and Nanda, N. (2024). Transcoders Find Interpretable LLM Feature Circuits. In \emph{NeurIPS}. \href{https://arxiv.org/abs/2406.11944}{arXiv:2406.11944}.
+
+\bibitem[Engels et~al.(2025)]{engels2025}
+Engels, J., Michaud, E. J., Liao, I., Gurnee, W., and Tegmark, M. (2025). Not All Language Model Features Are One-Dimensionally Linear. In \emph{ICLR}. \href{https://arxiv.org/abs/2405.14860}{arXiv:2405.14860}.
+
+\bibitem[Fel et~al.(2026a)]{fel2026bsf}
+Fel, T., Kowal, M., Jacobs, M., et al. (2026a). Structuring Sparsity: Block-Sparse Featurizers Capture Visual Concept Manifolds. \href{https://arxiv.org/abs/2606.25234}{arXiv:2606.25234}.
+
+\bibitem[Fel et~al.(2026b)]{fel2026shaping}
+Fel, T., Kowal, M., Feiszli, M., et al. (2026b). Shaping \& Monitoring Models through their Internal Representations. \href{https://arxiv.org/abs/2611.07071}{arXiv:2611.07071}.
+
+\bibitem[Geiger et~al.(2021)]{geiger2021}
+Geiger, A., Lu, H., Icard, T., and Potts, C. (2021). Causal Abstractions of Neural Networks. In \emph{NeurIPS}. \href{https://arxiv.org/abs/2106.02997}{arXiv:2106.02997}.
+
+\bibitem[Hu et~al.(2022)]{hu2022}
+Hu, E. J., Shen, Y., Wallis, P., Allen-Zhu, Z., Li, Y., Wang, S., Wang, L., and Chen, W. (2022). LoRA: Low-Rank Adaptation of Large Language Models. In \emph{ICLR}. \href{https://arxiv.org/abs/2106.09685}{arXiv:2106.09685}.
+
+\bibitem[Kantamneni and Tegmark(2025)]{kantamneni2025}
+Kantamneni, S. and Tegmark, M. (2025). Language Models Use Trigonometry to Do Addition. \href{https://arxiv.org/abs/2502.00873}{arXiv:2502.00873}.
+
+\bibitem[Karkada et~al.(2026)]{karkada2026}
+Karkada, D., Korchinski, D. J., Nava, A., Wyart, M., and Bahri, Y. (2026). Symmetry in language statistics shapes the geometry of model representations. In \emph{ICML}. \href{https://arxiv.org/abs/2602.15029}{arXiv:2602.15029}.
+
+\bibitem[Li et~al.(2023)]{li2023}
+Li, K., Hopkins, A. K., Bau, D., Vi\'{e}gas, F., Pfister, H., and Wattenberg, M. (2023). Emergent World Representations: Exploring a Sequence Model Trained on a Synthetic Task. In \emph{ICLR}. \href{https://arxiv.org/abs/2210.13382}{arXiv:2210.13382}.
+
+\bibitem[McInnes et~al.(2018)]{mcinnes2018}
+McInnes, L., Healy, J., and Melville, J. (2018). UMAP: Uniform Manifold Approximation and Projection for Dimension Reduction. \href{https://arxiv.org/abs/1802.03426}{arXiv:1802.03426}.
+
+\bibitem[Park et~al.(2025)]{park2025}
+Park, C. F., Lee, A., Lubana, E. S., Yang, Y., Okawa, M., Nishi, K., Wattenberg, M., and Tanaka, H. (2025). ICLR: In-Context Learning of Representations. In \emph{ICLR}. \href{https://arxiv.org/abs/2501.00070}{arXiv:2501.00070}.
+
+\bibitem[Prasad et~al.(2026)]{prasad2026}
+Prasad, A. V., Watts, C., Merullo, J., Gala, D., Lewis, O., McGrath, T., and Lubana, E. S. (2026). Features as Rewards: Scalable Supervision for Open-Ended Tasks via Interpretability. \href{https://arxiv.org/abs/2602.10067}{arXiv:2602.10067}.
+
+\bibitem[Qwen Team(2026)]{qwen2026}
+Qwen Team (2026). Qwen3.5: Towards Native Multimodal Agents. Blog post and model card. \href{https://huggingface.co/Qwen/Qwen3.5-0.8B}{huggingface.co/Qwen/Qwen3.5-0.8B}.
+
+\bibitem[Rathi and Radford(2026)]{rathi2026}
+Rathi, N. and Radford, A. (2026). Shaping capabilities with token-level data filtering. \href{https://arxiv.org/abs/2601.21571}{arXiv:2601.21571}.
+
+\bibitem[Shai et~al.(2024)]{shai2024}
+Shai, A. S., Marzen, S. E., Teixeira, L., Oldenziel, A. G., and Riechers, P. M. (2024). Transformers Represent Belief State Geometry in their Residual Stream. In \emph{NeurIPS}. \href{https://arxiv.org/abs/2405.15943}{arXiv:2405.15943}.
+
+\bibitem[Specht et~al.(2026)]{specht2026}
+Specht, T., Krey, E. B., Neukirch, N., and Strodthoff, N. (2026). Beyond Linear Concepts: Discovering and Aligning Non-Linear Concept Manifolds in Large Language Models. \href{https://arxiv.org/abs/2610.01821}{arXiv:2610.01821}.
+
+\bibitem[Tan et~al.(2025)]{tan2025}
+Tan, D., Woodruff, A., Warncke, N., Jose, A., Rich\'{e}, M., Africa, D. D., and Taylor, M. (2025). Inoculation Prompting: Eliciting traits from LLMs during training can suppress them at test-time. \href{https://arxiv.org/abs/2510.04340}{arXiv:2510.04340}.
+
+\bibitem[Tang et~al.(2026)]{tang2026}
+Tang, Y., Saini, H., Jha, S., Chen, H., Duan, X., and Liu, D. (2026). Capsule Lens: Locating and Tracking Concept Geometry in Model Representations. \href{https://arxiv.org/abs/2609.05575}{arXiv:2609.05575}.
+
+\bibitem[Wichers et~al.(2025)]{wichers2025}
+Wichers, N., Ebtekar, A., Azarbal, A., et al. (2025). Inoculation Prompting: Instructing LLMs to misbehave at train-time improves test-time alignment. \href{https://arxiv.org/abs/2510.05024}{arXiv:2510.05024}.
+
+\bibitem[Wurgaft et~al.(2026)]{wurgaft2026}
+Wurgaft, D., Rager, C., Kowal, M., et al. (2026). Manifold Steering Reveals the Shared Geometry of Neural Network Representation and Behavior. \href{https://arxiv.org/abs/2605.05115}{arXiv:2605.05115}.
+
+\bibitem[Zhang and Nanda(2024)]{zhang2024}
+Zhang, F. and Nanda, N. (2024). Towards Best Practices of Activation Patching in Language Models: Metrics and Methods. In \emph{ICLR}. \href{https://arxiv.org/abs/2309.16042}{arXiv:2309.16042}.
+
+% Not cited in the text at the moment (uncomment the entry if you cite it again):
+% \bibitem[Tinarrage(2022)]{tinarrage2022}
+% Tinarrage, R. (2022). Computing persistent Stiefel-Whitney classes of line bundles. \emph{Journal of Applied and Computational Topology}, 6(1):65--125. arXiv:2005.12543.
+% \bibitem[Yang et~al.(2025)]{yang2025}
+% Yang, A., Li, A., Yang, B., et al. (2025). Qwen3 Technical Report. arXiv:2505.09388.
+
+\end{thebibliography}
+\endgroup
+\end{document}
+dri
