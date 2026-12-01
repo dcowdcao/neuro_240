@@ -42,10 +42,11 @@ def test_the_rerun_grid_expands_and_gates_the_main_runs_on_the_selected_learning
     assert len(main) == 8 and {r["config"]["num_steps"] for r in main} == {20000}
     assert all(r["config"]["held_out_set"] == "prereg13_85pct_trained" for r in runs.values())
     assert all(r["config"]["weight_decay"] == 0.1 for r in runs.values())
+    # the committed selection (lr_sweep, 2026-12-01) resolves into the main runs
+    assert {r["config"]["learning_rate"] for r in plan_modular_launch(grid, False, "main__*")} == {3e-4, 3e-5}
+    grid["selected_learning_rates"] = {"lora16": None, "full": None}
     with pytest.raises(SystemExit):
-        plan_modular_launch(grid, False, "main__*")  # learning rates not selected yet
-    grid["selected_learning_rates"] = {"lora16": 1e-3, "full": 3e-5}
-    assert {r["config"]["learning_rate"] for r in plan_modular_launch(grid, False, "main__*")} == {1e-3, 3e-5}
+        plan_modular_launch(grid, False, "main__*")  # unselected learning rates still block a launch
 
 
 def test_prereg04s_grid_is_unchanged():

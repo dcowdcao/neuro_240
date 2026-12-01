@@ -60,8 +60,8 @@ methods:
   full:          {method: full, lora_rank: null, learning_rate: selected}
 
 selected_learning_rates:   # filled from the lr_sweep by scripts/select_modular_rerun_learning_rates.py, then committed
-  lora16: null
-  full: null
+  lora16: 3.0e-4   # SELECTED 2026-12-01: trained val EM 1.000, held-out val EM 0.308 at step 5,000
+  full: 3.0e-5     # SELECTED 2026-12-01: trained val EM 1.000, held-out val EM 0.383 at step 5,000
 
 phases:
   lr_sweep:
