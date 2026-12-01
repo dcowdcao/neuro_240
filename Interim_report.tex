@@ -101,7 +101,7 @@ GPT-2 only releases its final weights, so it cannot tell us when its calendar ci
 \centering
 \captionsetup{font=normalsize,labelfont=md}
 \includegraphics[width=\linewidth]{figures/interim_report/pythia_month_circle_formation.pdf}
-\caption{\textbf{In Pythia-160M, the month circle forms long before the model can use it.} \textbf{(a)} The 12 month centroids at layer 7 at three pretraining checkpoints (top-2 PCA), with consecutive months joined. \textbf{(b)} Cyclic RSA of the months and accuracy at continuing a sequence of months over the 154 checkpoints. The circle appears by step 1,000, while accuracy first reaches 0.90 at step 10,000 and is still unstable for a while after. \textbf{(c)} Cyclic minus linear RSA for the months, the days of the week, and number words (an ordered but non-cyclic control). After the first 1,000 steps, only the months stay above zero for most of training.}
+\caption{\textbf{In Pythia-160M, the month circle forms long before the model can use it.} \textbf{(a)} The 12 month centroids at layer 7 at three pretraining checkpoints (top-2 PCA), with consecutive months joined. \textbf{(b)} Cyclic RSA of the months and accuracy at continuing a sequence of months over the 154 checkpoints. The circle appears by step 1,000, while accuracy first reaches 0.90 at step 10,000 and is still unstable for a while after.}
 \label{fig:pythia}
 \end{figure}
 

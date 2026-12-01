@@ -8,8 +8,6 @@ Panel A reads results/manifold_trajectories/pythia_160m_pretraining_calendar_cir
 Panel B reads results/pythia_160m_pretraining_calendar_circles/geometry_metrics_by_checkpoint.jsonl
     (concepts.months.sites.L7.rho_cyclic) and behaviour_by_checkpoint.jsonl
     (concepts.months.sequence_continuation.exact_match).
-Panel C reads geometry_metrics_by_checkpoint.jsonl (concepts.<concept>.sites.L7.rho_cyclic - rho_linear) for months,
-    days_of_week and number_words.
 
 Writes figures/interim_report/pythia_month_circle_formation.pdf and .png.
 """
@@ -25,7 +23,6 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))
 import interim_figure_style as style  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
-from matplotlib.lines import Line2D  # noqa: E402
 
 RESULTS_DIRECTORY = style.REPOSITORY_ROOT / "results"
 METRICS_DIRECTORY = RESULTS_DIRECTORY / "pythia_160m_pretraining_calendar_circles"
@@ -70,9 +67,9 @@ def main() -> None:
         [behaviour_by_step[step]["concepts"]["months"]["sequence_continuation"]["exact_match"] for step in steps])
     first_accurate_step = steps[int(np.argmax(month_continuation_accuracy >= ACCURACY_THRESHOLD))]
 
-    figure = plt.figure(figsize=(style.TEXT_WIDTH_INCHES, 2.15))
-    outer_grid = figure.add_gridspec(1, 3, width_ratios=[1.45, 1.0, 1.0], wspace=0.30,
-                                     left=0.01, right=0.995, top=0.80, bottom=0.19)
+    figure = plt.figure(figsize=(style.TEXT_WIDTH_INCHES, 2.3))
+    outer_grid = figure.add_gridspec(1, 2, width_ratios=[1.75, 1.0], wspace=0.16,
+                                     left=0.01, right=0.995, top=0.84, bottom=0.15)
 
     # ---- Panel A: month centroids in their own top-2 PCA plane at three checkpoints.
     with open(MONTH_TRAJECTORY_PATH) as handle:
@@ -128,23 +125,6 @@ def main() -> None:
     axis.set_ylabel("months: RSA or accuracy")
     axis.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=1, borderaxespad=0.2, labelspacing=0.2)
     style.panel_label(axis, "B", x_offset=-0.2, y_offset=1.06)
-
-    # ---- Panel C: cyclic minus linear RSA for the three concepts.
-    axis = figure.add_subplot(outer_grid[2])
-    axis.axhline(0.0, color="#555555", linewidth=0.6, zorder=1)
-    for concept, color in CONCEPT_COLORS.items():
-        axis.plot(steps, site_metric(concept, "rho_cyclic") - site_metric(concept, "rho_linear"), color=color,
-                  zorder=3 if concept == "months" else 2)
-    format_step_axis(axis)
-    axis.set_ylim(-0.45, 0.45)
-    axis.set_ylabel(r"cyclic $-$ linear RSA")
-    axis.text(0.03, 0.97, "circle fits better", transform=axis.transAxes, fontsize=4.8, color="#555555", va="top")
-    axis.text(0.03, 0.03, "line fits better", transform=axis.transAxes, fontsize=4.8, color="#555555", va="bottom")
-    legend_handles = [Line2D([], [], color=color, label=CONCEPT_LABELS[concept])
-                      for concept, color in CONCEPT_COLORS.items()]
-    axis.legend(handles=legend_handles, loc="lower right", bbox_to_anchor=(1.03, 1.0), ncol=2, borderaxespad=0.2,
-                labelspacing=0.2, columnspacing=0.8, handlelength=1.4)
-    style.panel_label(axis, "C", x_offset=-0.2, y_offset=1.06)
 
     print("saved", style.save_figure(figure, "pythia_month_circle_formation"))
     for check_step in [512, 1000, 2000, 3000, 10000, 143000]:
