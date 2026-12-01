@@ -43,33 +43,107 @@
 
 \section{Results}
 
-Link to Claude artifact for dynamic figures: https://claude.ai/artifact/6ngbymfyUjb5fyaBZH85Me
+We were generously given \$250 in compute from AIST to use on safety and interpretability research, and we ran all of our GPU experiments on A100s through Modal. Since many of our results are trajectories over checkpoints, dynamic versions of our figures (every run at every checkpoint, in PCA, MDS, and UMAP) are available at \url{https://claude.ai/artifact/6ngbymfyUjb5fyaBZH85Me}.
 
-We received a generous 250 dollars in compute from AIST to use on safety and interp research. We ran stuff on A100s using Modal and Modal containers. 
+\textbf{Models and training} \\
+Since our proposal, we switched from Qwen3.5-0.8B to GPT-2 small (124M parameters), because Engels et al. already report calendar circles in it, and because it is small enough that we can also afford full fine-tuning as a comparison against LoRA. We apply LoRA at ranks 4, 16, and 64 (with $\alpha = 2r$) to the attention and MLP weights of all 12 blocks, and train with AdamW on the answer token only. As in our proposal, every batch also contains support data (WikiText-2, with an equally weighted language modeling loss) so that the model does not degenerate. Unless noted otherwise, we use 3 seeds per condition, and we analyze the residual stream after layer 7 (of 12), which we fixed before running any fine-tuning.
+
+\textbf{SAEs and BSFs} \\
+We train BatchTopK SAEs with 6,144 latents ($8\times$ the residual width of 768) and Vanilla BSFs with 2,048 blocks of dimension 3, so that both dictionaries have the same total size, and we match the number of active dimensions per token between the two (48 or 96). Both are trained on layer-7 activations from OpenWebText -- 30M tokens for the base model, and 5M tokens at each later checkpoint, where we start from earlier weights to save compute, as planned in our proposal.
+
+\textbf{Measuring geometry} \\
+All of our geometry metrics are computed in the full activation space rather than in a 2D projection. For circular concepts, we use cyclic RSA: we average the activations at the concept token over 24 prompt templates to get one centroid per value (for instance, 12 months), and take the Spearman correlation between the pairwise distances of the centroids and the distances around the circle. Note that a line also scores well on this, so we always compare against linear RSA (the same correlation against distances along a line). For the boards, we take the same correlation between the distances of the 64 square representations and the number of moves between the squares on the board.
 
 \subsection{LoRA (and full fine-tuning) can effectively re-shape concept geometries}
 
-- Raw activations first... \\
-- GPT-2 months counterfactual, how much the 2 months move or cross each other + include figure, cyclic RSA as a metric \\
-- Mod 13 on gpt 2 small, also cyclic RSA, show figure \\
+\textbf{Raw activations first} \\
+Before any fine-tuning, we check that the concept geometry we want to re-shape is actually there. In the raw layer-7 activations of GPT-2 small, the 12 months and the 7 days of the week both lie on a circle (cyclic RSA of 0.73 and 0.79, both above linear RSA), and a linear probe recovers the angle of a held-out month to within $9^\circ$. Interestingly, GPT-2 cannot use this circle: on questions like `Two months after March is', it answers correctly only 0.2\% of the time.
+
+\textbf{Counterfactual calendar} \\
+We then fine-tune GPT-2 on a calendar where April and August are swapped (so that `One month after March is August'), using 4,608 statements of the form `$N$ months after/before $X$ is $Y$' with $N \in \{1, 2\}$, and we test on sentence wordings that the model never sees during training. As controls, we fine-tune on the real calendar and on unrelated facts. All four methods learn the swapped calendar (96--99\% held-out accuracy; Figure~\ref{fig:calendar}d). To measure how much the geometry moves, we fit the month circle on the base model and ask how far April and August travel toward each other's original positions (0 means no movement, 1 means they trade places). It turns out that the two months move 19--45\% of the way in every run (21--35\% averaged over seeds), compared to less than 1\% in the controls (Figure~\ref{fig:calendar}a,b). However, they never cross each other: none of our 12 runs fully swaps April and August. Only when we swap two neighboring months instead (July and August, which start $29^\circ$ apart) do the two months cross, in all 12 runs. Fine-tuning also bends the rest of the circle, as the cyclic RSA over all 12 months falls from 0.73 to 0.24--0.52 (Figure~\ref{fig:calendar}c). Note that this does not happen for every concept -- when we swap Tuesday and Friday, the model reaches 99--100\% accuracy but the two days do not move toward each other at all. Finally, when we save checkpoints every 10 steps, the geometry and the accuracy both start to change within the first 30--90 steps, and neither consistently comes first.
+
+\begin{figure}[h!]
+\centering
+\captionsetup{font=normalsize,labelfont=md}
+\includegraphics[width=\linewidth]{figures/interim_report/calendar_swap_gpt2.pdf}
+\caption{\textbf{Fine-tuning on a swapped calendar moves April and August part of the way.} \textbf{(a)} The 12 month centroids at layer 7 of GPT-2 small before (hollow) and after (filled) LoRA-64 fine-tuning on the April--August swap, in the top-2 PCA of each checkpoint; April and August are pulled out of the ring. \textbf{(b)} Swap score $S$ (the fraction of the way that April and August move toward each other's original positions, measured in the month circle of the base model) for each method and for the real-calendar control. \textbf{(c)} Cyclic RSA of all 12 months drops after swap training but not after control training. \textbf{(d)} Held-out accuracy on calendar questions; the base model is near 0, and every fine-tuned model is near 1. Bars are means and dots are individual runs (3 seeds per method, 6 control runs).}
+\label{fig:calendar}
+\end{figure}
+
+\textbf{Addition mod 13} \\
+The calendar only shows that fine-tuning can move a circle that already exists. To test whether fine-tuning can build a new one, we fine-tune GPT-2 on addition mod 13 (`What is 9 + 7 mod 13? A: 3'), since GPT-2 places the numbers 0--12 on a line and modular addition should need a ring where 12 sits next to 0. We train on 119 of the 169 sums and hold out the other 50, across 20 runs (LoRA ranks 4, 16, and 64 and full fine-tuning, plus plain addition and a scrambled answer table as controls), each for 3,000 steps. Here, fine-tuning does not re-shape the geometry. The model memorizes the sums it trains on (99.5--100\% within about 300 steps) but answers only 16--27\% of the held-out sums, and the numbers stay on a line at all 46 checkpoints of every run: the cyclic RSA (0.44--0.60) never passes the linear RSA (0.63--0.77) (Figure~\ref{fig:mod13}).
+
+\begin{figure}[h!]
+\centering
+\captionsetup{font=normalsize,labelfont=md}
+\includegraphics[width=\linewidth]{figures/interim_report/mod13_no_ring_gpt2.pdf}
+\caption{\textbf{Fine-tuning on addition mod 13 does not build a ring.} \textbf{(a)} Accuracy over training for the 12 mod-13 runs (LoRA ranks 4, 16, 64 and full fine-tuning, 3 seeds each). The model memorizes the sums it is trained on, but stays near chance on the held-out sums. \textbf{(b)} Ring correlation (cyclic RSA) and line correlation (linear RSA) of the 13 number centroids at layer 7; the line fits better than the ring in every run at every checkpoint. Lines are means and bands are the range over runs. \textbf{(c)} The number centroids after 3,000 steps of full fine-tuning (top-2 PCA) still form an open line, with 0 and 12 at opposite ends.}
+\label{fig:mod13}
+\end{figure}
 
 \subsection{We can also train models from scratch to learn concept geometries}
 
-- Board on both new small model + Gpt 2 small, full dim RSA as a metric, show figures with many panels \\
-- Pythia 160M training from scratch (significance: we show this for even a large model training from scratch), cyclic RSA, show figures \\
+\textbf{Boards} \\
+For the manifold-aware concepts, we use an $8 \times 8$ board whose edges are glued into a flat grid, cylinder, M\"{o}bius strip, torus, or Klein bottle (we dropped the sphere, since gluing the edges of a square does not give one). Each square gets a random token, and the model only ever sees random walks of 32 moves (`square, direction, square, \dots'), never the board itself. We train a 2-layer transformer ($d_{model} = 128$, about 420K parameters) from scratch for 20,000 steps on each board with 3 seeds, and we hold out 8 moves per board that never appear in training. Our first attempt failed in an informative way: when every square of the walk is shown, the models reach 100\% accuracy on the moves they have seen, but simply memorize them, without forming a map and without inferring any of the held-out moves on the glued boards. So instead, we hide half of the squares in each walk, which forces the model to keep track of where it is. With this change, the square embeddings organize into a map of the board (Figure~\ref{fig:boards}a): the RSA against the model's own board rises to 0.90--0.98 on the flat grid and the torus, and the models infer 47 of 48 held-out moves away from the glued edges. We then fine-tune pretrained GPT-2 small on the same walks, with LoRA rank 16 and with full fine-tuning (64 new tokens for the squares, 3,000 steps, 1 seed each), and find the same maps at layer 7. In both cases, however, the twisted boards are not learned. The M\"{o}bius strip and the Klein bottle are represented like their untwisted counterparts (the cylinder and the torus), which fit their activations better than their own boards do (Figure~\ref{fig:boards}b--d).
+
+\begin{figure}[h!]
+\centering
+\captionsetup{font=normalsize,labelfont=md}
+\includegraphics[width=\linewidth]{figures/interim_report/board_maps_scratch_and_gpt2.pdf}
+\caption{\textbf{Models learn maps of the flat, cylinder, and torus boards, but not of the twisted ones.} \textbf{(a)} The 64 square embeddings of the small models trained from scratch with half of the squares hidden (top-2 PCA, seed 0), colored by board column, with gray lines joining neighboring squares. \textbf{(b)} RSA between the square representations and the model's own board, for the small models with every square shown (dense) and with half hidden (map forcing), and for GPT-2 small with LoRA-16 and full fine-tuning. The small models are measured at the embedding and GPT-2 at layer 7. \textbf{(c)} Margin of the model's own board over the best of the other four boards; it is negative for the M\"{o}bius strip and the Klein bottle, i.e., another board fits better. \textbf{(d)} Fraction of the 8 held-out moves that each model infers. Bars are means and dots are seeds.}
+\label{fig:boards}
+\end{figure}
+
+\textbf{Pythia-160M} \\
+GPT-2 only releases its final weights, so it cannot tell us when its calendar circle formed. Pythia-160M has the same shape as GPT-2 small and releases 154 checkpoints from one pretraining run, starting at initialization. The significance here is that we can watch the same circle form in a full language model that is trained from scratch on natural text, rather than in one of our toy models. At layer 7, the month circle appears by step 1,000 of 143,000 (cyclic RSA rises from 0.04 at step 512 to 0.37 at step 1,000 and 0.77 at the end), long before the model can do anything with it: its accuracy at continuing `January, February, March,' is 0\% through step 3,000 and first reaches 90\% at step 10,000 (Figure~\ref{fig:pythia}). The days of the week, on the other hand, never settle into a circle (a line fits them better at almost every checkpoint), and neither do the number words that we use as a control.
+
+\begin{figure}[h!]
+\centering
+\captionsetup{font=normalsize,labelfont=md}
+\includegraphics[width=\linewidth]{figures/interim_report/pythia_month_circle_formation.pdf}
+\caption{\textbf{In Pythia-160M, the month circle forms long before the model can use it.} \textbf{(a)} The 12 month centroids at layer 7 at three pretraining checkpoints (top-2 PCA), with consecutive months joined. \textbf{(b)} Cyclic RSA of the months and accuracy at continuing a sequence of months over the 154 checkpoints. The circle appears by step 1,000, while accuracy first reaches 0.90 at step 10,000 and is still unstable for a while after. \textbf{(c)} Cyclic minus linear RSA for the months, the days of the week, and number words (an ordered but non-cyclic control). After the first 1,000 steps, only the months stay above zero for most of training.}
+\label{fig:pythia}
+\end{figure}
 
 \subsection{SAEs and BSFs sparsely track concept geometry (but no better than raw activations)}
 
+\begin{figure}[h!]
+\centering
+\captionsetup{font=normalsize,labelfont=md}
+\includegraphics[width=\linewidth]{figures/interim_report/sae_bsf_track_geometry.pdf}
+\caption{\textbf{SAEs and BSFs follow the raw geometry but do not isolate the months.} \textbf{(a)} Share of the variance of the 12 month centroids of GPT-2 small that is captured by the best $n$ units of each featurizer (mean and range over 3 seeds). Neither reaches 90\% within 64 units, whereas PCA on the raw centroids needs 8 dimensions. \textbf{(b)} Swap score measured in featurizer space against the swap score in the raw activations, over 22 fine-tuning checkpoints. \textbf{(c)} Cyclic RSA of the months across the pretraining checkpoints of Pythia-160M, in the raw activations and rebuilt from the units that each featurizer uses for the months. \textbf{(d)} Number of the 84 densely saved fine-tuning checkpoints at which the month circle is present in each space (1 seed).}
+\label{fig:featurizers}
+\end{figure}
+
+Both featurizers are sparse by construction, as each activation is encoded with 48 or 96 active dimensions out of 6,144. The question is whether this sparsity singles out the concept. To test this, we rebuild the month centroids from only the units that each featurizer uses for the months, and run the same metrics as for the raw activations. Both featurizers follow the raw geometry closely. Over 22 fine-tuning checkpoints, the movement of April and August measured in featurizer space correlates at 0.99 (SAE) and 0.98 (BSF) with the movement in the raw activations (Figure~\ref{fig:featurizers}b), and across Pythia's pretraining, the SAE shows the month circle at the same checkpoint as the raw activations (Figure~\ref{fig:featurizers}c). When we look every 10 steps, the BSF is the more faithful of the two, as it sees the swap begin at the same checkpoint as the raw activations in 4 of 4 runs and keeps the month circle at all 84 checkpoints, whereas the SAE loses it at 13 of them (Figure~\ref{fig:featurizers}d; note that this comparison uses a single seed).
+
+However, neither featurizer isolates the concept. Even the best 64 units hold only about 80\% of the variance of the months (0.81--0.84 for the SAE and 0.77--0.78 for the BSF over 3 seeds), while PCA on the raw month centroids reaches 90\% in just 8 dimensions (Figure~\ref{fig:featurizers}a). We also find that capturing a concept compactly and preserving its shape are two different things. A public GPT-2 SAE captures the months in only 12 units, but these are one detector per month, and the circle is lost. On the boards, the BSF needs fewer units than the SAE to capture the map in all 15 models, but it sees the map form later than the SAE does. So far, then, the SAEs and BSFs tell us nothing about the geometry that the raw activations do not already show.
+
 \section{Key Findings}
 
-- accuracy and geometry are not as related as we may think (they come apart)\\
-- for pre-training pythia 160M, geometry comes long before accuracy\\
-- for lora and fine-tuning for the gpt-2 control, accuracy rises considerably but circle geometry stays and does not really change. \\
--for the gpt-2 calendar fine-tuning raises accuracy but doesnt change the circle; gpt-2 already has the calendar circle but can't answer calendar questions. \\
-- fine-tuning mainly reuses exisitng geometry rather than building new geometry, and the model struggles more on complex board geometries i.e. mobius strip and klein bottle because  \\
--BSFs should win on subspace-like concepts, but months are feature-like \\
-- LoRA moves the geometry more than full fine-tuning with the same accuracy. 
-- More Seeds (much of current results rely on 1 or like 3 seeds due to compute constraints). 
+\textbf{Accuracy and geometry are not as related as we may think} \\
+Across our experiments, the two come apart in both directions. A model can have the geometry of a concept without being able to use it, and it can learn a behavior to near-perfect accuracy without building the geometry we would expect behind it.
+
+\textbf{In pretraining, geometry comes long before accuracy} \\
+In Pythia-160M, the month circle is present by step 1,000, while the model first continues a sequence of months at step 10,000, and only does so reliably from step 56,000.
+
+\textbf{In the fine-tuning control, accuracy rises considerably but the circle does not change} \\
+When we fine-tune GPT-2 on the real calendar, with LoRA or with full fine-tuning, accuracy on calendar questions goes from 0.2\% to 98--100\%, yet the months stay where they were on the circle (less than 1\% movement).
+
+\textbf{GPT-2 already has the calendar circle but cannot answer calendar questions} \\
+This is the other side of the same finding. The circle is already there after pretraining, and fine-tuning teaches the model to answer calendar questions without needing to change it.
+
+\textbf{Fine-tuning mainly reuses existing geometry rather than building new geometry} \\
+Fine-tuning moves the month circle only part of the way toward the swapped calendar, and it does not build a ring for mod 13 at all, where the model memorizes instead. The exception is when memorizing is not enough: on the boards with hidden squares, both the small models and GPT-2 do build a map. The models also struggle more on the more complex board geometries, i.e., the M\"{o}bius strip and the Klein bottle. We suspect that this is because the twist only shows up in the few moves that cross the flipped edge, so the model learns those crossings one at a time rather than as a rule, but we have not tested this yet.
+
+\textbf{BSFs should win on subspace-like concepts, but months are feature-like} \\
+We expected BSFs to capture the month circle better than SAEs, and they do not. Our hypothesis is that 12 months are few enough to each get their own detector, which is what SAEs are good at, and that BSFs should help more for concepts with many values along a continuous manifold. The boards are our first test of this, and the result is mixed (fewer units for the BSF, but later tracking).
+
+\textbf{LoRA moves the geometry more than full fine-tuning with the same accuracy} \\
+On the swapped calendar, LoRA moves April and August 26--35\% of the way and full fine-tuning 21\%, with both at 96--99\% accuracy. This is the opposite of what we expected, since full fine-tuning can change every weight.
+
+\textbf{More seeds} \\
+Much of our current results rely on 1 or 3 seeds due to compute constraints (1 seed for the GPT-2 boards and for most of the SAE and BSF comparisons, and a single pretraining run for Pythia), so we treat the comparisons above as preliminary until we add more.
 
 
 %:thumbs up:$
