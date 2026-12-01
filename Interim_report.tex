@@ -1,0 +1,111 @@
+% Standalone source: references are embedded below; no .bib file is needed.
+% Compile with pdfLaTeX (two passes for citations), XeLaTeX, or LuaLaTeX.
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathptmx}
+\usepackage[left=0.72in,right=0.72in,top=0.62in,bottom=0.60in,footskip=0.30in]{geometry}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage[font=small,labelfont=bf,skip=4pt]{caption}
+\usepackage[round]{natbib}
+\usepackage[colorlinks=true,linkcolor=citeblue,citecolor=citeblue,urlcolor=citeblue]{hyperref}
+\definecolor{citeblue}{HTML}{214F75}
+\hypersetup{pdftitle={Tracking and Shaping Concept Manifolds During Training Using SAEs and BSFs},pdfsubject={Research proposal}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\intextsep}{6pt}
+\setlength{\textfloatsep}{8pt}
+\titleformat{\section}{\normalfont\fontsize{11.5}{13}\selectfont\bfseries}{\thesection}{0.5em}{}
+\titlespacing*{\section}{0pt}{5pt}{4pt}
+\widowpenalty=10000
+\clubpenalty=10000
+\emergencystretch=1em
+\pagestyle{plain}
+
+\begin{document}
+\fontsize{11}{13}\selectfont
+\begin{center}
+  {\fontsize{16}{18}\selectfont\bfseries Tracking and Shaping Concept Manifolds During Training \\[4pt] } \vspace{0.5cm}
+  {\fontsize{11.5}{13}\selectfont David Cao \quad and \quad Sophie Chen}\\[3pt]
+  {\fontsize{10}{12}\selectfont Interim Report November 2026}\\[4pt]
+  \rule{\linewidth}{0.4pt}
+\end{center}
+\vspace{-6pt}
+
+
+%%%% RESULTS %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Background}
+
+\section{Results}
+
+Link to Claude artifact for dynamic figures: https://claude.ai/artifact/6ngbymfyUjb5fyaBZH85Me
+
+We received a generous 250 dollars in compute from AIST to use on safety and interp research. We ran stuff on A100s using Modal and Modal containers. 
+
+\subsection{LoRA (and full fine-tuning) can effectively re-shape concept geometries}
+
+- Raw activations first... \\
+- GPT-2 months counterfactual, how much the 2 months move or cross each other + include figure, cyclic RSA as a metric \\
+- Mod 13 on gpt 2 small, also cyclic RSA, show figure \\
+
+\subsection{We can also train models from scratch to learn concept geometries}
+
+- Board on both new small model + Gpt 2 small, full dim RSA as a metric, show figures with many panels \\
+- Pythia 160M training from scratch (significance: we show this for even a large model training from scratch), cyclic RSA, show figures \\
+
+\subsection{SAEs and BSFs sparsely track concept geometry (but no better than raw activations)}
+
+\section{Key Findings}
+
+- accuracy and geometry are not as related as we may think (they come apart)\\
+- for pre-training pythia 160M, geometry comes long before accuracy\\
+- for lora and fine-tuning for the gpt-2 control, accuracy rises considerably but circle geometry stays and does not really change. \\
+-for the gpt-2 calendar fine-tuning raises accuracy but doesnt change the circle; gpt-2 already has the calendar circle but can't answer calendar questions. \\
+- fine-tuning mainly reuses exisitng geometry rather than building new geometry, and the model struggles more on complex board geometries i.e. mobius strip and klein bottle because  \\
+-BSFs should win on subspace-like concepts, but months are feature-like \\
+- LoRA moves the geometry more than full fine-tuning with the same accuracy. 
+- More Seeds (much of current results rely on 1 or like 3 seeds due to compute constraints). 
+
+
+%:thumbs up:$
+%maybe can bring up some stuff from here:
+%\paragraph{2. Robustness of our main results.}
+%Several current results rest on a single seed or a single featurizer (the board LoRA comparison, the
+%SAE/BSF comparisons, and Pythia formation timing). Before drawing final conclusions, we will add seeds for
+%the results we plan to report, and replace the in-sample circle-plane estimate in our gate analysis with a
+%cross-fitted one (fit on one set of prompt templates, measured on another).
+
+\section{Next Steps}
+
+Our remaining work focuses testing out training-time interventions, making our results more robust, and on addressing questions that were raised by our results.
+
+\paragraph{1. Training-time interventions}
+To test whether LoRA can change a model's internal geometry, we fine-tuned GPT-2 small on a fake calendar with April and August swapped, and evaluated whether the two months moved on GPT-2's internal month circle, and we found that fine-tuning moves the month circle as April and August moved 19--45\% of the way toward each other's positions more than negative controls, with LoRA moving them at least as much as full fine-tuning which gave us a measurable geometric change to intervene on. 
+
+Next we'll apply interventions from our proposal to this setup and use LoRA rank 16 on the April--August swap. This includes expression and reliance shaping, data injection, inoculation, and activation steering. Each intervention needs directions from concept, so we will take them from raw activations, the SAE, and the BSF, and we'll vary the checkpoints where the intervention begins. For each one, we'll measure how it affects the change in geometry, and if the model still learns the swapped calendar. Finally before fine-tuning, GPT-2 represents months as circles but can't answer basic calendar questions so we aren't sure whether the circle affects the answers at all. Thus, we'll test this by patching activations along the circle following Engels et al.
+
+
+
+\paragraph{2. Why the swap is partial, and why days do not move.}
+No run produced a full April--August swap (no order flip), while the adjacent July--August swap flipped
+order in all 12 fine-tuned runs and none of the 12 controls. Days of the week showed no geometric change
+despite perfect behavioral learning. We will test whether swap distance, the number of swapped pairs, or
+training length determines how far the geometry moves, and why some concepts' geometry is harder to
+change than others.
+
+\paragraph{4. Twisted boards.}
+Models trained on Möbius and Klein boards represent them like their untwisted counterparts (cylinder and
+torus), both when trained from scratch and when fine-tuning GPT-2. We will test whether this is a data
+limitation, using walks that make the twist observable (more seam crossings, direction labels that stay
+consistent across the twisted edge), or a limitation of the model.
+
+\paragraph{5. SAE versus BSF across training.}
+We will rerun the checkpoint-by-checkpoint SAE/BSF comparisons with our improved featurizer training
+settings, to test whether BSFs track concept-manifold changes more faithfully than SAEs.
+
+\end{document}
