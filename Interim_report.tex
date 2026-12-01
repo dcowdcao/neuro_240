@@ -90,7 +90,7 @@ For the manifold-aware concepts, we use an $8 \times 8$ board whose edges are gl
 \centering
 \captionsetup{font=normalsize,labelfont=md}
 \includegraphics[width=\linewidth]{figures/interim_report/board_maps_scratch_and_gpt2.pdf}
-\caption{\textbf{Models learn maps of the flat, cylinder, and torus boards, but not of the twisted ones.} \textbf{(a)} The 64 square embeddings of the small models trained from scratch with half of the squares hidden (top-2 PCA, seed 0), colored by board column, with gray lines joining neighboring squares. \textbf{(b)} RSA between the square representations and the model's own board, for the small models with every square shown (dense) and with half hidden (map forcing), and for GPT-2 small with LoRA-16 and full fine-tuning. The small models are measured at the embedding and GPT-2 at layer 7. \textbf{(c)} Fraction of the 8 held-out moves that each model infers. Bars are means and dots are seeds.}
+\caption{\textbf{Models learn maps of the flat, cylinder, and torus boards, but not of the twisted ones.} \textbf{(a)} The 64 square embeddings of the small models trained from scratch with half of the squares hidden (top-2 PCA, seed 0), colored by board column, with gray lines joining neighboring squares. \textbf{(b)} RSA between the square representations and the model's own board, for the small models trained from scratch and for GPT-2 small with LoRA-16 and full fine-tuning. The small models are measured at the embedding and GPT-2 at layer 7. \textbf{(c)} Fraction of the 8 held-out moves that each model infers. Bars are means and dots are seeds.}
 \label{fig:boards}
 \end{figure}
 

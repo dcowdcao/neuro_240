@@ -34,10 +34,11 @@ BOARD_SIZE = 8
 NUM_HELD_OUT_MOVES = 8
 EMBEDDING_KEY = "blocks.0.hook_resid_pre|pca"
 
-CONDITIONS = ["scratch_dense", "scratch_map_forcing", "gpt2_lora16", "gpt2_full"]
+# The dense-walk models (results/board_walk_experiment_8x8) are loaded but not plotted: map forcing is the default.
+CONDITIONS = ["scratch_map_forcing", "gpt2_lora16", "gpt2_full"]
 CONDITION_LABELS = {
     "scratch_dense": "scratch, dense (n=3 seeds)",
-    "scratch_map_forcing": "scratch, map forcing (n=3 seeds)",
+    "scratch_map_forcing": "from scratch (n=3 seeds)",
     "gpt2_lora16": "GPT-2 LoRA-16 (n=1)",
     "gpt2_full": "GPT-2 full FT (n=1)",
 }
@@ -77,7 +78,7 @@ def collect_all_metrics() -> dict:
         "scratch_dense": RESULTS / "board_walk_experiment_8x8" / "preregistered_summary" / "per_model",
         "scratch_map_forcing": RESULTS / "board_map_forcing_8x8" / "preregistered_summary" / "per_model",
     }
-    metrics = {condition: {} for condition in CONDITIONS}
+    metrics = {condition: {} for condition in [*scratch_directories, *CONDITIONS]}
     for topology in TOPOLOGY_ORDER:
         for condition, directory in scratch_directories.items():
             metrics[condition][topology] = [
@@ -154,7 +155,7 @@ def main() -> None:
         if topology_index == 0:
             style.panel_label(axis, "A", x_offset=-0.12, y_offset=1.03)
             axis.set_ylabel("PC 2")
-            axis.text(0.5, 1.03, "from scratch, map forcing, seed 0: 64 square representations (embedding, top-2 PCA)",
+            axis.text(0.5, 1.03, "from scratch, seed 0: 64 square representations (embedding, top-2 PCA)",
                       transform=axis.transAxes, ha="left", va="bottom", fontsize=5.5, color="#555555")
     print("panel A final checkpoint step:", final_step)
     colorbar_axis = figure.add_axes([0.945, 0.60, 0.008, 0.26])
@@ -178,7 +179,7 @@ def main() -> None:
     style.panel_label(axis_held_out, "C", x_offset=-0.13, y_offset=1.04)
 
     handles, labels = axis_rho.get_legend_handles_labels()
-    figure.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.53, 0.405), ncol=4, handlelength=1.2,
+    figure.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.53, 0.405), ncol=3, handlelength=1.2,
                   columnspacing=1.6)
 
     print("saved", style.save_figure(figure, "board_maps_scratch_and_gpt2"))
