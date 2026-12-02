@@ -63,6 +63,9 @@ Does pretraining help, especially with the twist?
   - make the twist visible in the data: more seam-crossing walks, or local direction labels;
   - interventions on the formed maps (RQ3).
 
+**See also (2026-12-02):** Finding 11 records David's observation that the two unlearned boards are exactly the
+non-orientable ones, with a proposed test (sheared torus, projective plane).
+
 ## Caveats
 
 - One seed per (board, method): every paired contrast is descriptive (5 of 5 pairs gives at best p = 0.0625).
