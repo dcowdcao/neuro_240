@@ -87,5 +87,46 @@ def build_board_walk_transformer_from_architecture(
     return model
 
 
+def build_board_walk_transformer_with_appended_tokens(
+    architecture: BoardWalkTransformerArchitecture,
+    walk_vocab_size: int,
+    seed: int,
+    appended_token_seed: int,
+    device: str = "cpu",
+) -> HookedTransformer:
+    """A model whose vocabulary is the walk vocabulary plus appended tokens (distance-supervised board experiment),
+    initialised so that it is paired with the walk-only model of the same ``seed``.
+
+    Every parameter that exists in the walk-only model (vocabulary ``walk_vocab_size``, otherwise the same
+    architecture) starts at exactly the walk-only model's initial value for ``seed``: all blocks, the position
+    embeddings, and the first ``walk_vocab_size`` rows / columns of the embedding, the unembedding and its bias.
+    Only the appended tokens' embedding rows, unembedding columns and biases are new; they are drawn with
+    ``appended_token_seed`` by the same initialiser (they are the corresponding entries of a full-size model
+    initialised with that seed).
+    """
+    if not 0 < walk_vocab_size < architecture.vocab_size:
+        raise ValueError("walk_vocab_size must be positive and smaller than the architecture's vocab_size.")
+    model = build_board_walk_transformer_from_architecture(architecture, seed=appended_token_seed, device="cpu")
+    walk_only_architecture = BoardWalkTransformerArchitecture(**{**architecture.to_dict(), "vocab_size": walk_vocab_size})
+    walk_only_state = build_board_walk_transformer_from_architecture(walk_only_architecture, seed=seed, device="cpu").state_dict()
+    vocabulary_sliced = {"embed.W_E": (slice(0, walk_vocab_size),), "unembed.W_U": (slice(None), slice(0, walk_vocab_size)),
+                         "unembed.b_U": (slice(0, walk_vocab_size),)}
+    with torch.no_grad():
+        state = model.state_dict()
+        if set(state) != set(walk_only_state):
+            raise ValueError("The walk-only model and the extended model have different parameter names.")
+        for name, walk_only_tensor in walk_only_state.items():
+            if name in vocabulary_sliced:
+                state[name][vocabulary_sliced[name]] = walk_only_tensor
+            elif state[name].shape == walk_only_tensor.shape:
+                state[name].copy_(walk_only_tensor)
+            else:
+                raise ValueError(f"Unexpected vocabulary-dependent parameter {name!r}.")
+    if device != "cpu":
+        model.cfg.device = device
+        model = model.to(device, print_details=False)
+    return model
+
+
 def count_trainable_parameters(model: torch.nn.Module) -> int:
     return sum(parameter.numel() for parameter in model.parameters() if parameter.requires_grad)

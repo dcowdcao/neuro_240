@@ -27,6 +27,15 @@ The destination-node loss then covers every SHOWN square, predicted from the las
 since. evaluate_sparse_observation_board_walk_model adds accuracy by "moves since the last shown square" and a second,
 mid-path held-out test (held_out_mid_path_*). The dense format above is unchanged.
 
+Distance supervision (optional; configs/board_distance_supervision_8x8.yaml)
+---------------------------------------------------------------------------
+When ``BoardWalkDatasets.distance_supervision`` is set (attach_distance_supervision_to_board_walk_datasets), every
+step trains on the SAME walk batch as without it (same sampler, same seed) plus ``num_queries_per_step`` distance
+queries drawn from a separate seed stream, in one forward pass. Loss = the walk loss (unchanged, over the walk rows
+only) + query_loss_weight * the query cross-entropy (src/training/board_distance_query_training.py). Every checkpoint
+also gets distance_predictions/step_XXXXXX.npz and per-pair-class distance metrics in its evaluation record. With
+``distance_supervision`` None (pre-registrations 02 and 07) nothing changes.
+
 Checkpoint at step s = weights after s optimizer updates (step 0 = initialization).
 Everything is deterministic given the seeds (on CPU; MPS/CUDA kernels may differ in the last bits).
 """
@@ -37,7 +46,7 @@ import json
 import math
 import time
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -45,6 +54,11 @@ import torch
 import torch.nn.functional as F
 from transformer_lens import HookedTransformer
 
+from src.data.board_edge_lengths_and_distance_queries import (
+    BoardDistanceSupervision,
+    DistanceQuerySampler,
+    build_board_distance_supervision,
+)
 from src.data.board_topologies import DIRECTIONS, list_seam_crossing_edges
 from src.data.generate_board_random_walks import (
     SEQUENCE_FORMAT_CHOICES,
@@ -62,6 +76,10 @@ from src.data.generate_board_random_walks import (
 from src.models.build_board_walk_transformer import (
     BoardWalkTransformerArchitecture,
     build_board_walk_transformer_from_architecture,
+)
+from src.training.board_distance_query_training import (
+    compute_distance_query_loss,
+    evaluate_and_save_distance_predictions,
 )
 
 LOSS_TARGET_POSITION_CHOICES: tuple[str, ...] = ("destination_nodes", "all_tokens")
@@ -177,6 +195,8 @@ class BoardWalkDatasets:
     mid_path_test_sequences: np.ndarray | None = None
     mid_path_test_target_directed_edges: np.ndarray | None = None
     mid_path_test_target_is_seam_crossing: np.ndarray | None = None
+    # Distance-supervised experiment only (attach_distance_supervision_to_board_walk_datasets); None otherwise.
+    distance_supervision: BoardDistanceSupervision | None = None
 
 
 def derive_sparse_observation_seeds(seed: int) -> dict[str, int]:
@@ -328,6 +348,43 @@ def convert_board_walk_datasets_to_sparse_observation(
         mid_path_test_target_directed_edges=mid_path_targets,
         mid_path_test_target_is_seam_crossing=mid_path_is_seam,
     )
+
+
+def attach_distance_supervision_to_board_walk_datasets(
+    datasets: BoardWalkDatasets,
+    topology: str,
+    seed: int,
+    metric: str,
+    arm: str,
+    **distance_supervision_options,
+) -> BoardWalkDatasets:
+    """The same datasets object contents (walk arrays untouched, not copied) plus distance supervision.
+
+    The distances, pair classes and query sequences are built from the walk dataset's own held-out edges and square
+    labels, so the run stays paired with the walk-only model of the same (topology, seed). ``vocabulary.vocab_size``
+    grows by the appended DIST + bin tokens (every existing id is unchanged) and the metadata gains a
+    ``distance_supervision`` entry. ``distance_supervision_options`` are passed to build_board_distance_supervision
+    (bin_width, num_bins, num_queries_per_step, query_loss_weight, ordinary_held_out_fraction, tolerance).
+    """
+    if datasets.distance_supervision is not None:
+        raise ValueError("These datasets already have distance supervision.")
+    board_size = int(datasets.metadata["board_size"])
+    supervision = build_board_distance_supervision(
+        topology=topology,
+        board_size=board_size,
+        metric=metric,
+        arm=arm,
+        held_out_edges=[tuple(edge) for edge in datasets.metadata["held_out_undirected_edges"]],
+        square_labels=datasets.square_labels,
+        sequence_length=int(datasets.train_sequences.shape[1]),
+        seed=seed,
+        **distance_supervision_options,
+    )
+    vocabulary = replace(datasets.vocabulary, vocab_size=supervision.vocabulary.vocab_size)
+    metadata = dict(datasets.metadata)
+    metadata["vocabulary"] = asdict(vocabulary)
+    metadata["distance_supervision"] = supervision.metadata
+    return replace(datasets, vocabulary=vocabulary, metadata=metadata, distance_supervision=supervision)
 
 
 class EpochShuffledBatchSampler:
@@ -673,6 +730,11 @@ def train_board_walk_transformer(
     padding_token_id = None if is_dense else datasets.vocabulary.bos_token_id
     optimizer = build_adamw_optimizer(model, config)
     sampler = EpochShuffledBatchSampler(datasets.train_sequences.shape[0], config.batch_size, config.batch_order_seed)
+    # Distance supervision (optional): its own sampler and seed stream; the walk sampler above is not touched.
+    distance = datasets.distance_supervision
+    query_sampler = None if distance is None else DistanceQuerySampler(
+        distance.trained_query_sequences.shape[0], distance.num_queries_per_step, distance.seeds["query_sampling"]
+    )
 
     checkpoint_paths: dict[int, str] = {}
     evaluation_records: list[dict] = []
@@ -686,6 +748,10 @@ def train_board_walk_transformer(
             checkpoint_paths[step] = str(path.relative_to(output_directory))
             record = {"step": step, "elapsed_seconds": time.time() - started}
             record.update(evaluate(model, datasets, config.evaluation_batch_size))
+            if distance is not None:
+                record.update(evaluate_and_save_distance_predictions(
+                    model, distance, output_directory, step, config.evaluation_batch_size
+                ))
             record["checkpoint_path"] = checkpoint_paths[step]
             evaluation_records.append(record)
             _append_jsonl(evaluation_path, record)
@@ -698,9 +764,19 @@ def train_board_walk_transformer(
         for group in optimizer.param_groups:
             group["lr"] = learning_rate
         batch_tokens = torch.from_numpy(datasets.train_sequences[sampler.next_batch_indices()]).to(device)
-        logits = model(batch_tokens[:, :-1])
-        losses = compute_next_token_losses(logits, batch_tokens, num_node_tokens, padding_token_id=padding_token_id)
-        loss = losses["destination_node_loss" if config.loss_target_positions == "destination_nodes" else "all_token_loss"]
+        if distance is None:
+            logits = model(batch_tokens[:, :-1])
+            losses = compute_next_token_losses(logits, batch_tokens, num_node_tokens, padding_token_id=padding_token_id)
+            loss = losses["destination_node_loss" if config.loss_target_positions == "destination_nodes" else "all_token_loss"]
+        else:  # the same walk batch + this step's queries in one forward pass; walk losses over the walk rows only
+            query_tokens = torch.from_numpy(distance.trained_query_sequences[query_sampler.next_batch_indices()]).to(device)
+            logits = model(torch.cat([batch_tokens, query_tokens], dim=0)[:, :-1])
+            num_walks = batch_tokens.shape[0]
+            losses = compute_next_token_losses(logits[:num_walks], batch_tokens, num_node_tokens, padding_token_id=padding_token_id)
+            walk_loss = losses["destination_node_loss" if config.loss_target_positions == "destination_nodes" else "all_token_loss"]
+            losses["distance_query_loss"] = compute_distance_query_loss(logits[num_walks:], query_tokens, distance.vocabulary.dist_token_id)
+            loss = walk_loss + distance.query_loss_weight * losses["distance_query_loss"]
+            losses["total_loss"] = loss
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
         gradient_norm = (
@@ -720,6 +796,9 @@ def train_board_walk_transformer(
                 "batch_all_token_loss": float(losses["all_token_loss"].detach()),
                 "gradient_norm_before_clipping": float(gradient_norm),
             }
+            if distance is not None:
+                log_record["batch_distance_query_loss"] = float(losses["distance_query_loss"].detach())
+                log_record["batch_total_loss"] = float(losses["total_loss"].detach())
             training_log_records.append(log_record)
             _append_jsonl(training_log_path, log_record)
 

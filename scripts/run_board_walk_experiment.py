@@ -10,12 +10,23 @@ Writes results/<experiment_name>/<topology>_seed<k>/:
   persistence_diagrams/step_XXXXXX.json, node_representations/step_XXXXXX.npz (gitignored)
   run_summary.json                config, git commit + dirty flag, runtime, file index
 
+Distance-supervised runs (a config with a ``distance_supervision`` section, configs/board_distance_supervision_8x8.yaml):
+one run per (topology, metric, arm, seed), selected with --topology / --metric / --arm / --seed, written to
+results/<experiment_name>/<topology>__<metric>__<arm>__seed<k>/ with, in addition to everything above:
+  dataset_metadata.json["distance_supervision"]   metric, profile, edge lengths, arm, pair classes, d_true,
+                                                  d_train_graph, d_twin, bin width, number of bins, seeds
+  distance_predictions/step_XXXXXX.npz            predicted bin of all ordered pairs at every checkpoint (gitignored)
+  evaluation_records.jsonl: distance_by_pair_class, distance_predictions_path
+Configs without that section (pre-registrations 02 and 07) run exactly as before.
+
 The script prints no metric values (only progress and paths), so a pipeline check cannot bias anything.
 
 Usage:
   .venv/bin/python scripts/run_board_walk_experiment.py --config configs/board_walk_experiment_SMOKE.yaml --smoke-test
   .venv/bin/python scripts/run_board_walk_experiment.py --config <config> --topology torus --seed 1
   ... --skip-training      recompute geometry from existing checkpoints in the run directory
+  .venv/bin/python scripts/run_board_walk_experiment.py --config configs/board_distance_supervision_8x8.yaml \
+      --smoke-test --topology mobius --metric curved --arm leak_free
 """
 
 from __future__ import annotations
@@ -48,10 +59,13 @@ from src.analysis.board_representation_geometry import (  # noqa: E402
 from src.models.build_board_walk_transformer import (  # noqa: E402
     BoardWalkTransformerArchitecture,
     build_board_walk_transformer_from_architecture,
+    build_board_walk_transformer_with_appended_tokens,
     count_trainable_parameters,
 )
+from src.utils.board_distance_supervision_run_grid import all_boards, distance_supervision_run_name  # noqa: E402
 from src.training.train_board_walk_transformer import (  # noqa: E402
     BoardWalkTrainingConfig,
+    attach_distance_supervision_to_board_walk_datasets,
     build_board_walk_datasets,
     build_checkpoint_schedule,
     checkpoint_path_for_step,
@@ -62,6 +76,15 @@ from src.training.train_board_walk_transformer import (  # noqa: E402
 )
 
 SMOKE_TEST_SUFFIX = "_SMOKE_TEST"
+# distance_supervision.model_initialisation (distance-supervised configs only):
+#   fresh_with_extended_vocabulary         the usual initialiser with run_seeds["model_init"] on the larger vocabulary;
+#                                          the initial weights then differ from the walk-only model's
+#                                          (implemented and tested, but NOT the registered choice).
+#   walk_only_weights_plus_new_token_rows  every parameter shared with the walk-only model starts at that model's
+#                                          initial value; only the appended tokens' rows are newly drawn.
+#                                          REGISTERED choice of pre-registration 14, section 2.5 (the pairing covers
+#                                          the data and the initial weights of shared parameters).
+DISTANCE_MODEL_INITIALISATION_CHOICES = ("fresh_with_extended_vocabulary", "walk_only_weights_plus_new_token_rows")
 # Applied on top of any config with --smoke-test, so even the DRAFT config runs tiny (< 2 min on CPU).
 SMOKE_TEST_OVERRIDES: dict = {
     "data": {
@@ -220,6 +243,14 @@ def main(argv: list[str] | None = None, on_checkpoint: Callable[[int], None] | N
     parser.add_argument("--smoke-test", action="store_true", help="tiny run (<2 min CPU); output dir gets _SMOKE_TEST")
     parser.add_argument("--topology", type=str, default=None, help="default: first entry of data.topologies")
     parser.add_argument("--seed", type=int, default=None, help="default: first entry of data.seeds")
+    parser.add_argument(
+        "--metric", type=str, default=None,
+        help="distance-supervised configs only: uniform | curved (default: the metric of the first listed board of --topology)",
+    )
+    parser.add_argument(
+        "--arm", type=str, default=None,
+        help="distance-supervised configs only: leak_free | all_pairs (default: first entry of distance_supervision.arms)",
+    )
     parser.add_argument("--device", type=str, default=None, help="override training.device (auto|cpu|mps|cuda)")
     parser.add_argument("--results-root", type=Path, default=REPO_ROOT / "results")
     parser.add_argument("--skip-training", action="store_true", help="reuse checkpoints already in the run directory")
@@ -272,7 +303,28 @@ def main(argv: list[str] | None = None, on_checkpoint: Callable[[int], None] | N
     experiment_name = config["experiment_name"]
     if args.smoke_test and SMOKE_TEST_SUFFIX not in experiment_name:
         experiment_name += SMOKE_TEST_SUFFIX
-    run_directory = args.results_root / experiment_name / f"{topology}_seed{seed}"
+    # Distance supervision (optional section; absent in pre-registrations 02 and 07, whose runs are unchanged).
+    distance_config = config.get("distance_supervision")
+    metric = arm = None
+    if distance_config is None:
+        if args.metric is not None or args.arm is not None:
+            sys.exit(f"--metric / --arm need a config with a distance_supervision section ({args.config} has none).")
+        run_name = f"{topology}_seed{seed}"
+    else:
+        boards = all_boards(config)
+        if args.topology is None:
+            topology = boards[0][0]
+        metrics_of_topology = [board_metric for board_topology, board_metric in boards if board_topology == topology]
+        metric = args.metric or (metrics_of_topology[0] if metrics_of_topology else None)
+        arm = args.arm or distance_config["arms"][0]
+        if (topology, metric) not in boards:
+            sys.exit(f"board ({topology}, {metric}) is not in distance_supervision.stages of {args.config}: {boards}")
+        if arm not in distance_config["arms"]:
+            sys.exit(f"arm {arm!r} is not in distance_supervision.arms of {args.config}: {distance_config['arms']}")
+        if distance_config["model_initialisation"] not in DISTANCE_MODEL_INITIALISATION_CHOICES:
+            sys.exit(f"distance_supervision.model_initialisation must be one of {DISTANCE_MODEL_INITIALISATION_CHOICES}.")
+        run_name = distance_supervision_run_name(topology, metric, arm, seed)
+    run_directory = args.results_root / experiment_name / run_name
     run_directory.mkdir(parents=True, exist_ok=True)
     device = resolve_device(config["training"]["device"])
     run_seeds = derive_run_seeds(seed)
@@ -284,7 +336,8 @@ def main(argv: list[str] | None = None, on_checkpoint: Callable[[int], None] | N
     primary_site = geometry_config.get("primary_site")
     if primary_site is not None and primary_site not in computed_sites:
         sys.exit(f"geometry.primary_site {primary_site!r} is not among the computed sites {computed_sites}.")
-    print(f"[board-walk] {topology} seed={seed} device={device} -> {run_directory}", flush=True)
+    condition = "" if distance_config is None else f" metric={metric} arm={arm}"
+    print(f"[board-walk] {topology}{condition} seed={seed} device={device} -> {run_directory}", flush=True)
 
     sequence_format_options = {}  # empty for pre-registration 02 configs (dense format, no sequence_format key)
     if data_config.get("sequence_format", "dense") != "dense":
@@ -305,6 +358,16 @@ def main(argv: list[str] | None = None, on_checkpoint: Callable[[int], None] | N
         seam_edge_fraction=float(data_config["seam_edge_fraction"]),
         **sequence_format_options,
     )
+    if distance_config is not None:  # the walk arrays above are kept as they are; queries and distances are added
+        datasets = attach_distance_supervision_to_board_walk_datasets(
+            datasets, topology, seed, metric, arm,
+            bin_width=float(distance_config["bin_width"]),
+            num_bins=int(distance_config["num_bins"]),
+            num_queries_per_step=int(distance_config["num_queries_per_step"]),
+            query_loss_weight=float(distance_config["query_loss_weight"]),
+            ordinary_held_out_fraction=float(distance_config["ordinary_held_out_fraction"]),
+            tolerance=float(distance_config["held_out_dependence_tolerance"]),
+        )
     (run_directory / "dataset_metadata.json").write_text(json.dumps(datasets.metadata, indent=2))
 
     architecture = BoardWalkTransformerArchitecture(
@@ -322,7 +385,16 @@ def main(argv: list[str] | None = None, on_checkpoint: Callable[[int], None] | N
 
     training_runtime = None
     if not args.skip_training:
-        model = build_board_walk_transformer_from_architecture(architecture, seed=run_seeds["model_init"], device=device)
+        if distance_config is None or distance_config["model_initialisation"] == "fresh_with_extended_vocabulary":
+            model = build_board_walk_transformer_from_architecture(architecture, seed=run_seeds["model_init"], device=device)
+        else:  # the walk-only model's initial weights for this seed + newly drawn rows for the appended tokens
+            model = build_board_walk_transformer_with_appended_tokens(
+                architecture,
+                walk_vocab_size=datasets.distance_supervision.vocabulary.walk_vocabulary.vocab_size,
+                seed=run_seeds["model_init"],
+                appended_token_seed=datasets.distance_supervision.seeds["appended_token_initialisation"],
+                device=device,
+            )
         training_result = train_board_walk_transformer(
             model, architecture, datasets, training_config, run_directory, on_checkpoint=on_checkpoint
         )
@@ -390,6 +462,25 @@ def main(argv: list[str] | None = None, on_checkpoint: Callable[[int], None] | N
             "checkpoints": "checkpoints/",
         },
     }
+    if datasets.distance_supervision is not None:  # keys added only when used
+        supervision = datasets.distance_supervision
+        summary.update(
+            run_name=run_name,
+            metric=metric,
+            arm=arm,
+            edge_length_profile=supervision.edge_lengths.profile,
+            distance_supervision={
+                "seeds": supervision.seeds,
+                "vocabulary": supervision.vocabulary.to_dict(),
+                "num_queries_per_step": supervision.num_queries_per_step,
+                "query_loss_weight": supervision.query_loss_weight,
+                "num_trained_ordered_pairs": int(supervision.trained_query_sequences.shape[0]),
+                "num_unordered_pairs_by_class": supervision.metadata["num_unordered_pairs_by_class"],
+                "model_initialisation": distance_config["model_initialisation"],
+                "paired_walk_only_experiment": distance_config.get("paired_walk_only_experiment"),
+            },
+        )
+        summary["files"]["distance_predictions"] = "distance_predictions/"
     if args.recorded_git_state is not None:  # keys added only when used, so pre-registration 02 summaries are unchanged
         summary["git_state_source"] = "recorded by the launcher (--recorded-git-state)"
     if args.skip_geometry:
