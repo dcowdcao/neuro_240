@@ -22,7 +22,7 @@ and torus with the same bias. The three existing Mobius models are the (uniform,
 - **Controls:** cylinder and torus with biased walks still infer every held-out seam move (4/4, 4/4, 4/4 and 2/2, 3/3,
   2/2). No flag on the biased cells.
 - **Held-out flipped-seam moves (primary): NOT_INFERRED in all 12 twisted cells**, at both shares and at 4, 2 and 1
-  held out. No held-out flipped-seam edge is inferred in any of the 36 models (0 of 84 edges in the 33 new models and
+  held out. No held-out flipped-seam edge is inferred in any of the 36 models (0 of 72 edges in the 33 new models and
   0 of 12 in the 3 reused ones).
 - **Q-share: NO_EFFECT** at every level on both boards. **Q-examples: NO_EFFECT** in all 8 comparisons.
 - **With 2 held out** (the cleaner test) the true square is essentially never predicted (0.00 in 11 of 12 models,
