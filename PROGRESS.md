@@ -2,6 +2,13 @@
 
 _Last updated: 2026-11-30, morning (current status first; dated history below)_
 
+## Update 2026-12-02: pre-registration 14 done (distance-supervised boards, flat and curved)
+54 runs, all completed, $17.06. Finding 12 (`docs/findings/12_...`): given distances, the models close the flipped
+seam in the embedding but still infer 0 held-out flipped-seam moves on Mobius/Klein (uniform or curved); cylinder/torus
+infer all; curved distances are answered correctly but not laid out in the embedding (METRIC_NOT_CARRIED, 24 of 24).
+Finding 11 records David's observation that the unlearned boards are the non-orientable ones. Not yet run: the
+seam-rule experiment (sheared torus, scrambled seam) and training with no seam edge held out.
+
 ## Current status (2026-11-30, morning)
 **Modal spend:** **$94.59 billed** this month across all sessions ($22.47 of it the Pythia-160m session). Ledger total
 with pending rows at their worst case: $126.18 of $250 (the Pythia session's pending row counts $52.15). The $125
