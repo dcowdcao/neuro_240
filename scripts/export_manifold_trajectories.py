@@ -12,6 +12,11 @@ Usage:
   .venv/bin/python scripts/export_manifold_trajectories.py --board-run-directory <.../board_walk_experiment_8x8/cylinder_seed0>
   .venv/bin/python scripts/export_manifold_trajectories.py --board-run-directory <.../board_map_forcing_8x8/torus_seed1> \
       --experiment board_map_forcing     (pre-registration 07; reads its own per-model summaries by default)
+  .venv/bin/python scripts/export_manifold_trajectories.py \
+      --board-run-directory results/board_distance_supervision_8x8/*__seed* --experiment board_distance_supervision
+      (pre-registration 14: board models also trained to output distances; adds metric, arm, distance accuracy per
+       pair class, the left-right seam ratios at every checkpoint, the paired walks-only model's numbers from
+       --walks-only-runs, and the final labels copied from the pre-registered per-model summaries)
   .venv/bin/python scripts/export_manifold_trajectories.py --modular-arithmetic-run-directory data/modular_arithmetic_runs/main__*
       (pre-registration 04; the 19 anchor geometry files of each run)
   .venv/bin/python scripts/export_manifold_trajectories.py --board-lora-run-directory data/board_lora_runs/lean__* \
@@ -30,8 +35,8 @@ Usage:
       (pre-registration 03 Amendment 2: a map-forcing board through its SAE and BSF, all 54 checkpoints, embedding site)
 Several runs may be given to one flag; --workers N exports them in N processes. --skip-existing skips runs whose JSON
 already exists.
-Output: results/manifold_trajectories/{gate,gate_dense_timing,board,board_map_forcing,modular_arithmetic,
-        board_lora_gpt2}/<run>.json, and results/manifold_trajectories/gate_featurizer_space/{sae_batchtopk,bsf_vanilla}/<run>.json
+Output: results/manifold_trajectories/{gate,gate_dense_timing,board,board_map_forcing,board_distance_supervision,
+        modular_arithmetic,board_lora_gpt2}/<run>.json, and results/manifold_trajectories/gate_featurizer_space/{sae_batchtopk,bsf_vanilla}/<run>.json
 """
 
 from __future__ import annotations
@@ -46,8 +51,10 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
 from src.analysis.manifold_trajectory_export import (  # noqa: E402
+    BOARD_DISTANCE_SUPERVISION_EXPERIMENT,
     BOARD_FEATURIZER_KINDS,
     DENSE_FEATURIZER_CONFIGS,
+    export_board_distance_supervision_run,
     export_board_featurizer_space_run,
     FEATURIZER_REPRESENTATION_SPACE,
     export_gate_dense_featurizer_space_run,
@@ -61,6 +68,7 @@ from src.analysis.manifold_trajectory_export import (  # noqa: E402
 BOARD_SUMMARY_DEFAULTS = {
     "board": REPO_ROOT / "results/board_walk_experiment_8x8/preregistered_summary/per_model",
     "board_map_forcing": REPO_ROOT / "results/board_map_forcing_8x8/preregistered_summary/per_model",
+    BOARD_DISTANCE_SUPERVISION_EXPERIMENT: REPO_ROOT / "results/board_distance_supervision_8x8/preregistered_summary/per_model",
 }
 DENSE_TIMING_PREFIX = "dense_timing__"
 GEOMETRY_CACHE_DEFAULTS = {"gate": REPO_ROOT / "results/gate_geometry_cache",
@@ -109,7 +117,12 @@ def export_one(kind: str, target: str, args: argparse.Namespace) -> str:
         if args.skip_existing and output.exists():
             return f"[export-manifold-trajectories] exists, skipped {output}"
         summary_directory = args.board_summary or BOARD_SUMMARY_DEFAULTS[args.experiment]
-        payload = export_board_run(run, summary_directory / f"{run.name}.json", experiment=args.experiment)
+        if args.experiment == BOARD_DISTANCE_SUPERVISION_EXPERIMENT:
+            topology, seed = run.name.split("__")[0], run.name.rsplit("seed", 1)[-1]
+            payload = export_board_distance_supervision_run(run, summary_directory / f"{run.name}.json",
+                                                            args.walks_only_runs / f"{topology}_seed{seed}")
+        else:
+            payload = export_board_run(run, summary_directory / f"{run.name}.json", experiment=args.experiment)
     elif kind == "board_lora":
         run = Path(target)
         output = args.output_root / "board_lora_gpt2" / f"{run.name}.json"
@@ -143,7 +156,11 @@ def main() -> None:
     parser.add_argument("--board-summary", type=Path, default=None,
                         help="per-model summaries (default: the experiment's preregistered_summary/per_model)")
     parser.add_argument("--experiment", choices=sorted(BOARD_SUMMARY_DEFAULTS), default="board",
-                        help="board experiment = output folder (board: pre-registration 02; board_map_forcing: 07)")
+                        help="board experiment = output folder (board: pre-registration 02; board_map_forcing: 07; "
+                             "board_distance_supervision: 14)")
+    parser.add_argument("--walks-only-runs", type=Path, default=REPO_ROOT / "results/board_map_forcing_8x8",
+                        help="board_distance_supervision only: the pre-registration 07 runs (<topology>_seed<k>/), the "
+                             "paired walks-only models")
     parser.add_argument("--board-lora-decision", type=Path, default=REPO_ROOT / "results/board_lora_decision/decision.json",
                         help="pre-registration 10 decision.json (pre-registered selection tests at L7 / the embedding)")
     parser.add_argument("--featurizer-results", type=Path, default=REPO_ROOT / "results/featurizers_gpt2",
@@ -170,7 +187,7 @@ def main() -> None:
         jobs = [("board_featurizer_space", f"{path}|{featurizer}") for path in args.board_featurizer_space_run if path.is_dir()
                 for featurizer in BOARD_FEATURIZER_KINDS]
     elif args.board_run_directory:
-        jobs = [("board", str(path)) for path in args.board_run_directory]
+        jobs = [("board", str(path)) for path in args.board_run_directory if path.is_dir()]
     elif args.board_lora_run_directory:
         jobs = [("board_lora", str(path)) for path in args.board_lora_run_directory if path.is_dir()]
     else:

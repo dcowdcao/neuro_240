@@ -1,8 +1,10 @@
 """Build the data files of the Manifold Trajectory Explorer page (results/manifold_explorer/) from the JSON exports.
 
-Rounds coordinates to 3 decimals and writes data/index.json + data/<experiment>/<run>.json for the six tabs:
-gate (pre-registration 01), gate_dense_timing (09), board (02), board_map_forcing (07), modular_arithmetic (04),
-board_lora_gpt2 (10). Also data/gate_featurizer_space/<space>/<run>.json: the first tab's seed-0 runs seen through
+Rounds coordinates to 3 decimals and writes data/index.json + data/<experiment>/<run>.json for the seven tabs:
+gate (pre-registration 01), gate_dense_timing (09), board (02), board_map_forcing (07), board_distance_supervision
+(14), modular_arithmetic (04), board_lora_gpt2 (10). The board_distance_supervision files (54 runs) keep fewer
+pictures than the other board tabs, to stay within the artifact host's publish limit: see
+``keep_board_distance_supervision_pictures``. Also data/gate_featurizer_space/<space>/<run>.json: the first tab's seed-0 runs seen through
 the SAE (sae_batchtopk) and the BSF (bsf_vanilla) of pre-registration 03, listed in index.json under
 "gate_featurizer_space".
 Also data/pythia_pretraining/<concept>.json (pre-registrations 05 and 06): Pythia-160m at all 154 public pretraining
@@ -24,7 +26,15 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SOURCE = REPO_ROOT / "results/manifold_trajectories"
 OUTPUT = REPO_ROOT / "results/manifold_explorer/data"
 # tab order of the page; data in data/<experiment>/
-EXPERIMENTS = ("gate", "gate_dense_timing", "board", "board_map_forcing", "modular_arithmetic", "board_lora_gpt2")
+EXPERIMENTS = ("gate", "gate_dense_timing", "board", "board_map_forcing", "board_distance_supervision", "modular_arithmetic",
+               "board_lora_gpt2")
+# Pre-registration 14 has 54 runs; with every picture of a map-forcing file (3 layers x PCA / MDS / UMAP x 2-D / 3-D,
+# about 1.3 MB a run) the tab would be about 69 MB, more than one publish call of the artifact host takes (64 MB).
+# Kept: every method in 2-D and 3-D at the embedding (the pre-registered site), and PCA in 2-D and 3-D at the two
+# later layers. Dropped: MDS and UMAP at the two later layers. No checkpoint is dropped; same 3-decimal rounding.
+BOARD_DISTANCE_SUPERVISION_EXPERIMENT = "board_distance_supervision"
+BOARD_DISTANCE_SUPERVISION_SITE_WITH_EVERY_METHOD = "blocks.0.hook_resid_pre"
+BOARD_DISTANCE_SUPERVISION_METHODS_AT_OTHER_SITES = ("pca",)
 FEATURIZER_SPACE_EXPERIMENT = "gate_featurizer_space"  # data/gate_featurizer_space/<space>/<run>.json
 # featurizer-space data folder -> the tab it belongs to (pre-registration 03 chains; pre-registration 11 dense links)
 FEATURIZER_SPACE_EXPERIMENTS = {FEATURIZER_SPACE_EXPERIMENT: "gate", "gate_dense_timing_featurizer_space": "gate_dense_timing",
@@ -53,6 +63,19 @@ def _round(value, decimals=3):
     return value
 
 
+def keep_board_distance_supervision_pictures(payload: dict) -> dict:
+    """The payload with only the pictures the tab publishes (see the size note above); everything else unchanged.
+    ``methods_by_site`` tells the page which panes have a picture at each layer."""
+    kept, methods_by_site = {}, {site: [] for site in payload["sites"]}
+    for key, value in payload["embeddings"].items():
+        site, method = key.split("|")[:2]
+        if site == BOARD_DISTANCE_SUPERVISION_SITE_WITH_EVERY_METHOD or method in BOARD_DISTANCE_SUPERVISION_METHODS_AT_OTHER_SITES:
+            kept[key] = value
+            if method not in methods_by_site[site]:
+                methods_by_site[site].append(method)
+    return {**payload, "embeddings": kept, "methods_by_site": methods_by_site}
+
+
 def index_entry(experiment: str, payload: dict) -> dict:
     entry = {"run": payload["run"], "seed": payload["seed"], "steps": len(payload["steps"])}
     if experiment in ("gate", "gate_dense_timing"):
@@ -62,11 +85,13 @@ def index_entry(experiment: str, payload: dict) -> dict:
         summary = payload.get("summary") or {}
         entry.update(arm=payload["arm"], method=payload["method"], formation_step=summary.get("formation_step"),
                      accuracy_step=summary.get("accuracy_step"))
-    else:  # board, board_map_forcing, board_lora_gpt2 (which also has a fine-tuning method)
+    else:  # board, board_map_forcing, board_distance_supervision, board_lora_gpt2 (which also has a fine-tuning method)
         entry.update(topology=payload["topology"], formation_step=payload.get("formation_step"),
                      accuracy_step=payload.get("accuracy_step"))
         if "method" in payload:
             entry["method"] = payload["method"]
+        if experiment == BOARD_DISTANCE_SUPERVISION_EXPERIMENT:  # run = <topology>__<metric>__<arm>__seed<k>
+            entry.update(metric=payload["metric"], arm=payload["arm"])
     return entry
 
 
@@ -159,6 +184,8 @@ def main() -> int:
         (OUTPUT / experiment).mkdir(parents=True, exist_ok=True)
         for path in sorted((SOURCE / experiment).glob("*.json")):
             payload = _round(json.loads(path.read_text()))
+            if experiment == BOARD_DISTANCE_SUPERVISION_EXPERIMENT:
+                payload = keep_board_distance_supervision_pictures(payload)
             target = OUTPUT / experiment / path.name
             target.write_text(json.dumps(payload, separators=(",", ":")))
             size = target.stat().st_size

@@ -33,22 +33,28 @@ non-uniform distances for non-flat manifolds, is David's (2026-12-02).
 - **Q3, no leakage (A1), which distance for pairs that depend on a held-out left-right seam edge:**
   cylinder TRUE, torus TRUE (uniform and curved; 97-99% true on uniform cylinder); flat grid TRUE on its non-seam
   label. Uniform Mobius: OTHER (true answers 29%, 78%, 32% by seed). Uniform Klein: TRUE in 2 of 3 seeds (0%, 92%,
-  83%). Curved Mobius and Klein: SEEDS_DISAGREE (and too few pairs on Klein, as foreseen). The untwisted twin's
-  distance is almost never the answer (0-10%).
+  83%). Curved Mobius and Klein: SEEDS_DISAGREE (and too few pairs on Klein, as foreseen). On the uniform twisted
+  boards the untwisted twin's distance is almost never the answer (0-10%). On the curved ones the twin share varies by
+  seed (Mobius 1%, 7%, 41%; Klein 0%, 30%, 60%) on few answers (10-79 each), so nothing is concluded there.
 - **Q4, the metric on curved boards: METRIC_NOT_CARRIED in all 8 cells (24 of 24 models).** The paired statistic is
   between -0.64 and +0.29 (pass mark 0.5), although the same models output the curved distances correctly.
-- **Q5, orientability x curvature (descriptive):** on cylinder and torus, uniform or curved, every arm closes the seam
-  and infers every held-out seam move. On Mobius and Klein, uniform or curved, no arm infers a single held-out
-  flipped-seam move (0 in all 36 twisted models, A0 included).
+- **Q5, orientability x curvature (descriptive):** on cylinder and torus, uniform or curved, every held-out seam move
+  is inferred in all 24 distance-trained models, and the seam is closed in 23 of 24 (the exception,
+  `torus__uniform__all_pairs__seed1`, has ratio 1.010 against 1.003 for the other gluing and fails criterion (ii)). On
+  Mobius and Klein, uniform or curved, no model infers a single held-out flipped-seam move: 0 in all 24
+  distance-trained twisted models, the same as the 6 walks-only ones.
 
 ## What it means
 
 - The orientability split of Finding 11 holds under distance supervision and on curved boards: the non-orientable
   boards are exactly the ones whose held-out seam moves are never inferred. Curvature makes no difference to that.
+  (Corrected 2026-12-03: an earlier version of this file said "36 twisted models", "every arm closes the seam" and
+  gave the twin share as 0-10% without limiting it to the uniform boards; the per-model summaries are as stated now.)
 - It is not that the models cannot hold the twist. Given distances, the embedding brings the held-out flipped-seam
   squares together, and in some seeds the distance answers reflect the true twisted board without leakage. The walk
   behaviour does not follow: geometry without behaviour, again.
-- The earlier guess that the models default to the untwisted twin is not supported by their distance answers.
+- The earlier guess that the models default to the untwisted twin is not supported by their distance answers on the
+  uniform boards.
 - The models answer curved distances correctly without laying the squares out to match them. At the embedding, the
   map encodes connections; the distances are computed elsewhere.
 

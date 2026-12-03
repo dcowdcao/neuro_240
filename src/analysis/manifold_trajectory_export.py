@@ -7,7 +7,8 @@ PREVIOUS checkpoint's aligned frame, so consecutive frames are directly comparab
 every panel to step 0 instead. This module is descriptive; nothing in it enters a pre-registered decision.
 
 Output (one JSON per run) - see `export_gate_run` (GPT-2 calendar runs, pre-registrations 01 and 09),
-`export_board_run` (board models, 02 and 07), `export_modular_arithmetic_run` (mod-13 number tokens, 04) and
+`export_board_run` (board models, 02 and 07), `export_board_distance_supervision_run` (board models also trained to
+output distances, 14), `export_modular_arithmetic_run` (mod-13 number tokens, 04) and
 `export_board_lora_run` (board walks fine-tuned into GPT-2 small, 10) for the exact fields. Every export is of RAW activations (`"activation_space": "raw_activations"`).
 """
 
@@ -33,6 +34,8 @@ BOARD_SITES = ("blocks.0.hook_resid_pre", "blocks.0.hook_resid_post", "blocks.1.
 BOARD_SITE_LABELS = {"blocks.0.hook_resid_pre": "embedding", "blocks.0.hook_resid_post": "after layer 1",
                      "blocks.1.hook_resid_post": "after layer 2"}
 METHODS = ("pca", "mds", "umap")
+# board experiments trained on the sparse-observation (map-forcing) walks: their evaluation has the mid-path test
+BOARD_EXPERIMENTS_WITH_MID_PATH_TEST = ("board_map_forcing", "board_distance_supervision")
 GATE_RUN_NAME = re.compile(r"^(?P<phase>[a-z_0-9]+)__(?P<condition>[A-Za-z0-9-]+)__(?P<target>[a-z_]+)__seed(?P<seed>\d+)$")
 
 
@@ -419,7 +422,9 @@ def export_gate_dense_featurizer_space_run(results_root: Path, synced_run_direct
 def export_board_run(run_directory: Path, per_model_summary_path: Path | None, sites=BOARD_SITES, methods=METHODS,
                      seed: int = 0, experiment: str = "board", dimensions=EMBEDDING_DIMENSIONS) -> dict:
     """``experiment``: "board" (pre-registration 02) or "board_map_forcing" (pre-registration 07; same fields, plus the
-    mid-path held-out accuracy in the metrics). Embeddings are keyed "<site>|<method>" (2-D) and "<site>|<method>|3d"."""
+    mid-path held-out accuracy in the metrics). Embeddings are keyed "<site>|<method>" (2-D) and "<site>|<method>|3d".
+    "board_distance_supervision" (pre-registration 14) goes through ``export_board_distance_supervision_run``, which
+    calls this function for the pictures and the walk accuracies."""
     metadata = json.loads((run_directory / "dataset_metadata.json").read_text())
     topology, board_size = metadata["topology"], int(metadata["board_size"])
     files = sorted((run_directory / "node_representations").glob("step_*.npz"), key=lambda p: int(p.stem.split("_")[1]))
@@ -477,7 +482,7 @@ def export_board_run(run_directory: Path, per_model_summary_path: Path | None, s
             "seam_difference": seam.get("difference"),
             "seam_selected": rsa.get("seam_selected"),
             **({"held_out_mid_path_accuracy": evaluation.get("held_out_mid_path_edge_accuracy")}
-               if experiment == "board_map_forcing" else {}),
+               if experiment in BOARD_EXPERIMENTS_WITH_MID_PATH_TEST else {}),
         }
 
     q2 = summary.get("q2", {})
@@ -500,6 +505,266 @@ def export_board_run(run_directory: Path, per_model_summary_path: Path | None, s
         "metrics": [step_metrics(step) for step in steps],
         "embeddings": embeddings,
     }
+
+
+# --------------------------------------------------------------------------- board models trained on distances (14)
+
+BOARD_DISTANCE_SUPERVISION_EXPERIMENT = "board_distance_supervision"
+BOARD_DISTANCE_SUPERVISION_RUN_NAME = re.compile(
+    r"^(?P<topology>flat_grid|cylinder|mobius|torus|klein_bottle)__(?P<metric>uniform|curved)__"
+    r"(?P<arm>leak_free|all_pairs)__seed(?P<seed>\d+)$")
+BOARD_DISTANCE_SUPERVISION_PRIMARY_SITE = "blocks.0.hook_resid_pre"  # pre-registration 14: the embedding site
+BOARD_DISTANCE_SUPERVISION_FINAL_STEP = 20000  # the only checkpoint the pre-registered rules are applied at
+DISTANCE_PAIR_CLASSES = ("trained_ordinary", "ordinary_held_out", "held_out_dependent")
+FLIPPED_SEAM_TOPOLOGIES = ("mobius", "klein_bottle")
+SUMMARY_AGREEMENT_TOLERANCE = 1e-9
+EXPLORATORY_BEFORE_FINAL_STEP = ("pre-registered at the final checkpoint only (pre-registration 14, section 4); "
+                                 "at every earlier checkpoint these numbers are exploratory")
+
+
+def walks_only_run_name(topology: str, seed: int) -> str:
+    """The pre-registration 07 run every distance-trained model is paired with (same walks, held-out edges, seed)."""
+    return f"{topology}_seed{int(seed)}"
+
+
+def _ordered_pair_class_labels(distance_metadata: dict, num_nodes: int) -> np.ndarray:
+    """[V, V] object array: the pair class of every ordered pair of different squares (None on the diagonal)."""
+    labels = np.full((num_nodes, num_nodes), None, dtype=object)
+    for class_name in DISTANCE_PAIR_CLASSES:
+        for first, second in distance_metadata["pair_classes"][class_name]:
+            labels[first, second] = labels[second, first] = class_name
+    return labels
+
+
+def _left_right_seam_move_accuracy(evaluation: dict, left_right_seam_held_out_edges: list[list[int]],
+                                   inferred_threshold: float = 0.5) -> dict:
+    """Held-out moves across the LEFT-RIGHT seam only (pre-registration 14, Q2 item 4): the mean accuracy over the
+    held-out LR seam edges (an edge's accuracy = the mean of its two directions, pre-registration 07's per-edge rule)
+    and how many of them are INFERRED (accuracy >= 0.5). None when no LR seam edge is held out."""
+    by_directed = evaluation.get("held_out_edge_accuracy_by_directed_edge") or {}
+    accuracies = []
+    for first, second in left_right_seam_held_out_edges:
+        directed = [by_directed.get(f"{first}->{second}"), by_directed.get(f"{second}->{first}")]
+        if any(value is None for value in directed):
+            return {"accuracy": None, "num_inferred": None}
+        accuracies.append(float(np.mean(directed)))
+    if not accuracies:
+        return {"accuracy": None, "num_inferred": None}
+    return {"accuracy": float(np.mean(accuracies)), "num_inferred": int(sum(a >= inferred_threshold for a in accuracies))}
+
+
+def _seam_closure_point(points: np.ndarray, topology: str, board_size: int, held_out_edges: list) -> dict:
+    from src.analysis.board_distance_supervision_metrics import left_right_seam_closure
+
+    if not np.all(np.isfinite(points)):
+        return {"mean_ratio_true": None, "mean_ratio_other": None, "seam_closed": None}
+    closure = left_right_seam_closure(points, topology, board_size, held_out_edges)
+    return {"mean_ratio_true": closure["mean_ratio_true"], "mean_ratio_other": closure["mean_ratio_other"],
+            "seam_closed": closure["seam_closed"]}
+
+
+def _walks_only_reference(walks_only_run_directory: Path | None, steps: list[int], topology: str, board_size: int,
+                          held_out_edges: list, left_right_seam_held_out_edges: list, own_distances: np.ndarray) -> dict | None:
+    """Per-checkpoint numbers of the paired walks-only (A0) model, measured exactly like the distance-trained model's
+    (same functions, same held-out edges, the same board distances). None if the A0 run is not on disk or its
+    checkpoints or held-out edges differ."""
+    from src.analysis.board_distance_supervision_metrics import rsa_against_distance_matrix
+
+    if walks_only_run_directory is None or not (walks_only_run_directory / "node_representations").is_dir():
+        return None
+    metadata = json.loads((walks_only_run_directory / "dataset_metadata.json").read_text())
+    if sorted(map(sorted, metadata.get("held_out_undirected_edges", []))) != sorted(map(sorted, held_out_edges)):
+        return None
+    files = {int(path.stem.split("_")[1]): path for path in (walks_only_run_directory / "node_representations").glob("step_*.npz")}
+    if sorted(files) != list(steps):
+        return None
+    evaluations = _read_jsonl_by_step(walks_only_run_directory / "evaluation_records.jsonl")
+    metrics = []
+    for step in steps:
+        with np.load(files[step]) as data:
+            points = np.array(data[f"site::{BOARD_DISTANCE_SUPERVISION_PRIMARY_SITE}"], dtype=np.float64)
+        evaluation = evaluations.get(step, {})
+        seam = _seam_closure_point(points, topology, board_size, held_out_edges)
+        metrics.append({
+            "validation_accuracy": evaluation.get("validation_destination_accuracy"),
+            "held_out_lr_seam_accuracy": _left_right_seam_move_accuracy(evaluation, left_right_seam_held_out_edges)["accuracy"],
+            "held_out_non_seam_accuracy": evaluation.get("held_out_non_seam_edge_accuracy"),
+            "rho_own_board": rsa_against_distance_matrix(points, own_distances) if np.all(np.isfinite(points)) else None,
+            "seam_mean_ratio_true": seam["mean_ratio_true"],
+        })
+    return {"run": walks_only_run_directory.name, "experiment": "board_map_forcing", "arm_code": "A0", "metrics": metrics}
+
+
+def _preregistered_labels(summary: dict, topology: str, arm: str) -> dict:
+    """The final-checkpoint labels of one model, copied from its pre-registered per-model summary (never recomputed)."""
+    validity = summary["validity"]
+    accuracy = summary["distance_accuracy_by_pair_class"]
+    q2_q5, q3, q4 = summary["q2_q5"], summary.get("q3"), summary.get("q4")
+    closure, moves = q2_q5["seam_closure"], q2_q5["lr_seam_moves_inferred"]
+    is_q2_model = arm == "all_pairs" and topology in FLIPPED_SEAM_TOPOLOGIES  # rule Q2: arm A2, mobius and klein_bottle
+    margin = q2_q5.get("secondary_margin_criterion") or {}
+    labels = {
+        "final_step": summary["final_step"],
+        "validity": {
+            "status": validity["status"], "label": validity["label"],
+            "walk_validation_accuracy": validity["walk_validation_destination_accuracy"],
+            "ordinary_held_out_within_one_bin_accuracy": validity["ordinary_held_out_within_one_bin_accuracy"],
+            "trained_pairs_within_one_bin_accuracy": validity["trained_pairs_within_one_bin_accuracy"],
+            "ordinary_held_out_exact_bin_accuracy": accuracy["ordinary_held_out"]["exact_bin_accuracy"],
+        },
+        "own_board_rho": summary["own_board_rho"],
+        "seam": {
+            "status": "pre-registered, primary (Q2)" if is_q2_model else "pre-registered, descriptive (Q5)",
+            "q2_outcome": q2_q5["outcome"] if is_q2_model else None,
+            "seam_closed": q2_q5["seam_closed"], "lr_seam_moves_inferred": q2_q5["moves_inferred"],
+            "num_held_out_lr_seam_edges": moves["num_edges"], "num_held_out_lr_seam_edges_inferred": moves["num_inferred"],
+            "mean_ratio_true": closure["mean_ratio_true"], "mean_ratio_other": closure["mean_ratio_other"],
+            "criterion_i": closure["criterion_i_mean_ratio_true_within_limit"], "criterion_ii": closure["criterion_ii"],
+            "max_mean_ratio_true": closure["max_mean_ratio_true"],
+        },
+        "margin": {"status": margin.get("status"), "margin": margin.get("margin"), "selected": margin.get("selected"),
+                   "argmax_candidate": margin.get("argmax_candidate")},
+        "q3": None, "q4": None,
+    }
+    if q3:
+        labels["q3"] = {
+            "status": q3["status"], "labels": q3["labels"],
+            "by_sub_label": {name: {"denominator": entry["denominator"], "num_ambiguous": entry["num_ambiguous"],
+                                    "fractions": entry["fractions"]}
+                             for name, entry in q3["by_sub_label"].items() if name in q3["labels"]},
+        }
+    if q4:
+        paired = q4["paired_log_ratio"]
+        labels["q4"] = {
+            "status": paired["status"], "label": paired["label"], "paired_uniform_run": paired["paired_uniform_run"],
+            "spearman_rho": (paired.get("statistic") or {}).get("spearman_rho"),
+            "rsa_curved_minus_uniform": q4["secondary_rsa_curved_minus_uniform"]["difference"],
+            "old_single_model_rho": q4["descriptive_old_single_model_statistic"]["spearman_rho"],
+        }
+    return labels
+
+
+def export_board_distance_supervision_run(run_directory: Path, per_model_summary_path: Path | None,
+                                          walks_only_run_directory: Path | None = None, sites=BOARD_SITES, methods=METHODS,
+                                          seed: int = 0, dimensions=EMBEDDING_DIMENSIONS) -> dict:
+    """One board model also trained to output distances (pre-registration 14):
+    ``<topology>__<metric>__<arm>__seed<k>/``. The pictures, ``edges``, ``seam_edges`` and the walk accuracies are
+    those of ``export_board_run`` (same fields, so the explorer draws the run the same way). Added:
+
+    - ``metric``, ``arm``, ``arm_code``, ``edge_length_profile``, ``edge_lengths``, ``left_right_seam_edges`` and
+      ``held_out_left_right_seam_edges`` (the edges rule Q2 is about);
+    - per checkpoint, in ``metrics``: own-board rho at the embedding site against this board's own distances (curved
+      distances on a curved board; the pre-registered Q1 statistic at the final checkpoint), rho against the five
+      uniform boards (the run's geometry_metrics.jsonl), held-out moves across the left-right seam (mean accuracy and
+      the number of edges inferred), distance accuracy per pair class (exact bin from the evaluation record;
+      within one bin, rule RV's statistic, from the saved predictions) and the left-right seam ratios at the held-out
+      seam edges (``left_right_seam_closure`` on the saved square embeddings);
+    - ``walks_only_reference``: the paired walks-only (A0) model of pre-registration 07 measured the same way
+      (``walks_only_run_directory``; None if absent);
+    - ``summary``: the final-checkpoint labels copied from the pre-registered per-model summary
+      (``per_model_summary_path``; None if absent). The exporter stops if its own final-checkpoint numbers disagree
+      with that summary.
+
+    Only the final checkpoint is pre-registered; every earlier checkpoint is exploratory (``metrics_status``)."""
+    from src.analysis.board_distance_supervision_metrics import (
+        distance_accuracy_by_pair_class,
+        left_right_seam_edges_with_other_gluing_partners,
+        rsa_against_distance_matrix,
+    )
+    from src.data.board_edge_lengths_and_distance_queries import distance_to_bin
+
+    parsed = BOARD_DISTANCE_SUPERVISION_RUN_NAME.match(run_directory.name)
+    if parsed is None:
+        raise ValueError(f"not a distance-supervised board run directory name: {run_directory.name}")
+    metadata = json.loads((run_directory / "dataset_metadata.json").read_text())
+    distance_metadata = metadata["distance_supervision"]
+    topology, board_size, run_seed = metadata["topology"], int(metadata["board_size"]), int(metadata["seed"])
+    metric, arm = distance_metadata["metric"], distance_metadata["arm"]
+    for key, found in (("topology", topology), ("metric", metric), ("arm", arm), ("seed", str(run_seed))):
+        if parsed[key] != found:
+            raise ValueError(f"{run_directory}: directory name says {key} = {parsed[key]!r}, its metadata {found!r}")
+
+    payload = export_board_run(run_directory, None, sites=sites, methods=methods, seed=seed,
+                               experiment=BOARD_DISTANCE_SUPERVISION_EXPERIMENT, dimensions=dimensions)
+    steps = payload["steps"]
+    held_out_edges = metadata["held_out_undirected_edges"]
+    left_right_seam = [sorted(int(node) for node in record["true_edge"])
+                       for record in left_right_seam_edges_with_other_gluing_partners(topology, board_size)]
+    held_out_keys = {tuple(sorted(edge)) for edge in held_out_edges}
+    held_out_left_right_seam = [edge for edge in left_right_seam if tuple(edge) in held_out_keys]
+
+    num_nodes = board_size * board_size
+    own_distances = np.asarray(distance_metadata["d_true"], dtype=np.float64)
+    bin_width = float(distance_metadata["bin_width"])
+    true_bins = distance_to_bin(own_distances, bin_width, int(distance_metadata["num_bins"]))
+    pair_classes = _ordered_pair_class_labels(distance_metadata, num_nodes)
+    off_diagonal = ~np.eye(num_nodes, dtype=bool)
+    evaluations = _read_jsonl_by_step(run_directory / "evaluation_records.jsonl")
+    geometry = _read_jsonl_by_step(run_directory / "geometry_metrics.jsonl")
+
+    for step, row in zip(steps, payload["metrics"]):
+        evaluation = evaluations.get(step, {})
+        with np.load(run_directory / "node_representations" / f"step_{step:06d}.npz") as data:
+            points = np.array(data[f"site::{BOARD_DISTANCE_SUPERVISION_PRIMARY_SITE}"], dtype=np.float64)
+        seam = _seam_closure_point(points, topology, board_size, held_out_edges)
+        moves = _left_right_seam_move_accuracy(evaluation, held_out_left_right_seam)
+        recorded = evaluation.get("distance_by_pair_class") or {}
+        within_one = {}
+        predictions_path = run_directory / "distance_predictions" / f"step_{step:06d}.npz"
+        if predictions_path.exists():
+            with np.load(predictions_path) as data:
+                predicted = np.asarray(data["predicted_bin"], dtype=np.int64)
+            by_class = distance_accuracy_by_pair_class(predicted[off_diagonal], true_bins[off_diagonal],
+                                                       pair_classes[off_diagonal], bin_width=bin_width)
+            within_one = {name: by_class.get(name, {}).get("within_one_bin_accuracy") for name in DISTANCE_PAIR_CLASSES}
+        uniform_rho = ((geometry.get(step, {}).get("by_site") or {}).get(BOARD_DISTANCE_SUPERVISION_PRIMARY_SITE) or {}
+                       ).get("rsa_model_selection")
+        row.update({
+            "rho_own_board": rsa_against_distance_matrix(points, own_distances) if np.all(np.isfinite(points)) else None,
+            "rho_by_candidate": uniform_rho,  # against the five UNIFORM boards (point estimates of the run)
+            "held_out_lr_seam_accuracy": moves["accuracy"],
+            "held_out_lr_seam_edges_inferred": moves["num_inferred"],
+            **{f"distance_exact_bin__{name}": (recorded.get(name) or {}).get("exact_bin_accuracy")
+               for name in (*DISTANCE_PAIR_CLASSES, "held_out_dependent__lr_seam")},
+            **{f"distance_within_one_bin__{name}": within_one.get(name) for name in DISTANCE_PAIR_CLASSES},
+            "seam_mean_ratio_true": seam["mean_ratio_true"],
+            "seam_mean_ratio_other": seam["mean_ratio_other"],
+            "seam_closed": seam["seam_closed"],
+            "preregistered_checkpoint": step == BOARD_DISTANCE_SUPERVISION_FINAL_STEP,
+        })
+
+    summary = None
+    if per_model_summary_path is not None and per_model_summary_path.exists():
+        record = json.loads(per_model_summary_path.read_text())
+        summary = _preregistered_labels(record, topology, arm)
+        if summary["final_step"] in steps:  # the exporter's own numbers must be the pre-registered ones there
+            final = payload["metrics"][steps.index(summary["final_step"])]
+            for name, ours, theirs in (("own-board rho", final["rho_own_board"], summary["own_board_rho"]),
+                                       ("mean ratio_true", final["seam_mean_ratio_true"], summary["seam"]["mean_ratio_true"]),
+                                       ("LR seam edges inferred", final["held_out_lr_seam_edges_inferred"],
+                                        summary["seam"]["num_held_out_lr_seam_edges_inferred"] if held_out_left_right_seam else None)):
+                if (ours is None) != (theirs is None) or (ours is not None and abs(ours - theirs) > SUMMARY_AGREEMENT_TOLERANCE):
+                    raise ValueError(f"{run_directory}: {name} at step {summary['final_step']} is {ours} here but {theirs} "
+                                     f"in the pre-registered summary {per_model_summary_path}")
+
+    payload.update({
+        "metric": metric,
+        "arm": arm,
+        "arm_code": {"leak_free": "A1", "all_pairs": "A2"}[arm],
+        "edge_length_profile": distance_metadata["profile"],
+        "edge_lengths": {"vertical": distance_metadata["edge_lengths"]["v"],
+                         "horizontal_by_row": distance_metadata["edge_lengths"]["h_r"]},
+        "num_unordered_pairs_by_class": distance_metadata["num_unordered_pairs_by_class"],
+        "primary_site": BOARD_DISTANCE_SUPERVISION_PRIMARY_SITE,
+        "left_right_seam_edges": left_right_seam,
+        "held_out_left_right_seam_edges": held_out_left_right_seam,
+        "metrics_status": EXPLORATORY_BEFORE_FINAL_STEP,
+        "walks_only_run": walks_only_run_name(topology, run_seed),
+        "walks_only_reference": _walks_only_reference(walks_only_run_directory, steps, topology, board_size, held_out_edges,
+                                                      held_out_left_right_seam, own_distances),
+        "summary": summary,
+    })
+    return payload
 
 
 # --------------------------------------------------------------------------- map-forcing boards in SAE / BSF space

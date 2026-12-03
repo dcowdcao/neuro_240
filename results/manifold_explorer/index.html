@@ -59,6 +59,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .wrapseg { stroke: var(--ink); stroke-opacity: .85; stroke-width: .012; stroke-dasharray: .035 .025 }
 .edge { stroke: var(--muted); stroke-opacity: .35; stroke-width: .008 }
 .edge.seam { stroke: var(--ink); stroke-opacity: .8; stroke-dasharray: .03 .02; stroke-width: .011 }
+.edge.held { stroke: var(--accent); stroke-opacity: .95; stroke-dasharray: none; stroke-width: .016 }
 .pt { stroke: var(--surface); stroke-width: .008 }
 .lbl { font: 500 .075px var(--body); fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-width: .02px; stroke-linejoin: round }
 .lbl.hi { fill: var(--accent-ink); font-weight: 600 }
@@ -84,6 +85,8 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
 .glossary div { break-inside: avoid; margin-bottom: 10px }
 .glossary dt { font-weight: 600 }
 .glossary dd { margin: 2px 0 0; color: var(--muted); font-size: 14px }
+.linkbtn { font: 500 14px var(--body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; cursor: pointer }
+.chartpick { margin-bottom: 8px; justify-items: start }
 .note { font-size: 13px; color: var(--muted); max-width: 90ch; margin: 0 }
 .key { display: grid; grid-template-columns: repeat(8, 1fr); width: 120px; border-radius: 4px; overflow: hidden }
 .key i { aspect-ratio: 1 }
@@ -98,8 +101,8 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
   <header>
     <h1>Manifold Trajectory Explorer</h1>
     <p>How representations change at every saved training checkpoint: GPT-2's month and day circles under LoRA and full
-      fine-tuning (also re-trained with dense checkpoints), the board models' square maps (dense walks, and map-forcing walks
-      in which half the squares are hidden), the same board walks fine-tuned into GPT-2 small, and GPT-2's numbers 0–12
+      fine-tuning (also re-trained with dense checkpoints), the board models' square maps (dense walks, map-forcing walks
+      in which half the squares are hidden, and map-forcing models also trained to output distances), the same board walks fine-tuned into GPT-2 small, and GPT-2's numbers 0–12
       while it is fine-tuned on addition mod 13. The last tab is different: it follows <b>Pythia-160m through its own
       pretraining</b>, at all 154 public checkpoints, to show when the month and day circles first form.
       Pick a run, then drag the slider or press play. PCA, MDS and UMAP of the same checkpoint are shown side by side.
@@ -117,6 +120,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
         <button id="tab-gate_dense_timing" aria-pressed="false">Calendar (dense checkpoints)</button>
         <button id="tab-board" aria-pressed="false">Board models</button>
         <button id="tab-board_map_forcing" aria-pressed="false">Board models (map-forcing)</button>
+        <button id="tab-board_distance_supervision" aria-pressed="false">Board models (trained on distances)</button>
         <button id="tab-board_lora_gpt2" aria-pressed="false">Boards on GPT-2 (LoRA / full)</button>
         <button id="tab-modular_arithmetic" aria-pressed="false">mod-13</button>
         <button id="tab-pythia_pretraining" aria-pressed="false">Pythia-160m (pretraining)</button>
@@ -124,6 +128,8 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     </div>
     <div class="field" data-for="gate"><label for="sel-run">Run</label><select id="sel-run"></select></div>
     <div class="field" data-for="board" hidden><label for="sel-topology">Board</label><select id="sel-topology"></select></div>
+    <div class="field" data-for="exp:board_distance_supervision" hidden><label for="sel-ds-metric">Metric</label><select id="sel-ds-metric"></select></div>
+    <div class="field" data-for="exp:board_distance_supervision" hidden><label for="sel-ds-arm">Training</label><select id="sel-ds-arm"></select></div>
     <div class="field" data-for="exp:board_lora_gpt2" hidden><label for="sel-board-method">Method</label><select id="sel-board-method"></select></div>
     <div class="field" data-for="modular" hidden><label for="sel-arm">Arm</label><select id="sel-arm"></select></div>
     <div class="field" data-for="modular" hidden><label for="sel-method">Method</label><select id="sel-method"></select></div>
@@ -131,7 +137,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     <div class="field" data-for="gate board modular"><label for="sel-seed">Seed</label><select id="sel-seed"></select></div>
     <div class="field" data-for="gate" id="field-concept" hidden><label for="sel-concept">Concept</label><select id="sel-concept"></select></div>
     <div class="field" data-for="gate modular pythia"><label for="sel-view">Points</label><select id="sel-view"></select></div>
-    <div class="field" data-for="exp:board exp:board_map_forcing" hidden><label for="sel-site">Layer</label><select id="sel-site"></select></div>
+    <div class="field" data-for="exp:board exp:board_map_forcing exp:board_distance_supervision" hidden><label for="sel-site">Layer</label><select id="sel-site"></select></div>
     <div class="field" data-for="exp:board_lora_gpt2" hidden><label for="sel-lora-site">Layer</label><select id="sel-lora-site"></select></div>
     <div class="field" data-for="modular" hidden><label for="sel-mod-site">Layer</label><select id="sel-mod-site"></select></div>
     <div class="field" data-for="pythia" hidden><label for="sel-py-site">Layer</label><select id="sel-py-site"></select></div>
@@ -143,6 +149,8 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     </div>
     <div class="field"><label for="sel-space">Representation space</label>
       <select id="sel-space"><option value="raw_activations" selected>Raw activations (residual stream)</option><option value="sae_batchtopk">SAE (BatchTopK)</option><option value="bsf_vanilla">BSF (block-sparse)</option></select></div>
+    <div class="field" data-for="exp:board_distance_supervision" hidden><label for="btn-ds-walks-only">Compare</label>
+      <button id="btn-ds-walks-only" class="linkbtn">Walks-only model of this board and seed →</button></div>
   </div>
 
   <div class="runline"><h2 id="run-title">Loading…</h2><span class="chip" id="space-chip">raw activations</span><span class="chip" id="run-chip"></span><span class="chip" id="run-chip2"></span></div>
@@ -165,6 +173,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
   <div class="lower">
     <div class="card">
       <h3>Behaviour and geometry over training</h3>
+      <div class="field chartpick" data-for="exp:board_distance_supervision" hidden><label for="sel-ds-chart">Chart</label><select id="sel-ds-chart"></select></div>
       <div class="legend" id="legend"></div>
       <svg id="chart" role="img" aria-label="Metrics over training steps"></svg>
     </div>
@@ -196,6 +205,11 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       <div><dt>Dense checkpoints (calendar, dense tab)</dt><dd>The calendar runs re-trained to time the geometry against the accuracy (pre-registration 09): a checkpoint every 10 steps up to step 200, every 25 up to 500, then every 50 until early stopping (at most 1,200). The slider and playback move one checkpoint at a time, so equal distances are not equal training time: read the step printed with every frame.</dd></div>
       <div><dt>Own-board ρ, margin, selected</dt><dd>RSA of the 64 square representations with the model's own board distance; margin = own ρ minus the best of the other four boards; "selected" = the margin is positive with its 95% bootstrap lower bound above 0 and permutation p ≤ 0.01 (pre-registered). In the GPT-2 boards tab, ρ and the margin are shown at the chosen layer at every checkpoint; the selection test was run at L7 and the embedding at every checkpoint, and at the other layers only at steps 0 and 3,000.</dd></div>
       <div><dt>Boards on GPT-2 (pre-registration 10)</dt><dd>Pretrained GPT-2 small fine-tuned for 3,000 steps on the map-forcing walks of the "Board models (map-forcing)" tab, with LoRA rank 16 or full fine-tuning (one seed each). The 64 squares are 64 brand-new tokens with no pretrained meaning; LoRA also trains their 64 embedding rows, so the embedding can change. A square's point is its mean residual vector over every occurrence of its token in the validation walks. Held-out moves are tested as the final move of a walk (the pre-registered test) and in the middle of a walk. 20% of training rows were WikiText, to prevent forgetting. L7 is the pre-registered layer; L11 is shown as a late layer.</dd></div>
+      <div><dt>Distance-trained boards (pre-registration 14)</dt><dd>The map-forcing board model, also trained to answer <i>[DIST, square A, square B] → distance</i> in bins of half an edge (32 queries beside the 128 walks of every step). Arm A1 trains only pairs whose distance does not depend on a held-out edge; arm A2 trains all pairs. A random 10% of the ordinary pairs is never trained in either arm. Each model is paired with the walks-only model of the same board and seed (same walks, held-out edges, batch order and starting weights), shown on the map-forcing tab.</dd></div>
+      <div><dt>Uniform and curved boards (distance-trained tab)</dt><dd>Uniform: every edge has length 1, so distance is the number of moves. Curved: the same connections and the same walks, but each row's left-right edges have their own length: sphere-band lengths (longest in the middle rows) on the cylinder and Möbius band, doughnut lengths (longest in the outer rows) on the torus and Klein bottle. Distance is then the shortest weighted path. The flat grid has no curved form.</dd></div>
+      <div><dt>Pair classes (distance-trained tab)</dt><dd><b>Held-out-dependent</b>: the pair's true distance needs one of the 8 held-out edges (never trained in A1, trained in A2). <b>Ordinary pairs never trained</b>: the random 10% left out in both arms; answering them within one bin at least 90% of the time is the validity test. <b>Trained ordinary</b>: the rest.</dd></div>
+      <div><dt>Seam ratio (distance-trained tab)</dt><dd>For each held-out left-right seam edge: the embedding distance between its two squares, divided by the mean distance between left-right neighbours inside the same rows. 1 = as close as ordinary neighbours. The ratio "if glued the other way" uses the squares the opposite gluing (straight instead of flipped, or the reverse) would join. Pre-registered at step 20,000: the seam is <b>closed</b> when the mean ratio is at most 1.5 and below the other-gluing ratio. At earlier checkpoints the ratio is exploratory.</dd></div>
+      <div><dt>Q2, Q3, Q4 labels (distance-trained tab)</dt><dd><b>Q2</b> (A2, Möbius and Klein): HELD = seam closed and more than half of the held-out left-right seam edges inferred; GEOMETRY_ONLY = closed only; BEHAVIOUR_ONLY = inferred only; NOT_HELD = neither. <b>Q3</b> (A1): which distance the model gives for held-out-dependent pairs: TRUE (the full board), DETOUR (the board without the held-out edges), TWIN (the untwisted twin), OTHER, or MIXED when no class has more than half; at least 20 answers are needed. <b>Q4</b> (curved boards): METRIC_CARRIED when, compared with the paired uniform model, squares joined by longer edges sit further apart in the embedding (Spearman ρ at least 0.5 over the 56 interior left-right edges).</dd></div>
       <div><dt>Seam difference</dt><dd>Own-board ρ minus the seam partner's ρ (cylinder vs Möbius, torus vs Klein bottle), on only the square pairs whose distance differs between the two gluings.</dd></div>
       <div><dt>Held-out moves</dt><dd>Moves along board edges never seen in training but inferable by going around a square. Chance is 1/64.</dd></div>
       <div><dt>Ring order (mod-13 tab)</dt><dd>The thick grey loop joins the numbers 0→1→…→12→0. In addition mod 13, 12 + 1 = 0, so on a mod-13 ring the closing segment 12→0 (dashed) is as short as the others. Each number has its own colour on a colour wheel, so 12 and 0 get neighbouring colours; the numbers are also written beside the points.</dd></div>
@@ -211,15 +225,15 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     </dl>
   </div>
 
-  <p class="note">Each checkpoint is embedded on its own (seed 0) and aligned to the previous checkpoint by rotation or reflection; each frame is rescaled to the same size, so shrinking from weight decay is hidden. During playback, positions between saved checkpoints are interpolated. These pictures are descriptive: the pre-registered decisions use the full-dimensional metrics listed beside the chart. GPT-2 calendar runs: layer 7 (residual stream after block 6); checkpoints every 100 training steps until early stopping (dense tab: every 10 steps to 200, every 25 to 500, then every 50). Board runs: 54 checkpoints over 20,000 steps (pre-registration 02 on the laptop; map-forcing, pre-registration 07, on Modal A100s). Boards on GPT-2 (pre-registration 10): 20 checkpoints over 3,000 steps, on Modal A100s. mod-13 runs (pre-registration 04): 3,000 steps; pictures at the 19 checkpoints with saved activations (step 0, every 100 to 500, then every 200, and 3,000), metrics in the chart at all 46. Pythia-160m (pre-registrations 05 and 06): 154 checkpoints of one pretraining run; the checkpoints are unevenly spaced (powers of two up to 512, then every 1,000 steps), so the chart's step axis is logarithmic and playback moves one checkpoint at a time; 2-D pictures only; SAE / BSF pictures at L7 for months and days.</p>
+  <p class="note">Each checkpoint is embedded on its own (seed 0) and aligned to the previous checkpoint by rotation or reflection; each frame is rescaled to the same size, so shrinking from weight decay is hidden. During playback, positions between saved checkpoints are interpolated. These pictures are descriptive: the pre-registered decisions use the full-dimensional metrics listed beside the chart. GPT-2 calendar runs: layer 7 (residual stream after block 6); checkpoints every 100 training steps until early stopping (dense tab: every 10 steps to 200, every 25 to 500, then every 50). Board runs: 54 checkpoints over 20,000 steps (pre-registration 02 on the laptop; map-forcing, pre-registration 07, on Modal A100s; trained on distances, pre-registration 14, on Modal A100s, with MDS and UMAP pictures at the embedding only and PCA at all three layers). Boards on GPT-2 (pre-registration 10): 20 checkpoints over 3,000 steps, on Modal A100s. mod-13 runs (pre-registration 04): 3,000 steps; pictures at the 19 checkpoints with saved activations (step 0, every 100 to 500, then every 200, and 3,000), metrics in the chart at all 46. Pythia-160m (pre-registrations 05 and 06): 154 checkpoints of one pretraining run; the checkpoints are unevenly spaced (powers of two up to 512, then every 1,000 steps), so the chart's step axis is logarithmic and playback moves one checkpoint at a time; 2-D pictures only; SAE / BSF pictures at L7 for months and days.</p>
 </div>
 
 <script>
 (() => {
   const METHODS = ["pca", "mds", "umap"];
   // tab ids are tab-<experiment>; data in data/<experiment>/. Tabs of one group share their controls and panes.
-  const EXPERIMENTS = ["gate", "gate_dense_timing", "board", "board_map_forcing", "board_lora_gpt2", "modular_arithmetic", "pythia_pretraining"];
-  const GROUP = { gate: "gate", gate_dense_timing: "gate", board: "board", board_map_forcing: "board", board_lora_gpt2: "board", modular_arithmetic: "modular", pythia_pretraining: "pythia" };
+  const EXPERIMENTS = ["gate", "gate_dense_timing", "board", "board_map_forcing", "board_distance_supervision", "board_lora_gpt2", "modular_arithmetic", "pythia_pretraining"];
+  const GROUP = { gate: "gate", gate_dense_timing: "gate", board: "board", board_map_forcing: "board", board_distance_supervision: "board", board_lora_gpt2: "board", modular_arithmetic: "modular", pythia_pretraining: "pythia" };
   const RUN_PREFIX = { gate: "seeds", gate_dense_timing: "dense_timing" };
   const COND = { "T-lora4": "LoRA rank 4", "T-lora16": "LoRA rank 16", "T-lora64": "LoRA rank 64", "T-full": "Full fine-tuning",
     "NC-true-full": "Control: real calendar, full FT", "NC-true-lora64": "Control: real calendar, LoRA 64",
@@ -241,6 +255,15 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
   const LORA_SITE = { "blocks.0.hook_resid_pre": "Embedding", "blocks.6.hook_resid_post": "L7 (pre-registered site)", "blocks.10.hook_resid_post": "L11 (late layer)" };
   const LORA_METHOD = { lora16: "LoRA rank 16", full: "Full fine-tuning" };
   const UNTWISTED_TWIN = { mobius: "cylinder", klein_bottle: "torus" };
+  // board models also trained to output distances (pre-registration 14): run = <topology>__<metric>__<arm>__seed<k>
+  const DS = "board_distance_supervision";
+  const DS_METRIC = { uniform: "Uniform (every edge has length 1)", curved: "Curved (sphere-band or doughnut edge lengths)" };
+  const DS_ARM = { leak_free: "A1: walks + distances, without the held-out-dependent pairs", all_pairs: "A2: walks + all distances" };
+  const DS_ARM_SHORT = { leak_free: "walks + distances, no held-out-dependent pairs", all_pairs: "walks + all distances" };
+  const DS_PROFILE = { uniform: "uniform edges", sphere_band: "curved: sphere-band edge lengths", doughnut: "curved: doughnut edge lengths" };
+  const DS_CHART = { walks: "Walks and the map", distances: "Distance answers by pair class", seam: "Held-out seam edges in the embedding" };
+  const DS_FINAL_STEP = 20000;  // the only checkpoint the pre-registered rules are applied at
+  const NO_PICTURE_AT_THIS_LAYER = "not published at this layer (MDS and UMAP: embedding only)";
   const boardSite = () => state.exp === "board_lora_gpt2" ? $("sel-lora-site").value : $("sel-site").value;
   const SITE = { "blocks.0.hook_resid_pre": "Embedding (pre-registered site)", "blocks.0.hook_resid_post": "After layer 1", "blocks.1.hook_resid_post": "After layer 2" };
   const MOD_ARM = { mod13: "mod 13 (a + b mod 13)", plain_addition: "Line control: plain addition (a + b)", scrambled_table: "Control: scrambled table" };
@@ -387,8 +410,10 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       } else {
         pane.emb = p.embeddings[`${boardSite()}|${m}|3d`];
         const seam = new Set(p.seam_edges.map((e) => e.join("-")));
+        const held = new Set((p.held_out_left_right_seam_edges || []).map((e) => e.join("-")));  // distance-trained tab only
         pane.normalEdges = p.edges.filter(([u, v]) => !seam.has(`${u}-${v}`));
-        pane.seamEdges = p.edges.filter(([u, v]) => seam.has(`${u}-${v}`));
+        pane.seamEdges = p.edges.filter(([u, v]) => seam.has(`${u}-${v}`) && !held.has(`${u}-${v}`));
+        pane.heldEdges = p.edges.filter(([u, v]) => held.has(`${u}-${v}`));
         pane.colors = Array.from({ length: p.board_size * p.board_size }, (_, k) => boardColor(k, p.board_size));
         pane.hover = Array.from({ length: p.board_size * p.board_size }, (_, k) => `row ${Math.floor(k / p.board_size)}, column ${k % p.board_size}`);
       }
@@ -405,7 +430,10 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     }
   }
   function draw3dPane(pane, m) {
-    if (!pane.emb) { $(`sub-${m}`).textContent = "no 3-D picture in this data file"; return; }
+    if (!pane.emb) {
+      if (window.Plotly) Plotly.purge(pane.div);
+      $(`sub-${m}`).textContent = state.exp === DS ? NO_PICTURE_AT_THIS_LAYER : "no 3-D picture in this data file"; return;
+    }
     if (!window.Plotly) { $(`sub-${m}`).textContent = "loading the 3-D view…"; return; }
     const pts = frame3At(pane.emb.frames, state.i, state.t);
     if (!pts) { $(`sub-${m}`).textContent = "no representation at this checkpoint"; return; }
@@ -440,6 +468,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     } else {
       traces.push(lines(pane.normalEdges, pts, css("--muted"), 2, "solid"));
       traces.push(lines(pane.seamEdges, pts, css("--ink"), 3, "dash"));
+      if (pane.heldEdges.length) traces.push(lines(pane.heldEdges, pts, css("--accent"), 6, "solid"));
       traces.push({ type: "scatter3d", mode: "markers", x: col(0), y: col(1), z: col(2), hovertext: pane.hover, hoverinfo: "text",
         marker: { size: 5, color: pane.colors, line: { color: css("--surface"), width: 0.5 } } });
     }
@@ -495,8 +524,13 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       } else {
         const site = boardSite(); const emb = p.embeddings[`${site}|${m}`];
         pane.emb = emb; const seam = new Set(p.seam_edges.map((e) => e.join("-")));
-        pane.edges = p.edges.map(([u, v]) => ({ u, v, line: el("line", { class: seam.has(`${u}-${v}`) ? "edge seam" : "edge" }, svg) }));
-        pane.pts = Array.from({ length: p.board_size * p.board_size }, (_, k) => el("circle", { class: "pt", r: 0.04, fill: boardColor(k, p.board_size) }, svg));
+        const held = new Set((p.held_out_left_right_seam_edges || []).map((e) => e.join("-")));  // distance-trained tab only
+        if (emb) {  // the distance-trained tab publishes MDS and UMAP at the embedding only
+          const edgeClass = (key) => held.has(key) ? "edge seam held" : seam.has(key) ? "edge seam" : "edge";
+          pane.edges = [...p.edges].sort((a, b) => held.has(a.join("-")) - held.has(b.join("-")))  // held-out seam edges drawn last, on top
+            .map(([u, v]) => ({ u, v, line: el("line", { class: edgeClass(`${u}-${v}`) }, svg) }));
+          pane.pts = Array.from({ length: p.board_size * p.board_size }, (_, k) => el("circle", { class: "pt", r: 0.04, fill: boardColor(k, p.board_size) }, svg));
+        }
       }
       panes[m] = pane;
     }
@@ -512,6 +546,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     const xy = ([x, y]) => `${x.toFixed(4)},${y.toFixed(4)}`;
     for (const m of METHODS) {
       const pane = panes[m]; if (!pane || pane.three) continue;
+      if (!pane.emb) { $(`sub-${m}`).textContent = NO_PICTURE_AT_THIS_LAYER; continue; }
       const raw = frameAt(pane.emb.frames, i, t);
       let pts = raw && pane.scale ? raw.map(([x, y]) => [x * pane.scale, y * pane.scale]) : raw;
       if (pts && group() === "pythia") {  // 154 very different frames: shrink any frame that would leave the box
@@ -595,6 +630,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
         { label: `margin over the best other board (${where})`, key: "margin_at_layer", color: "--s4", dash: "8 3 2 3" }];
       return { steps: p.steps, M, s, log: true, marks: [["90% accuracy", p.accuracy_step], ["map formed at L7", p.formation_step]] };
     }
+    if (state.exp === DS) return distanceSupervisionChart(p);
     const M = p.metrics;
     if (isFeaturizerSpace()) {
       const name = SPACE_SHORT[state.space];
@@ -610,12 +646,40 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     if (state.exp === "board_map_forcing") s.push({ label: "accuracy, held-out move mid-path", key: "held_out_mid_path_accuracy", color: "--s4", dash: "8 3 2 3" });
     return { steps: p.steps, M, log: true, marks: [["90% accuracy", p.accuracy_step], ["map formed", p.formation_step]], s };
   }
+  // distance-trained boards: three charts (the "Chart" selector). Only step 20,000 is pre-registered.
+  function distanceSupervisionChart(p) {
+    const view = $("sel-ds-chart").value, A0 = p.walks_only_reference, hasSeam = p.held_out_left_right_seam_edges.length > 0;
+    const M = p.metrics.map((m, k) => ({ ...m, walks_only_ratio: A0 ? A0.metrics[k].seam_mean_ratio_true : null,
+      walks_only_rho: A0 ? A0.metrics[k].rho_own_board : null }));
+    let s, extra = {};
+    if (view === "distances") {
+      s = [{ label: "trained ordinary pairs", key: "distance_exact_bin__trained_ordinary", color: "--s1", dash: "" },
+        { label: "ordinary pairs never trained", key: "distance_exact_bin__ordinary_held_out", color: "--s2", dash: "5 3" },
+        { label: `held-out-dependent pairs (${p.arm === "all_pairs" ? "trained in A2" : "never trained in A1"})`, key: "distance_exact_bin__held_out_dependent", color: "--s3", dash: "1.5 2.5" },
+        { label: "of those, pairs that need a held-out left-right seam edge", key: "distance_exact_bin__held_out_dependent__lr_seam", color: "--s4", dash: "8 3 2 3" }];
+      extra = { caption: "Share of distance answers in exactly the right bin. Exploratory before step 20,000." };
+    } else if (view === "seam") {
+      if (!hasSeam) return { steps: p.steps, M, s: [], log: true, marks: [], caption: p.topology === "flat_grid" ? "The flat grid has no seam." : "No left-right seam edge is held out for this model." };
+      s = [{ label: "held-out seam edges: distance ÷ a neighbour's", key: "seam_mean_ratio_true", color: "--s1", dash: "" },
+        { label: "the same squares if the seam were glued the other way", key: "seam_mean_ratio_other", color: "--s2", dash: "5 3" },
+        { label: "held-out seam edges in the walks-only model", key: "walks_only_ratio", color: "--s4", dash: "8 3 2 3" }];
+      extra = { wide: true, hlines: [[1.5, "closed if ≤ 1.5"]], caption: "Embedding site. 1 = as close as ordinary left-right neighbours. Pre-registered at step 20,000 only; exploratory before." };
+    } else {
+      s = [{ label: "accuracy, seen moves", key: "validation_accuracy", color: "--s1", dash: "" },
+        { label: "accuracy, held-out moves across the left-right seam", key: "held_out_lr_seam_accuracy", color: "--s2", dash: "5 3" },
+        { label: "accuracy, held-out moves not across a seam", key: "held_out_non_seam_accuracy", color: "--s4", dash: "8 3 2 3" },
+        { label: "own-board ρ (embedding, this board's distances)", key: "rho_own_board", color: "--s3", dash: "1.5 2.5" }];
+      extra = { caption: "Own-board ρ is pre-registered at step 20,000 only; exploratory before." };
+    }
+    return { steps: p.steps, M, s: s.filter(({ key }) => M.some((m) => m[key] != null)), log: true, marks: [], ...extra };
+  }
   let chartGeom = null;
   function drawChart() {
     if (!payloadReady()) return;
     const svg = $("chart"); svg.replaceChildren();
     const W = svg.clientWidth || 700, H = svg.clientHeight || 230; svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-    const { steps, M, s, log, marks, dots } = chartSeries();
+    const spec = chartSeries();
+    const { steps, M, s, log, marks, dots } = spec;
     // "symlog" (Pythia: steps 0, 1, 2, 4 … 143,000) keeps step 0 and every power of two visible
     const fx = log === "symlog" ? (v) => Math.log10(1 + v) : log ? (v) => (v <= 100 ? v / 100 : 1 + Math.log10(v / 100)) : (v) => v;
     let lo = -0.05, hi = 1.05;
@@ -624,7 +688,9 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     const x0 = fx(steps[0]), x1 = fx(steps[steps.length - 1]) || 1;
     const X = (v) => L + ((fx(v) - x0) / (x1 - x0 || 1)) * (W - L - R);
     const Y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
-    for (const yv of [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]) {
+    // "wide" charts (the seam ratio, which is not bounded by 1) get a grid line every 0.5 up to their maximum
+    const gridValues = spec.wide ? Array.from({ length: Math.floor(hi / 0.5) + 1 }, (_, k) => k * 0.5) : [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1];
+    for (const yv of gridValues) {
       if (yv < lo || yv > hi) continue;
       el("line", { x1: L, x2: W - R, y1: Y(yv), y2: Y(yv), stroke: css(yv === 0 && lo < -0.1 ? "--line" : "--grid") }, svg);
       const tx = el("text", { x: L - 6, y: Y(yv) + 4, "text-anchor": "end" }, svg); tx.textContent = yv.toFixed(2);
@@ -632,6 +698,10 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     const last = steps[steps.length - 1];
     const ticks = log === "symlog" ? [0, 1, 10, 100, 1000, 10000, 100000] : log ? (last <= 5000 ? [0, 100, 300, 1000, 3000] : [0, 100, 1000, 10000, 20000]).filter((v) => v <= last) : niceTicks(steps[0], last);
     for (const xv of ticks) { const tx = el("text", { x: X(xv), y: H - 8, "text-anchor": "middle" }, svg); tx.textContent = xv >= 1000 ? `${xv / 1000}k` : xv; }
+    for (const [value, label] of spec.hlines || []) {  // a labelled threshold
+      el("line", { x1: L, x2: W - R, y1: Y(value), y2: Y(value), stroke: css("--accent"), "stroke-dasharray": "4 4" }, svg);
+      const tx = el("text", { x: W - R - 4, y: Y(value) - 4, "text-anchor": "end" }, svg); tx.textContent = label;
+    }
     for (const [label, step] of marks) {
       if (step == null) continue;
       el("line", { x1: X(step), x2: X(step), y1: T, y2: H - B, stroke: css("--muted"), "stroke-dasharray": "4 4" }, svg);
@@ -651,6 +721,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       span.innerHTML = `<svg viewBox="0 0 22 8"><line x1="1" y1="4" x2="21" y2="4" stroke="${css(color)}" stroke-width="2.4" stroke-dasharray="${dash}"/></svg>`;
       span.append(label); return span;
     }));
+    if (spec.caption) { const note = document.createElement("span"); note.style.flexBasis = "100%"; note.textContent = spec.caption; $("legend").append(note); }
     moveCursor();
   }
   function niceTicks(a, b) { const span = b - a || 1; const step = span <= 600 ? 100 : span <= 1500 ? 200 : 500; const out = []; for (let v = Math.ceil(a / step) * step; v <= b; v += step) out.push(v); return out; }
@@ -755,6 +826,8 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       rows.push(["Own board selected (pre-registered test)", g.preregistered_test ? fmt(g.own_board_selected) : "tested at steps 0 and 3,000"]);
       if (g.seam_difference != null) rows.push(["Seam difference vs partner", fmt(g.seam_difference)]);
       for (const [k, v] of Object.entries(g.rho_by_candidate || {})) rows.push([`  ρ vs ${TOPO[k]}`, fmt(v)]);
+    } else if (state.exp === DS) {
+      distanceSupervisionValues(p, i, rows);
     } else if (isFeaturizerSpace()) {  // map-forcing boards in SAE / BSF space (pre-registration 03 Amendment 2)
       const m = p.metrics[i], name = SPACE_SHORT[state.space];
       rows.push(["Behaviour", null]);
@@ -793,6 +866,69 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       const dd = document.createElement("dd"); dd.textContent = v; return [dt, dd];
     }));
   }
+  // distance-trained boards: the numbers at this checkpoint, then the final pre-registered labels (copied from the
+  // pre-registered per-model summary by the exporter; nothing is recomputed here)
+  function distanceSupervisionValues(p, i, rows) {
+    const m = p.metrics[i], A0 = p.walks_only_reference ? p.walks_only_reference.metrics[i] : null, S = p.summary;
+    const held = p.held_out_left_right_seam_edges.length, final = p.steps[i] === DS_FINAL_STEP;
+    const yesNo = (v) => v == null ? "–" : v ? "yes" : "no";
+    rows.push(["Walks", null]);
+    rows.push(["Accuracy, seen moves", pct(m.validation_accuracy)]);
+    if (held) {  // values stay short: a long value squeezes the label column
+      rows.push(["Held-out moves across the left-right seam", pct(m.held_out_lr_seam_accuracy)]);
+      rows.push(["  held-out left-right seam edges inferred", `${m.held_out_lr_seam_edges_inferred ?? "–"} of ${held}`]);
+    }
+    if (p.topology === "torus" || p.topology === "klein_bottle") rows.push(["Held-out seam moves, both seams pooled", pct(m.held_out_seam_accuracy)]);
+    rows.push(["Held-out moves not across a seam", pct(m.held_out_non_seam_accuracy)]);
+    rows.push(["Held-out move mid-path", pct(m.held_out_mid_path_accuracy)]);
+    rows.push(["Distance answers: exact bin / within one bin", null]);
+    const both = (name) => `${pct(m[`distance_exact_bin__${name}`])} / ${pct(m[`distance_within_one_bin__${name}`])}`;
+    rows.push(["Trained ordinary pairs", both("trained_ordinary")]);
+    rows.push(["Ordinary pairs never trained", both("ordinary_held_out")]);
+    rows.push([`Held-out-dependent pairs (${p.arm === "all_pairs" ? "trained in A2" : "never trained in A1"})`, both("held_out_dependent")]);
+    if (m.distance_exact_bin__held_out_dependent__lr_seam != null) rows.push(["  those needing a held-out left-right seam edge, exact bin", pct(m.distance_exact_bin__held_out_dependent__lr_seam)]);
+    rows.push([`Map at the embedding (${final ? "pre-registered checkpoint" : "exploratory at this checkpoint"})`, null]);
+    rows.push(["Own-board ρ (this board's distances)", fmt(m.rho_own_board)]);
+    if (A0) rows.push(["  walks-only model, same board and seed", fmt(A0.rho_own_board)]);
+    if (held) {
+      rows.push(["Held-out seam edges: distance ÷ a neighbour's", fmt(m.seam_mean_ratio_true)]);
+      rows.push(["  if the seam were glued the other way", fmt(m.seam_mean_ratio_other)]);
+      if (A0) rows.push(["  walks-only model, same board and seed", fmt(A0.seam_mean_ratio_true)]);
+    }
+    if (m.rho_by_candidate) for (const [k, v] of Object.entries(m.rho_by_candidate)) rows.push([`  ρ vs uniform ${TOPO[k]}`, fmt(v)]);
+    const site = $("sel-site").value, fid = panes.pca && panes.pca.emb && panes.pca.emb.fidelity[i];
+    if (fid && site !== BOARD_EMBEDDING_SITE) rows.push([`Move-count RSA ${SITE[site].toLowerCase()} (exploratory)`, fmt(fid.rsa_full_vs_reference)]);
+    if (!S) return;
+    rows.push([`Pre-registered labels (final checkpoint, step ${S.final_step.toLocaleString("en-US")})`, null]);
+    rows.push(["Validity", S.validity.label]);
+    rows.push(["  ordinary pairs never trained, within one bin", `${(100 * S.validity.ordinary_held_out_within_one_bin_accuracy).toFixed(1)}%`]);
+    if (S.seam.q2_outcome) rows.push(["Q2: twisted board held with all distances", S.seam.q2_outcome]);
+    if (S.seam.seam_closed != null) {
+      const tag = S.seam.q2_outcome ? "" : " (Q5, descriptive)";
+      rows.push([`Seam closed at the held-out seam edges${tag}`, yesNo(S.seam.seam_closed)]);
+      rows.push(["  seam ratio / if glued the other way", `${fmt(S.seam.mean_ratio_true)} / ${fmt(S.seam.mean_ratio_other)}`]);
+      rows.push([`Held-out left-right seam moves inferred${tag}`, yesNo(S.seam.lr_seam_moves_inferred)]);
+      rows.push(["  edges inferred", `${S.seam.num_held_out_lr_seam_edges_inferred} of ${S.seam.num_held_out_lr_seam_edges}`]);
+    }
+    if (S.q3) {
+      const tag = S.q3.status.startsWith("pre-registered") ? "Q3" : "Q3 rule, exploratory in A2";
+      for (const [key, name] of [["lr_seam", "left-right seam edge"], ["non_seam", "non-seam edge"]]) {
+        if (!(key in S.q3.labels)) continue;
+        const b = S.q3.by_sub_label[key], f = b && b.fractions;
+        const twin = !!UNTWISTED_TWIN[p.topology];
+        rows.push([`${tag}: distance given for pairs needing a held-out ${name}`, S.q3.labels[key]]);
+        if (f && b.denominator) rows.push([`  of ${b.denominator} answers: true / detour${twin ? " / twin" : ""} / other`,
+          `${pct(f.TRUE)} / ${pct(f.DETOUR)}${twin ? ` / ${pct(f.TWIN)}` : ""} / ${pct(f.OTHER)}`]);
+        else rows.push(["  answers that enter the label", `${b ? b.denominator : 0}`]);
+      }
+    }
+    if (S.q4) {
+      rows.push(["Q4: curved metric in the embedding", S.q4.label]);
+      rows.push(["  paired ρ (pass mark 0.5)", fmt(S.q4.spearman_rho)]);
+      rows.push(["  ρ with curved minus ρ with uniform distances (secondary)", fmt(S.q4.rsa_curved_minus_uniform, 3)]);
+    }
+    if (S.margin && S.margin.margin != null) rows.push(["Margin over the best other board (secondary)", fmt(S.margin.margin, 3)], ["  own board selected by the margin test", yesNo(S.margin.selected)]);
+  }
   function drawStep() {
     const p = state.payload, i = state.i, step = p.steps[i];
     const isBest = group() === "gate" && step === p.best_step;
@@ -815,7 +951,14 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       view.replaceChildren(...VIEW_OPTIONS[group()].map(([v, label]) => new Option(label, v))); view.value = keep;
     }
     if (group() === "gate") fillRuns(exp);
+    if (exp === DS) { $("sel-site").value = BOARD_EMBEDDING_SITE; syncDistanceSupervisionMetric(); }  // every pre-registered number is at the embedding
     fillSpaces(); fillSeeds(); load();
+  }
+  // a board without a curved form (the flat grid) can only be shown with the uniform metric
+  function syncDistanceSupervisionMetric() {
+    const runs = indexRuns(DS), sel = $("sel-ds-metric");
+    for (const option of sel.options) option.disabled = !!runs && !runs.some((r) => r.topology === $("sel-topology").value && r.metric === option.value);
+    if (sel.selectedOptions[0] && sel.selectedOptions[0].disabled) sel.value = "uniform";
   }
   // SAE / BSF pictures exist for the seed-0 runs of the first tab (pre-registration 03 chains) and of the dense tab
   // (pre-registration 11 links)
@@ -869,6 +1012,9 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     const arm = $("sel-arm"); arm.replaceChildren(...Object.entries(MOD_ARM).map(([k, v]) => new Option(v, k))); arm.value = "mod13";
     const modSite = $("sel-mod-site"); modSite.replaceChildren(...Object.entries(MOD_SITE).map(([k, v]) => new Option(v, k)));
     const pyConcept = $("sel-py-concept"); pyConcept.replaceChildren(...Object.entries(PY_CONCEPT).map(([k, v]) => new Option(v, k))); pyConcept.value = "months";
+    const dsMetric = $("sel-ds-metric"); dsMetric.replaceChildren(...Object.entries(DS_METRIC).map(([k, v]) => new Option(v, k))); dsMetric.value = "uniform";
+    const dsArm = $("sel-ds-arm"); dsArm.replaceChildren(...Object.entries(DS_ARM).map(([k, v]) => new Option(v, k))); dsArm.value = "all_pairs";
+    const dsChart = $("sel-ds-chart"); dsChart.replaceChildren(...Object.entries(DS_CHART).map(([k, v]) => new Option(v, k))); dsChart.value = "walks";
     const pySite = $("sel-py-site"); pySite.replaceChildren(...Object.entries(PY_SITE).map(([k, v]) => new Option(v, k))); pySite.value = "L7";
     fillMethods();
   }
@@ -894,6 +1040,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     if (group() === "gate") { const [c, t] = $("sel-run").value.split("|"); match = (r) => r.condition === c && r.target === t; }
     else if (group() === "modular") match = (r) => r.arm === $("sel-arm").value && r.method === $("sel-method").value;
     else if (state.exp === "board_lora_gpt2") match = (r) => r.topology === $("sel-topology").value && r.method === $("sel-board-method").value;
+    else if (state.exp === DS) match = (r) => r.topology === $("sel-topology").value && r.metric === $("sel-ds-metric").value && r.arm === $("sel-ds-arm").value;
     else match = (r) => r.topology === $("sel-topology").value;
     const seeds = [...new Set(runs.filter(match).map((r) => r.seed))].sort((a, b) => a - b);
     return seeds.length ? seeds : [0, 1, 2];
@@ -908,6 +1055,7 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
     if (group() === "gate") { const [c, t] = $("sel-run").value.split("|"); return `${RUN_PREFIX[state.exp]}__${c}__${t}__seed${$("sel-seed").value}`; }
     if (group() === "modular") return `main__${$("sel-arm").value}__${$("sel-method").value}__seed${$("sel-seed").value}`;
     if (state.exp === "board_lora_gpt2") return `lean__${$("sel-topology").value}__${$("sel-board-method").value}__seed${$("sel-seed").value}`;
+    if (state.exp === DS) return `${$("sel-topology").value}__${$("sel-ds-metric").value}__${$("sel-ds-arm").value}__seed${$("sel-seed").value}`;
     return `${$("sel-topology").value}_seed${$("sel-seed").value}`;
   }
   function gateLook(p, dense) {
@@ -973,6 +1121,24 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       if (p.topology === "torus" && p.method === "lora16") specific += ` This is the one run whose map is also selected in the embedding.`;
     }
     return `${general} <b>${specific}</b>`;
+  }
+  // must match docs/findings/12_distance_supervision_closes_the_flipped_seam_in_the_map_but_not_in_behaviour.md and
+  // results/board_distance_supervision_8x8/preregistered_summary/outcome_table.md (every number below is from them)
+  function distanceSupervisionLook(p) {
+    const what = `The map-forcing board models, <b>also trained to answer distance questions</b> (pre-registration 14, Finding 12). Every training step has the same 128 walks as the walks-only model (half the squares hidden) plus 32 queries <i>[DIST, square A, square B] → distance</i>, answered in bins of half an edge. <b>Metric</b>: on a uniform board every edge has length 1; a curved board has the same connections, but its left-right edges are longer or shorter by row (sphere-band lengths on the cylinder and Möbius band, doughnut lengths on the torus and Klein bottle). <b>Training</b>: A1 never trains a pair whose distance depends on a held-out edge; A2 trains those pairs too. A random 10% of the ordinary pairs is never trained in either arm. Each dot is one of the 64 squares, coloured by its place on the board (column → hue, row → brightness); grey lines join squares one move apart, dashed lines are moves across a glued seam, and <b>orange lines are the held-out left-right seam edges</b>, moves never seen in training.`;
+    const results = ` Pre-registered results (step 20,000; 3 seeds per cell): <b>all 54 models are valid</b>: ordinary pairs never trained are answered within one bin 97.0–100% of the time. <b>Cylinder and torus</b>, uniform or curved, both arms: every held-out seam move is inferred in all 24 models, and the seam is closed in 23 of them (the exception, a torus, has ratio 1.01 but is no closer than under the other gluing). <b>Möbius band and Klein bottle</b>, uniform or curved, both arms: none of the 24 models infers a single held-out flipped-seam edge, the same as the walks-only models. <b>With all distances given (A2)</b> the held-out flipped-seam squares do come together in the embedding on the uniform boards: GEOMETRY_ONLY for the Möbius band in 3 of 3 seeds (ratio to a neighbour 1.25–1.48, against 2.09–2.12 walks-only) and for the Klein bottle in 2 of 3 (1.38–1.52, against 1.78–2.05). On the curved boards both cells are NOT_HELD (Möbius 1.53–1.67; Klein 1.44–1.56, one seed GEOMETRY_ONLY). In A2 each held-out seam pair's own distance is a trained target, so this closing is partly trained. <b>Without those pairs (A1)</b>, the distance given for pairs that need a held-out flipped-seam edge varies by seed (uniform Möbius: the true distance in 29%, 78% and 32% of answers; uniform Klein: 0%, 92% and 83%). On the uniform boards the untwisted twin's distance is almost never the answer (0–10%); on the curved twisted boards the seeds disagree and the pairs are few. <b>Curved distances are answered correctly, but the embedding does not carry them</b>: METRIC_NOT_CARRIED in 24 of 24 models (paired statistic between −0.64 and +0.29; pass mark 0.5). On the flat grid, cylinder and torus, distance training without leakage made no consistent change to own-board ρ (5 up, 4 down of 9).`;
+    const limits = ` Limits: 3 seeds per cell, one model size, and every pre-registered geometry number is read at the embedding at step 20,000. Earlier checkpoints and the two later layers are exploratory. The button under <i>Compare</i> opens the walks-only model of the same board and seed.`;
+    const S = p.summary; let own = "";
+    if (S) {
+      const parts = [S.validity.label];
+      if (S.seam.q2_outcome) parts.push(`Q2 outcome ${S.seam.q2_outcome}`);
+      if (S.seam.seam_closed != null) parts.push(`seam ${S.seam.seam_closed ? "closed" : "not closed"} (ratio ${fmt(S.seam.mean_ratio_true)})`,
+        `${S.seam.num_held_out_lr_seam_edges_inferred} of ${S.seam.num_held_out_lr_seam_edges} held-out left-right seam edges inferred`);
+      else parts.push(p.topology === "flat_grid" ? "no seam on this board" : "no left-right seam edge held out");
+      if (S.q4) parts.push(S.q4.label);
+      own = ` <b>This model at step 20,000: ${parts.join("; ")}.</b>`;
+    }
+    return what + results + limits + own;
   }
   // must match docs/findings/08_pythia_forms_the_month_circle_early_and_the_sae_tracks_it.md
   function pythiaLook(p) {
@@ -1043,6 +1209,13 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
       $("run-chip2").textContent = p.formation_step != null ? `map formed at L7 at step ${p.formation_step}` : "own board not selected at L7";
       $("look").innerHTML = boardLoraLook(p);
       const n = p.board_size; $("boardkey").innerHTML = `<div class="keywrap"><div class="key">${Array.from({ length: n * n }, (_, k) => `<i style="background:${boardColor(k, n)}"></i>`).join("")}</div><span>Square colours: column → hue, row → brightness (row 0 darkest).</span></div>`;
+    } else if (exp === DS) {
+      const S = p.summary;
+      $("run-title").textContent = `${TOPO[p.topology]} · ${DS_PROFILE[p.edge_length_profile]} · ${p.arm_code}: ${DS_ARM_SHORT[p.arm]} · seed ${p.seed}`;
+      $("run-chip").textContent = `${p.steps.length} checkpoints · 20,000 steps · 128 walks + 32 distance queries per step`;
+      $("run-chip2").textContent = !S ? "" : S.validity.label + (S.seam.q2_outcome ? ` · Q2: ${S.seam.q2_outcome}` : "") + (S.q4 ? ` · ${S.q4.label}` : "");
+      $("look").innerHTML = distanceSupervisionLook(p);
+      const n = p.board_size; $("boardkey").innerHTML = `<div class="keywrap"><div class="key">${Array.from({ length: n * n }, (_, k) => `<i style="background:${boardColor(k, n)}"></i>`).join("")}</div><span>Square colours: column → hue, row → brightness (row 0 darkest).${p.held_out_left_right_seam_edges.length ? ` Orange lines: the ${p.held_out_left_right_seam_edges.length} held-out left-right seam edges.` : ""}</span></div>`;
     } else {
       const mapForcing = exp === "board_map_forcing";
       $("run-title").textContent = `${TOPO[p.topology]} · seed ${p.seed}` + (mapForcing ? " · map-forcing" : "")
@@ -1100,7 +1273,11 @@ dl.vals dt.head { grid-column: 1 / -1; color: var(--ink); font-weight: 600; marg
   $("dims-2").onclick = () => setDims(2); $("dims-3").onclick = () => setDims(3);
   $("sel-run").onchange = () => { fillSpaces(); fillSeeds(); load(); };
   $("sel-space").onchange = () => { state.space = $("sel-space").value; fillSpaces(); fillSeeds(); load(); };
-  $("sel-topology").onchange = () => { fillSpaces(); fillSeeds(); load(); };
+  $("sel-topology").onchange = () => { if (state.exp === DS) syncDistanceSupervisionMetric(); fillSpaces(); fillSeeds(); load(); };
+  $("sel-ds-metric").onchange = () => { fillSeeds(); load(); };
+  $("sel-ds-arm").onchange = () => { fillSeeds(); load(); };
+  $("sel-ds-chart").onchange = () => { if (payloadReady()) drawChart(); };
+  $("btn-ds-walks-only").onclick = () => setTab("board_map_forcing");  // board and seed are shared selectors, so they carry over
   $("sel-arm").onchange = () => { fillMethods(); fillSeeds(); load(); };
   $("sel-method").onchange = () => { fillSeeds(); load(); };
   $("sel-seed").onchange = load;

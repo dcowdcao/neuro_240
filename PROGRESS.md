@@ -38,7 +38,7 @@ month circle.
 **Exploratory (not results):** board seam-prediction check; featurizer sparsity check; public-SAE reconstruction on our
 held-out text.
 
-**Visuals:** interactive explorer https://claude.ai/artifact/6ngbymfyUjb5fyaBZH85Me (version 8: calendar, calendar dense
+**Visuals:** interactive explorer https://claude.ai/artifact/6ngbymfyUjb5fyaBZH85Me (version 13, 2026-12-03, adds the tab "Board models (trained on distances)" for pre-registration 14; earlier, version 8: calendar, calendar dense
 checkpoints, boards, map-forcing boards, boards on GPT-2 (pre-reg 10), mod-13; 2-D/3-D; raw activations, and on the
 calendar tab also SAE / BSF space for the 9 seed-0 runs with a pre-reg 03 featurizer chain). Videos in
 `results/manifold_videos/`.
