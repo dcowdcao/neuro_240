@@ -568,16 +568,19 @@ def top_bottom_seam_closure(
     }
 
 
-def left_right_seam_moves_inferred(held_out_edge_records: Iterable[dict], topology: str, board_size: int) -> dict:
+def left_right_seam_moves_inferred(held_out_edge_records: Iterable[dict], topology: str, board_size: int,
+                                   inferred_key: str = "inferred") -> dict:
     """Q2 item 4: LR_SEAM_MOVES_INFERRED iff MORE than half of the held-out LR seam edges are INFERRED.
 
     ``held_out_edge_records`` are pre-registration 07's per-edge records ({"edge": [u, v], "inferred": bool, ...};
     INFERRED = edge accuracy >= 0.5); records of other edges (top-bottom seam, non-seam) are ignored and counted.
     ``inferred`` is None when no LR seam edge is held out or the board has no left-right seam.
+    ``inferred_key`` names the record field that holds the edge's INFERRED flag (default: 07's "inferred";
+    pre-registration 15 passes its both-directions flag, src/analysis/board_seam_exposure_metrics.py).
     """
     left_right = {_edge_key(record["true_edge"]) for record in left_right_seam_edges_with_other_gluing_partners(topology, board_size)}
     records = list(held_out_edge_records)
-    flags = [bool(record["inferred"]) for record in records if _edge_key(record["edge"]) in left_right]
+    flags = [bool(record[inferred_key]) for record in records if _edge_key(record["edge"]) in left_right]
     reason = None
     if not left_right:
         reason = f"{topology} has no left-right seam"

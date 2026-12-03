@@ -36,6 +36,16 @@ only) + query_loss_weight * the query cross-entropy (src/training/board_distance
 also gets distance_predictions/step_XXXXXX.npz and per-pair-class distance metrics in its evaluation record. With
 ``distance_supervision`` None (pre-registrations 02 and 07) nothing changes.
 
+Seam exposure (optional; configs/board_seam_exposure_8x8.yaml)
+--------------------------------------------------------------
+``build_board_walk_datasets(..., seam_exposure=SeamExposureCondition(...))`` replaces the held-out set by the cell's
+hold-out level and, in a seam-biased cell, the TRAINING walks by seam-biased walks with a fixed weight
+(src/data/board_seam_exposure_walks.py). Validation, held-out-edge test and mid-path test walks stay uniform, and a
+second validation set from the cell's own training distribution is added; every checkpoint's evaluation record then
+also has ``training_distribution_validation_*`` keys and ``held_out_edge_predicted_square_counts_by_directed_edge``
+(which square the model predicts on the final-move test walks of each held-out directed edge). With ``seam_exposure`` None (pre-registrations 02, 07 and 14)
+nothing changes.
+
 Checkpoint at step s = weights after s optimizer updates (step 0 = initialization).
 Everything is deterministic given the seeds (on CPU; MPS/CUDA kernels may differ in the last bits).
 """
@@ -58,6 +68,14 @@ from src.data.board_edge_lengths_and_distance_queries import (
     BoardDistanceSupervision,
     DistanceQuerySampler,
     build_board_distance_supervision,
+)
+from src.data.board_seam_exposure_walks import (
+    SeamExposureCondition,
+    build_seam_exposure_held_out_set,
+    derive_seam_exposure_seeds,
+    generate_seam_biased_random_walk_sequences,
+    summarize_left_right_seam_statistics_of_dense_walks,
+    summarize_traversals_per_trained_edge,
 )
 from src.data.board_topologies import DIRECTIONS, list_seam_crossing_edges
 from src.data.generate_board_random_walks import (
@@ -197,6 +215,10 @@ class BoardWalkDatasets:
     mid_path_test_target_is_seam_crossing: np.ndarray | None = None
     # Distance-supervised experiment only (attach_distance_supervision_to_board_walk_datasets); None otherwise.
     distance_supervision: BoardDistanceSupervision | None = None
+    # Seam exposure experiment only (build_board_walk_datasets with seam_exposure); None otherwise. A second validation
+    # set drawn from the cell's own training distribution (seam-biased in a biased cell); `validation_sequences` above
+    # is uniform in every cell.
+    training_distribution_validation_sequences: np.ndarray | None = None
 
 
 def derive_sparse_observation_seeds(seed: int) -> dict[str, int]:
@@ -223,12 +245,14 @@ def build_board_walk_datasets(
     sequence_format: str = "dense",
     observation_probability: float = 1.0,
     mid_path_num_moves_after_held_out_move: int = 1,
+    seam_exposure: SeamExposureCondition | None = None,
 ) -> BoardWalkDatasets:
     """build_train_and_heldout_edge_test_sets plus fresh validation walks that also avoid held-out edges.
 
     ``sequence_format="sparse_observation"`` converts the same walks to the sparse-observation format
     (convert_board_walk_datasets_to_sparse_observation); the default "dense" is pre-registration 02's format and
-    ignores the other two arguments.
+    ignores the other two arguments. ``seam_exposure`` (default None = pre-registrations 02, 07, 14, unchanged) selects
+    a cell of the seam exposure experiment (_build_seam_exposure_dense_board_walk_datasets).
     """
     if sequence_format not in SEQUENCE_FORMAT_CHOICES:
         raise ValueError(f"sequence_format must be one of {SEQUENCE_FORMAT_CHOICES}.")
@@ -236,9 +260,15 @@ def build_board_walk_datasets(
         dense = build_board_walk_datasets(
             topology, board_size, num_train_walks, walk_length_in_moves, num_held_out_edges,
             num_test_walks_per_held_out_directed_edge, num_validation_walks, seed, seam_edge_fraction,
+            seam_exposure=seam_exposure,
         )
         return convert_board_walk_datasets_to_sparse_observation(
             dense, topology, observation_probability, seed, mid_path_num_moves_after_held_out_move
+        )
+    if seam_exposure is not None:
+        return _build_seam_exposure_dense_board_walk_datasets(
+            topology, board_size, num_train_walks, walk_length_in_moves, num_held_out_edges,
+            num_test_walks_per_held_out_directed_edge, num_validation_walks, seed, seam_edge_fraction, seam_exposure,
         )
     run_seeds = derive_run_seeds(seed)
     split = build_train_and_heldout_edge_test_sets(
@@ -275,6 +305,123 @@ def build_board_walk_datasets(
     )
 
 
+def _build_seam_exposure_dense_board_walk_datasets(
+    topology: str,
+    board_size: int,
+    num_train_walks: int,
+    walk_length_in_moves: int,
+    num_held_out_edges: int,
+    num_test_walks_per_held_out_directed_edge: int,
+    num_validation_walks: int,
+    seed: int,
+    seam_edge_fraction: float,
+    seam_exposure: SeamExposureCondition,
+) -> BoardWalkDatasets:
+    """Dense datasets of one seam exposure cell (src/data/board_seam_exposure_walks.py).
+
+    Same seeds and the same code path as build_board_walk_datasets for everything that is not a factor of the design:
+    labels, training-walk seed, test walks (generate_held_out_edge_test_sequences on the cell's held-out set) and the
+    uniform validation walks. Differences: the held-out set is the cell's hold-out level; in a seam-biased cell the
+    training walks come from the seam-biased generator with the condition's fixed weight w (no calibration; the
+    realised seam share is recorded); and a second validation set is drawn from the cell's training distribution. For (mobius, uniform, level 4) and for the uniform
+    controls every array equals the walks-only (pre-registration 07) dataset of the same seed.
+    """
+    run_seeds = derive_run_seeds(seed)
+    seam_seeds = derive_seam_exposure_seeds(seed)
+    held_out = build_seam_exposure_held_out_set(
+        topology, board_size, seed, seam_exposure.hold_out_level, num_held_out_edges, seam_edge_fraction
+    )
+    held_out_edges = [tuple(edge) for edge in held_out["held_out_edges"]]
+    excluded_directed_edges = held_out_edges_to_directed_edges(held_out_edges)
+    seam_crossing_weight = seam_exposure.left_right_seam_crossing_weight
+    training_walk_generator = generate_random_walk_sequences  # uniform cells: the unmodified generator
+    if seam_crossing_weight is not None:
+
+        def training_walk_generator(*arguments):
+            return generate_seam_biased_random_walk_sequences(*arguments, left_right_seam_crossing_weight=float(seam_crossing_weight))
+
+    split = build_train_and_heldout_edge_test_sets(
+        topology=topology,
+        board_size=board_size,
+        num_train_walks=num_train_walks,
+        walk_length_in_moves=walk_length_in_moves,
+        num_held_out_edges=num_held_out_edges,
+        num_test_walks_per_held_out_directed_edge=num_test_walks_per_held_out_directed_edge,
+        seed=run_seeds["data"],
+        seam_edge_fraction=seam_edge_fraction,
+        held_out_edges_override=held_out_edges,
+        train_walk_generator=None if seam_crossing_weight is None else training_walk_generator,
+    )
+    square_labels = split["square_labels"]
+    validation_sequences = generate_random_walk_sequences(  # uniform in every cell, as in pre-registration 07
+        topology, board_size, num_validation_walks, walk_length_in_moves, run_seeds["validation_walks"], square_labels,
+        excluded_directed_edges,
+    )
+    training_distribution_validation_sequences = training_walk_generator(
+        topology, board_size, num_validation_walks, walk_length_in_moves,
+        seam_seeds["training_distribution_validation_walks"], square_labels, excluded_directed_edges,
+    )
+    training_walk_statistics = summarize_left_right_seam_statistics_of_dense_walks(
+        split["train_sequences"], square_labels, topology, board_size
+    )
+    def as_lists(edges) -> list[list[int]]:
+        return [list(edge) for edge in edges]
+
+    level_4_in_order = held_out["level_4_left_right_seam_edges_in_level_order"]
+    metadata = dict(split["metadata"])
+    metadata.update(num_validation_walks=num_validation_walks, validation_walk_seed=run_seeds["validation_walks"])
+    metadata["seam_exposure"] = {
+        "seam_share_condition": seam_exposure.seam_share_condition,
+        "training_walk_generator": "uniform (generate_random_walk_sequences, unmodified)" if seam_crossing_weight is None else (
+            "seam_biased (generate_seam_biased_random_walk_sequences): fixed weight w for a left-right seam crossing, 1 "
+            "for every other allowed move and for a move that reverses the previous move; no calibration"
+        ),
+        # w = 1.0 in a uniform cell (every allowed move has the same weight)
+        "left_right_seam_crossing_weight": 1.0 if seam_crossing_weight is None else float(seam_crossing_weight),
+        "realised_left_right_seam_share": training_walk_statistics["left_right_seam_share"],
+        "reversal_share_of_left_right_seam_crossings": training_walk_statistics["reversal_share_of_left_right_seam_crossings"],
+        "edge_column_visit_share": training_walk_statistics["edge_column_visit_share"],
+        "edge_column_mean_visit_share_per_square": training_walk_statistics["edge_column_mean_visit_share_per_square"],
+        "traversals_per_trained_edge": summarize_traversals_per_trained_edge(
+            training_walk_statistics["edge_traversal_counts"], topology, board_size, held_out_edges
+        ),
+        "training_walk_statistics": training_walk_statistics,
+        "hold_out_level": held_out["hold_out_level"],
+        "held_out_left_right_seam_edges": as_lists(held_out["held_out_left_right_seam_edges"]),
+        "held_out_top_bottom_seam_edges": as_lists(held_out["held_out_top_bottom_seam_edges"]),
+        "held_out_non_seam_edges": as_lists(held_out["held_out_non_seam_edges"]),
+        "held_out_left_right_seam_directed_edge_keys": [  # the keys of held_out_edge_accuracy_by_directed_edge
+            f"{source}->{destination}" for u, v in held_out["held_out_left_right_seam_edges"] for source, destination in ((u, v), (v, u))
+        ],
+        "trained_left_right_seam_edges": as_lists(held_out["trained_left_right_seam_edges"]),
+        "level_4_left_right_seam_edges_in_level_order": None if level_4_in_order is None else as_lists(level_4_in_order),
+        "left_right_seam_extension_edges": as_lists(held_out["left_right_seam_extension_edges"]),
+        "level_4_adjacent_partner_flagged_edges": (
+            None if level_4_in_order is None else as_lists(held_out["level_4_adjacent_partner_flagged_edges"])
+        ),
+        "level_2_left_right_seam_edges": None if level_4_in_order is None else as_lists(held_out["level_2_left_right_seam_edges"]),
+        "level_2_is_mirror_pair": held_out["level_2_is_mirror_pair"],
+        "base_experiment": seam_exposure.base_experiment,
+        "base_held_out_undirected_edges": as_lists(held_out["base_held_out_edges"]),
+        "base_held_out_left_right_seam_edges": as_lists(held_out["base_held_out_left_right_seam_edges"]),
+        "held_out_set_identical_to_base": bool(held_out["identical_to_base_held_out_set"]),
+        "seeds": seam_seeds,
+        "num_training_distribution_validation_walks": int(training_distribution_validation_sequences.shape[0]),
+        "validation_walks": "uniform random walks on the training graph (the walks-only generator), in every cell",
+    }
+    return BoardWalkDatasets(
+        vocabulary=build_board_vocabulary(board_size),
+        square_labels=square_labels,
+        train_sequences=split["train_sequences"],
+        validation_sequences=validation_sequences,
+        test_sequences=split["test_sequences"],
+        test_target_directed_edges=split["test_target_directed_edges"],
+        test_target_is_seam_crossing=split["test_target_is_seam_crossing"],
+        metadata=metadata,
+        training_distribution_validation_sequences=training_distribution_validation_sequences,
+    )
+
+
 def convert_board_walk_datasets_to_sparse_observation(
     dense: BoardWalkDatasets,
     topology: str,
@@ -306,6 +453,12 @@ def convert_board_walk_datasets_to_sparse_observation(
     train_sequences, _ = to_sparse(dense.train_sequences, sparse_seeds["train_observation"])
     validation_sequences, validation_current_square_tokens = to_sparse(dense.validation_sequences, sparse_seeds["validation_observation"])
     test_sequences, _ = to_sparse(dense.test_sequences, sparse_seeds["test_observation"])
+    training_distribution_validation_sequences = None  # seam exposure experiment only; its own observation-mask stream
+    if dense.training_distribution_validation_sequences is not None:
+        training_distribution_validation_sequences, _ = to_sparse(
+            dense.training_distribution_validation_sequences,
+            derive_seam_exposure_seeds(seed)["training_distribution_validation_observation"],
+        )
 
     held_out_edges = [tuple(edge) for edge in metadata["held_out_undirected_edges"]]
     mid_path_dense, mid_path_targets = generate_mid_path_held_out_edge_test_sequences(
@@ -347,6 +500,7 @@ def convert_board_walk_datasets_to_sparse_observation(
         mid_path_test_sequences=mid_path_sequences,
         mid_path_test_target_directed_edges=mid_path_targets,
         mid_path_test_target_is_seam_crossing=mid_path_is_seam,
+        training_distribution_validation_sequences=training_distribution_validation_sequences,
     )
 
 
@@ -475,6 +629,72 @@ def _batched_logits(model: HookedTransformer, sequences: np.ndarray, batch_size:
 
 
 @torch.no_grad()
+def _training_distribution_validation_metrics(
+    model: HookedTransformer, datasets: BoardWalkDatasets, batch_size: int
+) -> dict:
+    """``training_distribution_validation_*`` metrics (seam exposure experiment only): the validation_destination_*
+    quantities of the evaluation functions below, computed on the second validation set, which is drawn from the cell's
+    own training distribution. {} when the datasets have no such set (pre-registrations 02, 07 and 14)."""
+    sequences = datasets.training_distribution_validation_sequences
+    if sequences is None:
+        return {}
+    vocabulary = datasets.vocabulary
+    num_node_tokens = vocabulary.num_node_tokens
+    is_dense = datasets.sequence_format == "dense"
+    tokens = torch.from_numpy(sequences)
+    logits = _batched_logits(model, sequences, batch_size)
+    losses = compute_next_token_losses(logits, tokens, num_node_tokens, padding_token_id=None if is_dense else vocabulary.bos_token_id)
+    mask = destination_node_target_mask(tokens, num_node_tokens)
+    targets = tokens[:, 1:]
+    correct = logits.argmax(dim=-1) == targets
+    correct_probability = logits.softmax(dim=-1).gather(-1, targets[..., None])[..., 0]
+    prefix = "training_distribution_validation_"
+    record = {
+        f"{prefix}destination_accuracy": float(correct[mask].float().mean()),
+        f"{prefix}destination_loss": float(losses["destination_node_loss"].detach()),
+        f"{prefix}all_token_loss": float(losses["all_token_loss"].detach()),
+        f"{prefix}destination_mean_correct_probability": float(correct_probability[mask].mean()),
+        f"{prefix}num_destination_predictions": int(mask.sum()),
+    }
+    if not is_dense:
+        moves = count_consecutive_direction_tokens(sequences[:, :-1], vocabulary)
+        mask_numpy = mask.numpy()
+        record[f"{prefix}destination_accuracy_by_moves_since_last_shown_square"] = _accuracy_by_moves_since_last_shown_square(
+            correct.numpy()[mask_numpy], moves[mask_numpy]
+        )
+    return record
+
+
+@torch.no_grad()
+def _held_out_edge_predicted_square_counts(model: HookedTransformer, datasets: BoardWalkDatasets, batch_size: int) -> dict:
+    """``held_out_edge_predicted_square_counts_by_directed_edge`` (seam exposure experiment only): for every held-out
+    directed edge "u->v", how often each square is the model's prediction (argmax over the full vocabulary) for the
+    final square of that edge's final-move test walks: {"u->v": {"<node index>": count}}; node index = row * N + col;
+    a prediction that is not a square token is counted under "not_a_square". The correct square is v, so
+    counts[str(v)] / sum(counts) is that edge's entry of held_out_edge_accuracy_by_directed_edge. {} when the datasets
+    are not a seam exposure cell (pre-registrations 02, 07 and 14) or have no test walks."""
+    if "seam_exposure" not in datasets.metadata or datasets.test_sequences.shape[0] == 0:
+        return {}
+    sequences, vocabulary = datasets.test_sequences, datasets.vocabulary
+    rows = np.arange(sequences.shape[0])
+    final_positions = final_square_positions(sequences, vocabulary)  # dense: the last position
+    predicted_tokens = _batched_logits(model, sequences, batch_size)[rows, final_positions - 1].argmax(dim=-1).numpy()
+    num_node_tokens = vocabulary.num_node_tokens
+    node_index_of_token = np.full(vocabulary.vocab_size, -1, dtype=np.int64)
+    node_index_of_token[datasets.square_labels] = np.arange(num_node_tokens)
+    predicted_nodes = node_index_of_token[predicted_tokens]
+    targets = datasets.test_target_directed_edges
+    counts_by_edge = {}
+    for source, destination in sorted({tuple(map(int, edge)) for edge in targets}):
+        selection = (targets[:, 0] == source) & (targets[:, 1] == destination)
+        nodes, counts = np.unique(predicted_nodes[selection], return_counts=True)
+        counts_by_edge[f"{source}->{destination}"] = {
+            ("not_a_square" if node < 0 else str(int(node))): int(count) for node, count in zip(nodes, counts)
+        }
+    return {"held_out_edge_predicted_square_counts_by_directed_edge": counts_by_edge}
+
+
+@torch.no_grad()
 def evaluate_board_walk_model(model: HookedTransformer, datasets: BoardWalkDatasets, batch_size: int = 512) -> dict:
     """Validation (seen-edge) and held-out-edge metrics for the current weights; see module docstring."""
     was_training = model.training
@@ -529,6 +749,8 @@ def evaluate_board_walk_model(model: HookedTransformer, datasets: BoardWalkDatas
             held_out_non_seam_edge_num_walks=non_seam[2],
             held_out_edge_accuracy_by_directed_edge=per_edge,
         )
+    record.update(_training_distribution_validation_metrics(model, datasets, batch_size))  # {} unless seam exposure
+    record.update(_held_out_edge_predicted_square_counts(model, datasets, batch_size))  # {} unless seam exposure
     if was_training:
         model.train()
     return record
@@ -642,6 +864,8 @@ def evaluate_sparse_observation_board_walk_model(model: HookedTransformer, datas
             model, datasets.mid_path_test_sequences, datasets.mid_path_test_target_directed_edges,
             datasets.mid_path_test_target_is_seam_crossing, vocabulary, batch_size, infix="mid_path_",
         ))
+    record.update(_training_distribution_validation_metrics(model, datasets, batch_size))  # {} unless seam exposure
+    record.update(_held_out_edge_predicted_square_counts(model, datasets, batch_size))  # {} unless seam exposure
     if was_training:
         model.train()
     return record
