@@ -2,6 +2,13 @@
 
 _Last updated: 2026-11-30, morning (current status first; dated history below)_
 
+## Update 2026-12-03: pre-registration 15 done (seam exposure on the twisted boards)
+51 runs, all completed, $14.32. Finding 13: seam-biased walks (weight 8, about 2.4x the exposure per seam edge) and
+showing 6 or 7 of the 8 flipped-seam edges do not make the Mobius/Klein models infer a held-out flipped-seam move
+(NOT_INFERRED in all 12 cells; Q-share and Q-examples NO_EFFECT); cylinder/torus controls unaffected. With the whole
+seam shown the own-board margin turns positive in 9 of 12 models but the shape rule passes in 3 of 12. Not yet run:
+depth/width test; sheared torus / scrambled seam.
+
 ## Update 2026-12-02: pre-registration 14 done (distance-supervised boards, flat and curved)
 54 runs, all completed, $17.06. Finding 12 (`docs/findings/12_...`): given distances, the models close the flipped
 seam in the embedding but still infer 0 held-out flipped-seam moves on Mobius/Klein (uniform or curved); cylinder/torus
