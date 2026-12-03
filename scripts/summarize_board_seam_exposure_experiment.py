@@ -24,6 +24,9 @@ Reads
   results/<experiment_name>/<topology>__<seam share>__heldout<k>__seed<s>/ and ...__control__seed<s>/
       (scripts/download_board_seam_exposure_from_modal_volume.py): run_summary.json, dataset_metadata.json,
       evaluation_records.jsonl, geometry_metrics.jsonl, node_representations/step_XXXXXX.npz
+  results/<experiment_name>/reused_walks_only_models/<topology>_seed<s>/held_out_edge_predicted_square_counts_step_XXXXXX.json
+      (scripts/compute_held_out_edge_predicted_squares_for_reused_walks_only_models.py; optional): the reused models'
+      predicted squares, recomputed from their saved checkpoints; the breakdown is then marked as recomputed
   results/<seam_exposure.base_experiment>/<topology>_seed<s>/   the cells that are existing pre-registration 07 runs
       (config: seam_exposure.reused_walks_only_cells): (mobius, uniform, level 4) and the uniform cylinder / torus
       controls. They are read from their run directories by the SAME function as every new run.
@@ -129,6 +132,9 @@ ACCURACY_TOLERANCE = 1e-9
 MARGIN_TOLERANCE = 1e-9
 PREDICTION_HISTOGRAM_KEY = "held_out_edge_predicted_square_counts_by_directed_edge"
 MID_PATH_ACCURACY_KEY = "held_out_mid_path_edge_accuracy_by_directed_edge"
+REUSED_MODELS_FOLDER = "reused_walks_only_models"  # written by scripts/compute_held_out_edge_predicted_squares_for_reused_walks_only_models.py
+SAVED_BY_THE_RUN = "saved by the run"
+RECOMPUTED_FROM_CHECKPOINT = "recomputed from the saved checkpoint"
 TRAINING_DISTRIBUTION_ACCURACY_KEY = "training_distribution_validation_destination_accuracy"
 WALK_STATISTIC_KEYS = ("left_right_seam_crossing_weight", "realised_left_right_seam_share",
                        "reversal_share_of_left_right_seam_crossings", "edge_column_visit_share", "traversals_per_trained_edge")
@@ -158,14 +164,45 @@ def designed_held_out_set(config: dict, topology: str, seed: int, level) -> dict
 
 # --------------------------------------------------------------------------- one model
 
+def predicted_square_counts_path(experiment_directory: Path, source_run_name: str, step: int) -> Path:
+    """The file with a reused model's predicted-square counts recomputed from its saved checkpoint."""
+    return experiment_directory / REUSED_MODELS_FOLDER / source_run_name / f"held_out_edge_predicted_square_counts_step_{step:06d}.json"
+
+
+def load_recomputed_predicted_square_counts(path: Path, cell_run: dict, final_step: int) -> dict | None:
+    """The recomputed counts of a reused model, or None if the file is not there. The file must be this model's."""
+    if not path.exists():
+        return None
+    recomputed = json.loads(path.read_text())
+    expected = {"topology": cell_run["topology"], "seed": cell_run["seed"], "source_run_name": cell_run["source_run_name"],
+                "step": final_step, "recomputed_from_saved_checkpoint": True}
+    for key, value in expected.items():
+        if recomputed.get(key) != value:
+            raise ValueError(f"{path}: {key} = {recomputed.get(key)!r}, expected {value!r}")
+    if not recomputed["equality_check"]["passed"]:
+        raise ValueError(f"{path}: the equality check with the run's saved accuracies did not pass")
+    return {**recomputed, "file": str(path)}
+
+
 def prediction_breakdown_of_model(evaluation_record: dict, lr_edge_records: list[dict], topology: str, board_size: int,
-                                  num_walks_per_directed_edge: int, run_directory: Path) -> dict:
-    """Rule M item 6 from the saved histograms; the true-square share must equal the saved directed accuracy."""
+                                  num_walks_per_directed_edge: int, run_directory: Path, recomputed: dict | None = None) -> dict:
+    """Rule M item 6 from the saved histograms; the true-square share must equal the saved directed accuracy.
+
+    ``recomputed`` (reused pre-registration 07 models only): the counts recomputed from the saved checkpoint, used
+    when the run's own evaluation record has none; the breakdown is then marked as recomputed.
+    """
     histograms = evaluation_record.get(PREDICTION_HISTOGRAM_KEY)
+    counts_source = {"source": SAVED_BY_THE_RUN, "recomputed_from_saved_checkpoint": False}
+    if histograms is None and recomputed is not None:
+        histograms = recomputed[PREDICTION_HISTOGRAM_KEY]
+        counts_source = {"source": RECOMPUTED_FROM_CHECKPOINT, "recomputed_from_saved_checkpoint": True, "recomputed_counts_file": recomputed["file"],
+                  "recomputed_counts_provenance": recomputed["provenance"], "recomputed_counts_equality_check": recomputed["equality_check"]}
     if histograms is None:
-        return {"status": SECONDARY, "available": False, "by_directed_edge": None, "pooled": None,
+        return {"status": SECONDARY, "available": False, "source": None, "by_directed_edge": None, "pooled": None,
                 "unavailable_reason": f"the run's evaluation record has no {PREDICTION_HISTOGRAM_KEY} "
-                                      "(pre-registration 07 runs did not save the predicted squares)"}
+                                      "(pre-registration 07 runs did not save the predicted squares) and no file with counts "
+                                      "recomputed from the saved checkpoint is present "
+                                      "(scripts/compute_held_out_edge_predicted_squares_for_reused_walks_only_models.py)"}
     lr_edges = [record["edge"] for record in lr_edge_records]
     by_directed_edge = {}
     for record in lr_edge_records:
@@ -180,7 +217,7 @@ def prediction_breakdown_of_model(evaluation_record: dict, lr_edge_records: list
                 raise ValueError(f"{run_directory}: true-square share of the histogram of {key} ({breakdown['fractions']['true_square']}) "
                                  f"!= saved directed accuracy ({accuracy})")
             by_directed_edge[key] = breakdown
-    return {"status": SECONDARY, "available": True, "categories_in_order_of_precedence": list(PREDICTION_CATEGORIES),
+    return {"status": SECONDARY, "available": True, **counts_source, "categories_in_order_of_precedence": list(PREDICTION_CATEGORIES),
             "by_directed_edge": by_directed_edge, "pooled": pool_prediction_breakdowns(by_directed_edge.values()) if by_directed_edge else None}
 
 
@@ -209,8 +246,8 @@ def summarize_seam_exposure_model(run_directory: Path, cell_run: dict, config: d
     """Every per-model quantity of one model at the final checkpoint, from its run directory.
 
     The same function reads the runs of this experiment and the reused pre-registration 07 runs; what a 07 run did
-    not save (the seam_exposure metadata, the prediction histograms, the training-distribution validation set) is
-    reported as not available.
+    not save (the seam_exposure metadata, the training-distribution validation set) is reported as not available;
+    its prediction histograms are read from the file of counts recomputed from its saved checkpoint, when present.
     """
     topology, seam_share, level, seed = cell_run["topology"], cell_run["seam_share"], cell_run["hold_out_level"], cell_run["seed"]
     run_summary = json.loads((run_directory / "run_summary.json").read_text())
@@ -287,6 +324,10 @@ def summarize_seam_exposure_model(run_directory: Path, cell_run: dict, config: d
                                         float(config["geometry"]["persistent_homology"]["persistence_threshold_fraction"]))
 
     num_walks_per_directed_edge = int(metadata["num_test_walks_per_held_out_directed_edge"])
+    recomputed_counts = None
+    if cell_run["reused"] and cell_run.get("experiment_directory") is not None:
+        recomputed_counts = load_recomputed_predicted_square_counts(
+            predicted_square_counts_path(cell_run["experiment_directory"], cell_run["source_run_name"], final_step), cell_run, final_step)
     level_4_order = design["level_4_left_right_seam_edges_in_level_order"]
     return {
         "run_name": cell_run["run_name"], "topology": topology, "seam_share": seam_share, "hold_out_level": level, "seed": seed,
@@ -307,7 +348,7 @@ def summarize_seam_exposure_model(run_directory: Path, cell_run: dict, config: d
         "lr_seam_moves_inferred": {"status": PRIMARY, **moves},
         "lr_seam_moves_inferred_mean_edge_rule": {"status": SECONDARY, **moves_mean_rule},
         "prediction_breakdown": prediction_breakdown_of_model(evaluation_record, lr_edge_records, topology, board_size,
-                                                              num_walks_per_directed_edge, run_directory),
+                                                              num_walks_per_directed_edge, run_directory, recomputed_counts),
         "seam_closed_at_held_out": {"status": SECONDARY, "label": classify_seam_closed_at_held_out(closure["seam_closed"]), **closure},
         "shape": {
             "status": shape_status, **shape,
@@ -420,6 +461,7 @@ def summarize_rule_m_and_s(cells: dict, flags: dict, biased_share: str) -> dict:
                 "criterion_ii": model["seam_closed_at_held_out"]["criterion_ii"],
                 "seam_closed_rests_on_criterion_i_alone": model["seam_closed_at_held_out"]["seam_closed_rests_on_criterion_i_alone"],
                 "prediction_breakdown_pooled_fractions": (model["prediction_breakdown"]["pooled"] or {}).get("fractions"),
+                "prediction_breakdown_source": model["prediction_breakdown"]["source"],
                 "mid_path_num_inferred": model["mid_path"]["num_inferred"], "mid_path_inferred": model["mid_path"]["inferred"],
             } for model in models],
             "secondary_mid_path": {
@@ -674,7 +716,8 @@ def write_outcome_table(path: Path, summary: dict) -> None:
                 f"s{e['seed']} {e['validity']}, {e['label']}, {e['num_inferred']}/{e['num_held_out_left_right_seam_edges']}, "
                 f"{_show(e['lowest_directed_accuracy'])}; mean rule {e['label_mean_edge_rule']}; {e['seam_closed_label']} "
                 f"({_show(e['mean_ratio_true'])}); mid-path {e['mid_path_num_inferred']}/{e['num_held_out_left_right_seam_edges']}; "
-                f"predictions {_fractions_text(e['prediction_breakdown_pooled_fractions'])}"))
+                f"predictions {_fractions_text(e['prediction_breakdown_pooled_fractions'])}"
+                + (f" ({RECOMPUTED_FROM_CHECKPOINT})" if e["prediction_breakdown_source"] == RECOMPUTED_FROM_CHECKPOINT else "")))
             + f" | {row['secondary_mean_edge_rule']['cell_label']} | {row['secondary_seam_closed_at_held_out']['cell_label']} | "
               f"{row['secondary_mid_path']['level']} |")
     lines += ["", f"Level-1 caveat: {LEVEL_1_CAVEAT}"]
@@ -795,7 +838,8 @@ def main(argv: list[str] | None = None) -> None:
                   "directory": experiment_directory / run["run_name"]} for run in runs]
     cell_runs += [{**run, "reused": True, "source_experiment": base_experiment, "source_run_name": run["run_name"],
                    "run_name": seam_exposure_run_name(run["topology"], run["seam_share"], run["hold_out_level"], run["seed"]),
-                   "directory": base_experiment_directory / run["run_name"]} for run in list_reused_walks_only_runs(config)]
+                   "directory": base_experiment_directory / run["run_name"], "experiment_directory": experiment_directory}
+                  for run in list_reused_walks_only_runs(config)]
     if len({run["run_name"] for run in cell_runs}) != len(cell_runs):
         raise ValueError("A cell of the design is both a run of this experiment and a reused walks-only run.")
     models: dict[str, dict | None] = {}

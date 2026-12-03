@@ -24,7 +24,7 @@ import numpy as np
 import pytest
 import yaml
 
-from scripts.summarize_board_seam_exposure_experiment import main
+from scripts.summarize_board_seam_exposure_experiment import RECOMPUTED_FROM_CHECKPOINT, SAVED_BY_THE_RUN, main, predicted_square_counts_path
 from scripts.summarize_board_walk_experiment import DEFAULT_ANALYSIS, analysis_rng, load_site_representations, site_statistics
 from src.analysis.board_distance_supervision_metrics import left_right_seam_closure
 from src.analysis.board_representation_geometry import classical_mds_embedding
@@ -58,7 +58,7 @@ def level_order(topology: str, seed: int) -> list[tuple[int, int]]:
 
 def fabricate_run(results_root: Path, topology: str, seam_share: str, level, seed: int, embedding: str = "own",
                   lr_accuracy=RIGHT, walk_accuracy: float = 0.99, reused: bool = False, smoke_test: bool = False,
-                  held_out_edges: list | None = None) -> Path:
+                  held_out_edges: list | None = None, recomputed_counts: bool = False) -> Path:
     """One run directory. ``lr_accuracy``: (forward, backward) for every held-out left-right seam edge, or a dict
     edge -> (forward, backward) (edges not in the dict: WRONG). ``reused``: a pre-registration 07 run directory
     (<topology>_seed<s> in the base experiment, without anything only a seam exposure run saves)."""
@@ -90,6 +90,14 @@ def fabricate_run(results_root: Path, topology: str, seam_share: str, level, see
               "held_out_edge_accuracy_by_directed_edge": accuracy, "held_out_mid_path_edge_accuracy_by_directed_edge": accuracy}
     metadata = {"topology": topology, "board_size": N, "seed": seed, "num_test_walks_per_held_out_directed_edge": WALKS_PER_DIRECTED_EDGE,
                 "held_out_undirected_edges": [list(edge) for edge in held_out], "held_out_directed_edges": directed_records}
+    if reused and recomputed_counts:  # what scripts/compute_held_out_edge_predicted_squares_for_reused_walks_only_models.py writes
+        counts_path = predicted_square_counts_path(results_root / EXPERIMENT, f"{topology}_seed{seed}", FINAL_STEP)
+        counts_path.parent.mkdir(parents=True)
+        counts_path.write_text(json.dumps({
+            "recomputed_from_saved_checkpoint": True, "topology": topology, "seed": seed, "source_run_name": f"{topology}_seed{seed}",
+            "step": FINAL_STEP, "held_out_edge_predicted_square_counts_by_directed_edge": histograms,
+            "recomputed_held_out_edge_accuracy_by_directed_edge": accuracy,
+            "equality_check": {"passed": True}, "provenance": {"checkpoint_sha256": "f" * 64, "code_git_commit": "2" * 40}}))
     if not reused:
         record["held_out_edge_predicted_square_counts_by_directed_edge"] = histograms
         record["training_distribution_validation_destination_accuracy"] = 0.99 if seam_share == "uniform" else 0.97
@@ -484,6 +492,49 @@ def test_prediction_histogram_must_agree_with_the_saved_accuracy(tmp_path):
                   if tuple(sorted(map(int, key.split("->")))) in left_right_edges("mobius", 0, 1))
     records[-1]["held_out_edge_accuracy_by_directed_edge"][lr_key] = 0.75
     (run_directory / "evaluation_records.jsonl").write_text("\n".join(json.dumps(record) for record in records) + "\n")
+    with pytest.raises(ValueError, match="true-square share"):
+        run_summariser(tmp_path, config_path)
+
+
+def test_reused_models_prediction_breakdown_uses_the_counts_recomputed_from_the_checkpoint_when_present(tmp_path):
+    config_path = write_test_config(tmp_path)
+    for seed in range(3):  # seed 2 has no recomputed file: unavailable, as before
+        fabricate_run(tmp_path, "mobius", "uniform", 4, seed, embedding="untwisted", lr_accuracy=WRONG, reused=True, recomputed_counts=seed < 2)
+    fabricate_run(tmp_path, "mobius", BIASED, 4, 0)
+    summary = run_summariser(tmp_path, config_path)
+    per_seed = summary["rule_m"]["mobius__uniform__heldout4"]["per_seed"]
+    assert [entry["prediction_breakdown_source"] for entry in per_seed] == [RECOMPUTED_FROM_CHECKPOINT, RECOMPUTED_FROM_CHECKPOINT, None]
+    assert per_seed[0]["prediction_breakdown_pooled_fractions"] == {
+        "true_square": 0.0, "same_row_partner": 1.0, "another_held_out_left_right_partner": 0.0, "anything_else": 0.0}
+    assert per_seed[2]["prediction_breakdown_pooled_fractions"] is None
+    assert summary["rule_m"]["mobius__seam_biased_w8__heldout4"]["per_seed"][0]["prediction_breakdown_source"] == SAVED_BY_THE_RUN
+    per_model = tmp_path / EXPERIMENT / "preregistered_summary" / "per_model"
+    breakdown = json.loads((per_model / "mobius__uniform__heldout4__seed0.json").read_text())["prediction_breakdown"]
+    assert breakdown["available"] is True and breakdown["recomputed_from_saved_checkpoint"] is True and len(breakdown["by_directed_edge"]) == 8
+    assert breakdown["recomputed_counts_provenance"]["checkpoint_sha256"] == "f" * 64
+    assert breakdown["recomputed_counts_file"].endswith("reused_walks_only_models/mobius_seed0/held_out_edge_predicted_square_counts_step_020000.json")
+    absent = json.loads((per_model / "mobius__uniform__heldout4__seed2.json").read_text())["prediction_breakdown"]
+    assert absent["available"] is False and "no file with counts" in absent["unavailable_reason"]
+    new_run = json.loads((per_model / "mobius__seam_biased_w8__heldout4__seed0.json").read_text())["prediction_breakdown"]
+    assert new_run["recomputed_from_saved_checkpoint"] is False and "recomputed_counts_file" not in new_run
+    table = (tmp_path / EXPERIMENT / "preregistered_summary" / "outcome_table.md").read_text()
+    assert f"predictions 0.00/1.00/0.00/0.00 ({RECOMPUTED_FROM_CHECKPOINT})" in table and "predictions not saved" in table
+
+
+def test_recomputed_counts_must_be_this_models_and_agree_with_its_saved_accuracy(tmp_path):
+    config_path = write_test_config(tmp_path)
+    fabricate_run(tmp_path, "mobius", "uniform", 4, 0, embedding="untwisted", lr_accuracy=WRONG, reused=True, recomputed_counts=True)
+    counts_path = predicted_square_counts_path(tmp_path / EXPERIMENT, "mobius_seed0", FINAL_STEP)
+    original = json.loads(counts_path.read_text())
+    counts_path.write_text(json.dumps({**original, "seed": 1}))
+    with pytest.raises(ValueError, match="seed = 1, expected 0"):
+        run_summariser(tmp_path, config_path)
+    counts_path.write_text(json.dumps({**original, "equality_check": {"passed": False}}))
+    with pytest.raises(ValueError, match="equality check"):
+        run_summariser(tmp_path, config_path)
+    key = "0->63"  # a held-out left-right seam edge of mobius seed 0: the saved accuracy is 0, these counts say 1
+    tampered = {**original["held_out_edge_predicted_square_counts_by_directed_edge"], key: {"63": WALKS_PER_DIRECTED_EDGE}}
+    counts_path.write_text(json.dumps({**original, "held_out_edge_predicted_square_counts_by_directed_edge": tampered}))
     with pytest.raises(ValueError, match="true-square share"):
         run_summariser(tmp_path, config_path)
 
