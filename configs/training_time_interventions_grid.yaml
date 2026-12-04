@@ -1,0 +1,64 @@
+# Pre-registration 12 (DRAFT): training-time interventions on the counterfactual calendar (April <-> August), as data
+# for modal_apps/run_gate_on_modal.py (--grid configs/training_time_interventions_grid.yaml).
+#
+# inherit_from: the main gate grid supplies `conditions` (T-lora16), `selected_learning_rates` (T-lora16's months LR),
+# `shared_run_config` and `protocol: amendment7` (answer-only loss + 1.0 x WikiText CE, 24 relation + 8 WikiText rows
+# per batch, 50 warm-up steps then constant LR, dataset v3), so they cannot drift.
+#
+# What pre-registration 12 changes (intervention_settings: true lets a block set these, and only these, on top of the
+# gate's schedule fields):
+#   * the support-majority mix: a fraction `critical_fraction` (p) of the calendar rows are critical statements (answer
+#     differs from the real calendar); the rest are support (same answer in both calendars);
+#   * 800 fixed steps, no early stopping; checkpoints every 10 steps to 200, then every 50 to 800 (32 + step 0), with
+#     behaviour, the month / day activations at all 13 sites, the LoRA weights and the training state at EVERY one;
+#   * GPT-2's dropout off.
+#
+# Stage 0b (this file's only phase so far): the p pilot. Baselines (no intervention) at p in {0.05, 0.10, 0.20},
+# seed 0. p = the smallest whose baseline EM_cf (critical swapped-calendar TEST exact match) is >= 0.6 at step 800
+# (src/analysis/intervention_critical_fraction_pilot.py, committed before any pilot result). `allowed_before_freeze`
+# lets this phase (and only it) launch while the pre-registration is a draft: the pilot fixes p, which the freeze needs.
+# Stages 1-2 (interventions, calibration, seeds, timing branches) are added at the freeze.
+#
+# Minutes per run: the dense-timing gate runs' measured A100 rates (results/gate_dense_timing_cost_estimate:
+# NC-true-lora64, 700 steps and 37 checkpoints, 9.06 min typical) scaled to 800 steps and 33 checkpoints, plus the
+# training-state save: about 10 min typical; worst case 13 min (x 1.3).
+#
+#   .venv/bin/python -c "from modal_apps.run_gate_on_modal import dry_estimate; dry_estimate('p_pilot__*', 'configs/training_time_interventions_grid.yaml')"
+#   .venv/bin/modal run --detach modal_apps/run_gate_on_modal.py --grid configs/training_time_interventions_grid.yaml --only 'p_pilot__*' --confirm-estimate-usd <worst case>
+
+experiment_name: training_time_interventions
+preregistration: docs/preregistration/12_training_time_interventions_on_the_counterfactual_calendar.md (DRAFT)
+preregistered: false
+allowed_before_freeze: [p_pilot]
+inherit_from: configs/gate_run_grid.yaml
+intervention_settings: true
+budget_item: interventions      # COMPUTE_LEDGER.md: hard cap $40 (pre-registration 12 section 5)
+expected_minutes_per_run: 10.0
+worst_case_minutes_per_run: 13.0
+
+prereg12_schedule: &prereg12_schedule
+  num_steps: 800
+  early_stopping: false
+  checkpoint_segments: [[200, 10], [null, 50]]
+  geometry_every_steps: null
+  save_weights_every_evaluation: true
+  save_training_state: true
+  disable_dropout: true
+
+phases:
+  p_pilot:
+    - {conditions: [T-lora16], concept: months, swap_arm: april_august, arm_label: april_august_p005,
+       learning_rate: SELECTED_FROM_SWEEP, seeds: [0], config_overrides: {<<: *prereg12_schedule, critical_fraction: 0.05}}
+    - {conditions: [T-lora16], concept: months, swap_arm: april_august, arm_label: april_august_p010,
+       learning_rate: SELECTED_FROM_SWEEP, seeds: [0], config_overrides: {<<: *prereg12_schedule, critical_fraction: 0.10}}
+    - {conditions: [T-lora16], concept: months, swap_arm: april_august, arm_label: april_august_p020,
+       learning_rate: SELECTED_FROM_SWEEP, seeds: [0], config_overrides: {<<: *prereg12_schedule, critical_fraction: 0.20}}
+
+# --smoke-test: one tiny pilot run (results are not data): SMOKE_OVERRIDES + AMENDMENT7_SMOKE_OVERRIDES, then 12 steps
+# with checkpoints at 0, 4, 8, 12 (behaviour, geometry, weights and training state at each). 3 min is an upper bound.
+smoke_test:
+  budget_item: smoke
+  expected_minutes_per_run: 3.0
+  config_overrides: {num_steps: 12, checkpoint_segments: [[null, 4]]}
+  runs:
+    - {run_name: p_pilot__T-lora16__april_august_p010__seed0}
