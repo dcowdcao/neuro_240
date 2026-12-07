@@ -21,9 +21,10 @@ owns the values for which it owns at least one prompt. Agreement = for each valu
 the value's most common owner, averaged over values (1 = every prompt of a value goes to the same unit).
 
 Figure (interim-report / Othello_Rules style, no titles):
-  A-D months, E-H numbers: the concept's prompts in the top-2 PCA of the value centroids, each prompt coloured by
+  A, F: the concept manifold itself (months, numbers 0-12): the prompts in the top-2 PCA of the value centroids,
+  coloured by their own value. B-E (months) and G-J (numbers): the same points, each prompt coloured by
   its owner (owners of at least WHOLE_MANIFOLD_FRACTION of the values in dark gray; the others in Okabe-Ito colours
-  handed out along the manifold, so neighbouring owners differ). I, J: values owned by each owning unit, per representation.
+  handed out along the manifold, so neighbouring owners differ). K, L: values owned by each owning unit, per representation.
 Outputs: figures/exploratory/gpt2_concept_manifold_unit_ownership_L7.{pdf,png} and
          results/exploratory/unit_ownership_of_gpt2_concept_manifolds.json.
 Run from the repo root: .venv/bin/python scripts/exploratory/plot_unit_ownership_of_gpt2_concept_manifolds.py
@@ -32,6 +33,7 @@ Run from the repo root: .venv/bin/python scripts/exploratory/plot_unit_ownership
 
 from __future__ import annotations
 
+import colorsys
 import json
 import sys
 from collections import Counter
@@ -139,6 +141,41 @@ def owner_colors(owned_values: dict, concept: dict) -> dict:
     return colors
 
 
+def value_colors(concept: dict) -> list:
+    """Months: evenly spaced hues round the colour wheel (cyclic). Numbers: viridis, as in the mod-13 figures."""
+    count = len(concept["labels"])
+    if concept["cyclic"]:
+        return [colorsys.hls_to_rgb((0.58 + index / count) % 1.0, 0.50, 0.55) for index in range(count)]
+    return [plt.get_cmap("viridis")(index / (count - 1)) for index in range(count)]
+
+
+def tidy_manifold_axis(axis) -> None:
+    axis.set_aspect("equal", adjustable="datalim")
+    axis.margins(0.12)
+    axis.set_xticks([])
+    axis.set_yticks([])
+    axis.grid(False)
+    for spine in axis.spines.values():
+        spine.set_visible(True)
+
+
+def draw_concept_manifold_panel(axis, prompts_2d, centroids_2d, concept) -> None:
+    """The concept manifold itself: every prompt coloured by its own value, centroids joined in value order."""
+    colors = value_colors(concept)
+    order = list(range(len(centroids_2d))) + ([0] if concept["cyclic"] else [])
+    axis.plot(*centroids_2d[order].T, color=style.GRAY, linewidth=0.6, zorder=1)
+    for value in range(prompts_2d.shape[0]):
+        axis.scatter(*prompts_2d[value].T, s=4.5, color=colors[value], linewidths=0, zorder=2)
+    axis.scatter(*centroids_2d.T, s=12, c=colors, edgecolors="#222222", linewidths=0.5, zorder=3)
+    center = centroids_2d.mean(axis=0)
+    labelled = range(len(centroids_2d)) if concept["cyclic"] else (0, 3, 6, 12)
+    for value in labelled:
+        outward = (centroids_2d[value] - center) / np.linalg.norm(centroids_2d[value] - center)
+        axis.annotate(concept["labels"][value], centroids_2d[value], xytext=tuple(9.0 * outward),
+                      textcoords="offset points", ha="center", va="center", fontsize=4.8, color="#222222", zorder=4)
+    tidy_manifold_axis(axis)
+
+
 def draw_ownership_panel(axis, prompts_2d, centroids_2d, result, concept) -> None:
     order = list(range(len(centroids_2d))) + ([0] if concept["cyclic"] else [])
     axis.plot(*centroids_2d[order].T, color=style.LIGHT_GRAY, linewidth=0.6, zorder=1)
@@ -152,13 +189,7 @@ def draw_ownership_panel(axis, prompts_2d, centroids_2d, result, concept) -> Non
         outward = (centroids_2d[value] - center) / np.linalg.norm(centroids_2d[value] - center)
         axis.annotate(concept["labels"][value], centroids_2d[value], xytext=tuple(9.0 * outward),
                       textcoords="offset points", ha="center", va="center", fontsize=5, color="#222222", zorder=3)
-    axis.set_aspect("equal", adjustable="datalim")
-    axis.margins(0.12)
-    axis.set_xticks([])
-    axis.set_yticks([])
-    axis.grid(False)
-    for spine in axis.spines.values():
-        spine.set_visible(True)
+    tidy_manifold_axis(axis)
 
 
 def draw_values_owned_panel(axis, results_for_concept: dict, concept: dict) -> None:
@@ -183,8 +214,8 @@ def draw_values_owned_panel(axis, results_for_concept: dict, concept: dict) -> N
 def main() -> None:
     style.apply_style()
     featurizers = load_featurizers()
-    figure = plt.figure(figsize=(style.TEXT_WIDTH_INCHES, 4.6))
-    maps = figure.add_gridspec(2, 4, left=0.06, right=0.995, top=0.985, bottom=0.36, wspace=0.06, hspace=0.06)
+    figure = plt.figure(figsize=(style.TEXT_WIDTH_INCHES, 4.4))
+    maps = figure.add_gridspec(2, 5, left=0.05, right=0.995, top=0.985, bottom=0.40, wspace=0.06, hspace=0.06)
     summaries = figure.add_gridspec(1, 2, left=0.08, right=0.995, top=0.25, bottom=0.05, wspace=0.22)
     numbers_out = {}
     for row, (concept_name, concept) in enumerate(CONCEPTS.items()):
@@ -194,7 +225,14 @@ def main() -> None:
         basis = np.linalg.svd(centroids - mean, full_matrices=False)[2][:2]
         centroids_2d, prompts_2d = (centroids - mean) @ basis.T, (activations - mean) @ basis.T
         results = {}
-        for column, name in enumerate(REPRESENTATIONS):
+        manifold_axis = figure.add_subplot(maps[row, 0])
+        draw_concept_manifold_panel(manifold_axis, prompts_2d, centroids_2d, concept)
+        manifold_axis.set_ylabel(concept["row_label"], fontweight="bold", fontsize=6.5, labelpad=4)
+        style.panel_label(manifold_axis, "ABCDEFGHIJ"[row * 5], x_offset=0.0, y_offset=0.98)
+        if row == 1:
+            manifold_axis.set_xlabel("the concept manifold\n(colour = the value)", fontweight="bold", fontsize=6,
+                                     labelpad=3)
+        for column, name in enumerate(REPRESENTATIONS, start=1):
             firing, unit_names = (raw_dimension_firing(activations) if name == "raw"
                                   else featurizer_firing(*featurizers[name], activations))
             result = ownership(firing)
@@ -204,9 +242,7 @@ def main() -> None:
             if row == 1:
                 axis.set_xlabel(REPRESENTATION_LABELS[name], fontweight="bold", fontsize=6, labelpad=3,
                                 color=REPRESENTATION_COLORS[name])
-            if column == 0:
-                axis.set_ylabel(concept["row_label"], fontweight="bold", fontsize=6.5, labelpad=4)
-            style.panel_label(axis, "ABCDEFGH"[row * 4 + column], x_offset=0.0, y_offset=0.98)
+            style.panel_label(axis, "ABCDEFGHIJ"[row * 5 + column], x_offset=0.0, y_offset=0.98)
             print(f"{concept_name:8s} {name:10s} owners {len(result['owned_values']):2d}, values owned "
                   f"{sorted((len(v) for v in result['owned_values'].values()), reverse=True)}, agreement {result['agreement']:.2f}")
             numbers_out.setdefault(concept_name, {})[name] = {
@@ -215,7 +251,7 @@ def main() -> None:
                 "agreement": result["agreement"]}
         summary_axis = figure.add_subplot(summaries[0, row])
         draw_values_owned_panel(summary_axis, results, concept)
-        style.panel_label(summary_axis, "IJ"[row], x_offset=-0.12, y_offset=1.04)
+        style.panel_label(summary_axis, "KL"[row], x_offset=-0.12, y_offset=1.04)
 
     figure.legend(handles=[
         plt.Line2D([], [], marker="o", linestyle="", markersize=3.2, color=OWNER_PALETTE[index], label=label)
