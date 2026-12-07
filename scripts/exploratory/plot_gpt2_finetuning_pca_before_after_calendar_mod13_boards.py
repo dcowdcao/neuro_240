@@ -6,11 +6,14 @@ cached activation files; no new runs.
 
 Figures (each saved as .pdf and 300-dpi .png in figures/exploratory/; no titles, panels labelled by method / board):
   gpt2_calendar_swap_pca_before_after_L7_seed0
-      2 x 7 grid at each run's analysis step (best step). Top row: the base model's top-2 PCA plane (where the swap
-      score S is measured), base model hollow, arrows for the swapped pair. Bottom row: the fine-tuned model's own
-      top-2 PCA (Procrustes-aligned to the base plane). A: April<->August, LoRA-4/16/64, full FT, real-calendar
-      control. B: July<->August and Tuesday<->Friday (LoRA-16). Cyclic RSA per panel is printed, not drawn.
-      Inputs: results/gate_geometry_cache/seeds__<condition>__<arm>__seed0/geometry_step<NNNNN>.npz
+      A: April<->August, seed 0, each run's analysis step (best step), LoRA-4/16/64, full FT, real-calendar control.
+         Top row: the base model's top-2 PCA plane (where the swap score S is measured), base model hollow, arrows for
+         the swapped pair. Bottom row: the fine-tuned model's own top-2 PCA (Procrustes-aligned to the base plane).
+      B: trade fraction (swap_trade_fraction) of April and of August for every run of the April<->August arm (3 seeds
+         per method; 6 runs per control), full activation space, bars = mean, dots = runs, black line = the
+         pre-registered swap score S for comparison. Exploratory, not pre-registered.
+      Inputs: results/gate_geometry_cache/seeds__<condition>__<arm>__seed<k>/geometry_step<NNNNN>.npz and
+      results/gate_decision/decision.json (analysis steps, S).
   gpt2_mod13_number_arc_pca_L7_seed0
       A: numbers 0-12 (task-context prompts) at steps 0, 300, 3000, own top-2 PCA (Procrustes-aligned to step 0), for
          mod 13 LoRA-4/16/64 and full FT and the plain-addition control (seed 0).
@@ -106,10 +109,6 @@ APRIL_AUGUST_RUNS = [  # (method key for colours/labels, cache directory, analys
     ("full", "seeds__T-full__april_august__seed0", 700),
     ("control", "seeds__NC-true-full__months__seed0", 700),
 ]
-OTHER_PAIR_RUNS = [  # (label, cache directory, analysis step, concept, pair indices)
-    ("Jul↔Aug\n(LoRA-16)", "seeds__T-lora16__july_august__seed0", 200, "months", (6, 7)),
-    ("Tue↔Fri\n(LoRA-16)", "seeds__T-lora16__tuesday_friday__seed0", 500, "days", (1, 4)),
-]
 
 
 def draw_calendar_ring(axis, positions, names, pair, base_positions=None) -> None:
@@ -157,42 +156,124 @@ def calendar_views(cache_directory: str, step: int, concept: str):
     return base, tuned, base_2d, tuned @ basis.T, own_pca_aligned_to(tuned, base_2d)
 
 
+def swap_trade_fraction(base: np.ndarray, tuned: np.ndarray, first: int, second: int) -> list[tuple[float, float]]:
+    """How far each swapped value has moved into its partner's place, judged by its relations to the values that did
+    not move, in the full activation space (no projection).
+
+    For a swapped value m with partner p: f = the fine-tuned model's distances from m to each unmoved value; own / partner
+    = the base model's distances from m's slot / p's slot to the same values. Fit f = a * own + b * partner + c by least
+    squares; the trade fraction is b / (a + b): 0 = m still relates to the other values as its own slot did, 1 = it
+    relates to them as its partner's slot did, 0.5 = an even mix. Moving away from every value equally changes only a
+    and b together, not the fraction, and the two need not cross. Returns [(fraction, R^2 of the fit)] for (first,
+    second)."""
+    unmoved = [k for k in range(len(base)) if k not in (first, second)]
+    distances_to_unmoved = lambda points, value: np.linalg.norm(points[unmoved] - points[value], axis=1)  # noqa: E731
+    results = []
+    for value, partner in ((first, second), (second, first)):
+        tuned_profile = distances_to_unmoved(tuned, value)
+        design = np.column_stack([distances_to_unmoved(base, value), distances_to_unmoved(base, partner),
+                                  np.ones(len(unmoved))])
+        coefficients = np.linalg.lstsq(design, tuned_profile, rcond=None)[0]
+        own_weight, partner_weight = coefficients[0], coefficients[1]
+        residual = tuned_profile - design @ coefficients
+        r_squared = 1 - (residual ** 2).sum() / ((tuned_profile - tuned_profile.mean()) ** 2).sum()
+        results.append((float(partner_weight / (own_weight + partner_weight)), float(r_squared)))
+    return results
+
+
+TRADE_GROUPS = [  # (bar-group label, label colour, gate conditions pooled into the group)
+    ("LoRA-4", style.METHOD_COLORS["lora4"], ("T-lora4",)),
+    ("LoRA-16", style.METHOD_COLORS["lora16"], ("T-lora16",)),
+    ("LoRA-64", style.METHOD_COLORS["lora64"], ("T-lora64",)),
+    ("full FT", style.METHOD_COLORS["full"], ("T-full",)),
+    ("real-calendar control", "#444444", ("NC-true-full", "NC-true-lora64")),
+    ("unrelated-text control", "#444444", ("NC-unrel-full", "NC-unrel-lora64")),
+]
+
+
+def collect_trade_fractions() -> dict[str, dict[str, list[float]]]:
+    """Per group: April's and August's trade fractions and the old swap score S, one value per run, each run at its
+    pre-registered analysis step (results/gate_decision/decision.json, April<->August arm, layer 7)."""
+    records = json.loads((REPOSITORY_ROOT / "results" / "gate_decision" / "decision.json").read_text())
+    per_run = records["arms"]["april_august"]["per_run_L7"]
+    collected = {label: {"april": [], "august": [], "old_S": [], "r_squared": []} for label, _, _ in TRADE_GROUPS}
+    for run in per_run:
+        group = next(label for label, _, conditions in TRADE_GROUPS if run["condition"] in conditions)
+        run_directory = REPOSITORY_ROOT / "results" / "gate_geometry_cache" / run["run_name"]
+        base = value_centroids(run_directory / "geometry_step00000.npz", "month_activations")
+        tuned = value_centroids(run_directory / f"geometry_step{run['analysis_step']:05d}.npz", "month_activations")
+        (april, april_r2), (august, august_r2) = swap_trade_fraction(base, tuned, 3, 7)
+        collected[group]["april"].append(april)
+        collected[group]["august"].append(august)
+        collected[group]["old_S"].append(run["S"])
+        collected[group]["r_squared"] += [april_r2, august_r2]
+    return collected
+
+
 def make_calendar_figure() -> Path:
-    """One 2 x 7 grid, no titles: rows = the two views (labelled on the left), columns = the five April<->August runs,
-    a gap, then July<->August and Tuesday<->Friday (labelled under the bottom row)."""
-    figure = plt.figure(figsize=(style.TEXT_WIDTH_INCHES, 2.55))
-    grid = figure.add_gridspec(2, 8, width_ratios=[1, 1, 1, 1, 1, 0.22, 1, 1], left=0.075, right=0.998, top=0.95,
-                               bottom=0.20, wspace=0.06, hspace=0.06)
+    """A: April<->August, the base model's PCA plane (top row) and each fine-tuned model's own PCA (bottom row).
+    B: how far April and August have traded places (trade fraction, full activation space), every run."""
+    figure = plt.figure(figsize=(style.TEXT_WIDTH_INCHES, 2.7))
+    grid = figure.add_gridspec(2, 7, width_ratios=[1, 1, 1, 1, 1, 0.95, 2.1], left=0.075, right=0.995, top=0.95,
+                               bottom=0.21, wspace=0.06, hspace=0.06)
     row_labels = ("base model's\nPCA plane", "fine-tuned model's\nown PCA")
-    columns = [(method, cache_directory, step, "months", (3, 7), style.METHOD_LABELS[method] if method != "control"
-                else "real calendar\n(control)", style.METHOD_COLORS[method] if method != "control" else "#444444", index)
-               for index, (method, cache_directory, step) in enumerate(APRIL_AUGUST_RUNS)]
-    columns += [(None, cache_directory, step, concept, pair, title, "#222222", 6 + index)
-                for index, (title, cache_directory, step, concept, pair) in enumerate(OTHER_PAIR_RUNS)]
-    for method, cache_directory, step, concept, pair, label, label_color, grid_column in columns:
-        names = MONTHS if concept == "months" else DAYS
-        base, tuned, base_2d, tuned_in_base_plane, tuned_own = calendar_views(cache_directory, step, concept)
-        top_axis, bottom_axis = figure.add_subplot(grid[0, grid_column]), figure.add_subplot(grid[1, grid_column])
-        draw_calendar_ring(top_axis, tuned_in_base_plane, names, pair, base_positions=base_2d)
-        draw_calendar_ring(bottom_axis, tuned_own, names, pair)
-        bottom_axis.set_xlabel(label, color=label_color, fontweight="bold", fontsize=6, labelpad=3)
-        print(f"calendar {label!r:28s} step {step}: cyclic RSA {cyclic_rsa(tuned):.2f} (base model {cyclic_rsa(base):.2f})")
-        if grid_column == 0:
-            style.panel_label(top_axis, "A", x_offset=-0.42, y_offset=1.0)
+    for column, (method, cache_directory, step) in enumerate(APRIL_AUGUST_RUNS):
+        base, tuned, base_2d, tuned_in_base_plane, tuned_own = calendar_views(cache_directory, step, "months")
+        top_axis, bottom_axis = figure.add_subplot(grid[0, column]), figure.add_subplot(grid[1, column])
+        draw_calendar_ring(top_axis, tuned_in_base_plane, MONTHS, (3, 7), base_positions=base_2d)
+        draw_calendar_ring(bottom_axis, tuned_own, MONTHS, (3, 7))
+        label = style.METHOD_LABELS[method] if method != "control" else "real calendar\n(control)"
+        bottom_axis.set_xlabel(label, color=style.METHOD_COLORS[method] if method != "control" else "#444444",
+                               fontweight="bold", fontsize=6, labelpad=3)
+        if column == 0:
+            style.panel_label(top_axis, "A", x_offset=-0.45, y_offset=1.0)
             for axis, row_label in zip((top_axis, bottom_axis), row_labels):
                 axis.set_ylabel(row_label, fontsize=5.5, labelpad=8)
-        if grid_column == 6:
-            style.panel_label(top_axis, "B", x_offset=-0.12, y_offset=1.0)
+
+    trade = collect_trade_fractions()
+    trade_axis = figure.add_subplot(grid[:, 6])
+    bar_width = 0.36
+    seed_jitter = np.random.default_rng(0)
+    for position, (label, _color, _conditions) in enumerate(TRADE_GROUPS):
+        for offset, month, color in ((-bar_width / 2, "april", FIRST_OF_PAIR_COLOR), (bar_width / 2, "august", SECOND_OF_PAIR_COLOR)):
+            values = np.asarray(trade[label][month])
+            trade_axis.bar(position + offset, values.mean(), width=bar_width * 0.92, color=color, zorder=2)
+            trade_axis.scatter(position + offset + seed_jitter.uniform(-0.08, 0.08, len(values)), values, s=3.5,
+                               color="#222222", linewidths=0, zorder=3)
+        old_s = float(np.mean(trade[label]["old_S"]))
+        trade_axis.plot([position - bar_width, position + bar_width], [old_s, old_s], color=style.BLACK, linewidth=0.9,
+                        zorder=4)
+    trade_axis.axhline(0.5, color=style.GRAY, linestyle="--", linewidth=0.7, zorder=1)
+    trade_axis.axhline(0, color="#B0B0B0", linewidth=0.6, zorder=1)
+    trade_axis.set_xticks(range(len(TRADE_GROUPS)))
+    trade_axis.set_xticklabels([label for label, _, _ in TRADE_GROUPS], rotation=40, ha="right", rotation_mode="anchor")
+    for tick, (_, color, _) in zip(trade_axis.get_xticklabels(), TRADE_GROUPS):
+        tick.set_color(color)
+    trade_axis.tick_params(axis="x", length=0, pad=2)
+    trade_axis.grid(axis="x", visible=False)
+    trade_axis.set_ylim(-0.2, 1.0)
+    trade_axis.set_ylabel("fraction of the way into the\nother month's place")
+    style.panel_label(trade_axis, "B", x_offset=-0.36, y_offset=1.0)
+    trade_axis.legend(handles=[
+        plt.Rectangle((0, 0), 1, 1, color=FIRST_OF_PAIR_COLOR, label="April"),
+        plt.Rectangle((0, 0), 1, 1, color=SECOND_OF_PAIR_COLOR, label="August"),
+        plt.Line2D([], [], color=style.BLACK, linewidth=0.9, label="previous swap score S"),
+        plt.Line2D([], [], color=style.GRAY, linestyle="--", linewidth=0.7, label="halfway"),
+    ], loc="upper right", ncol=2, columnspacing=0.8, handlelength=1.2, borderaxespad=0.2)
+    for label, values in trade.items():
+        print(f"trade fraction {label!r:28s} April {np.mean(values['april']):.2f} {np.round(values['april'], 2).tolist()} "
+              f"August {np.mean(values['august']):.2f} {np.round(values['august'], 2).tolist()} "
+              f"old S {np.mean(values['old_S']):.2f}  fit R^2 {min(values['r_squared']):.2f}-{max(values['r_squared']):.2f}")
 
     legend_handles = [
         plt.Line2D([], [], marker="o", linestyle=":", color=style.LIGHT_GRAY, markersize=3.0, markerfacecolor="white",
                    markeredgecolor=style.LIGHT_GRAY, markeredgewidth=0.7, label="base model"),
         plt.Line2D([], [], marker="o", linestyle="-", color=style.GRAY, markersize=2.6, markerfacecolor="#444444",
                    markeredgewidth=0, label="fine-tuned (line joins the real calendar order)"),
-        plt.Line2D([], [], marker="o", linestyle="", markersize=3.0, color=FIRST_OF_PAIR_COLOR, label="April / July / Tuesday"),
-        plt.Line2D([], [], marker="o", linestyle="", markersize=3.0, color=SECOND_OF_PAIR_COLOR, label="August / Friday"),
+        plt.Line2D([], [], marker="o", linestyle="", markersize=3.0, color=FIRST_OF_PAIR_COLOR, label="April"),
+        plt.Line2D([], [], marker="o", linestyle="", markersize=3.0, color=SECOND_OF_PAIR_COLOR, label="August"),
     ]
-    figure.legend(handles=legend_handles, loc="center", bbox_to_anchor=(0.53, 0.03), ncol=4, columnspacing=1.6,
+    figure.legend(handles=legend_handles, loc="center", bbox_to_anchor=(0.36, 0.035), ncol=4, columnspacing=1.6,
                   handletextpad=0.4)
     return save_figure(figure, "gpt2_calendar_swap_pca_before_after_L7_seed0")
 
