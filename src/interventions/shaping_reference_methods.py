@@ -125,9 +125,16 @@ class DualRateLagrangian:
             squares = [g.pow(2).sum() for g in gradients if g is not None]
             return torch.sqrt(torch.stack(squares).sum()) if squares else torch.zeros(())
 
-        seen = float(norm(on_task) / norm(on_penalty).clamp(min=1e-12))
-        self.ratio = seen if self.ratio is None else self.ema * self.ratio + (1 - self.ema) * seen
-        lam = min(self.kappa * self.ratio, self.cap)
+        # DEVIATION from the reference (2026-12-06, pre-registration 12 section 10): the reference divides by
+        # max(||grad P||, 1e-12) even when the penalty has NO gradient. At step 1 of a LoRA run z = z_base exactly, so
+        # relu(s) = 0 and ||grad P|| = 0: the ratio EMA would start near 1e12 * ||grad L|| and pin lambda at its cap
+        # for ~200 steps whatever the target (seen on the 2026-12-06 smoke test). The ratio is undefined on such a
+        # step, so it is not updated; lambda * grad P = 0 there anyway, so the step itself is the plain task step.
+        penalty_norm = float(norm(on_penalty))
+        if penalty_norm > 0.0:
+            seen = float(norm(on_task)) / penalty_norm
+            self.ratio = seen if self.ratio is None else self.ema * self.ratio + (1 - self.ema) * seen
+        lam = min(self.kappa * self.ratio, self.cap) if self.ratio is not None else 0.0
         for parameter, task_gradient, penalty_gradient in zip(parameters, on_task, on_penalty):
             first = torch.zeros_like(parameter) if task_gradient is None else task_gradient
             second = torch.zeros_like(parameter) if penalty_gradient is None else penalty_gradient

@@ -58,6 +58,22 @@ def test_dual_rate_climbs_while_violated_and_decays_once_met():
     assert max(kappas) > rising and kappas[-1] < max(kappas) / 10  # climbs while violated, decays once met
 
 
+def test_dual_rate_ignores_steps_where_the_penalty_has_no_gradient():
+    """Step 1 of a LoRA run: z = z_base, relu(s) = 0, so grad P = 0. The reference would divide by 1e-12 and pin
+    lambda at its cap for ~200 steps (2026-12-06 smoke test); the ratio must stay undefined on such a step."""
+    parameter = torch.nn.Parameter(torch.tensor([1.0, 1.0]))
+    optimizer = torch.optim.SGD([parameter], lr=0.0)
+    lagrangian = ref.DualRateLagrangian(target=0.01)
+    zero_penalty = (parameter[0] * 0.0).clamp(min=0.0)  # in the graph, no gradient
+    lam = lagrangian.step((parameter ** 2).sum(), zero_penalty, [parameter], optimizer)
+    assert lam == 0.0 and lagrangian.ratio is None
+    lam = lagrangian.step((parameter ** 2).sum(), (parameter[0] * 10).pow(2), [parameter], optimizer)
+    expected_ratio = float(torch.tensor([2.0, 2.0]).norm()) / 200.0  # ||grad L|| / ||grad P|| (P = 100 p0^2) at (1, 1)
+    assert lagrangian.ratio == pytest.approx(expected_ratio) and 0 < lam < 1.0
+    lagrangian.step((parameter ** 2).sum(), (parameter[0] * 0.0).clamp(min=0.0), [parameter], optimizer)
+    assert lagrangian.ratio == pytest.approx(expected_ratio)  # a later zero-gradient step leaves the ratio alone
+
+
 def test_concept_direction_points_from_april_to_august():
     points = np.random.default_rng(0).normal(size=(12, 24, 8)).astype(np.float32)
     points[7] += np.array([0, 4, 0, 0, 0, 0, 0, 0], dtype=np.float32)
