@@ -1,8 +1,7 @@
 {
  "settings": {
   "pool": 16,
-  "site": "blocks.6.hook_resid_post",
-  "whole_manifold_fraction": 0.75
+  "site": "blocks.6.hook_resid_post"
  },
  "concepts": {
   "months": {

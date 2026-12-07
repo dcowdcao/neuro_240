@@ -23,8 +23,7 @@ the value's most common owner, averaged over values (1 = every prompt of a value
 Figure (interim-report / Othello_Rules style, no titles):
   A, F: the concept manifold itself (months, numbers 0-12): the prompts in the top-2 PCA of the value centroids,
   coloured by their own value. B-E (months) and G-J (numbers): the same points, each prompt coloured by
-  its owner (owners of at least WHOLE_MANIFOLD_FRACTION of the values in dark gray; the others in Okabe-Ito colours
-  handed out along the manifold, so neighbouring owners differ). K, L: values owned by each owning unit, per representation.
+  its owner, one distinct colour per owning unit. K, L: values owned by each owning unit, per representation.
 Outputs: figures/exploratory/gpt2_concept_manifold_unit_ownership_L7.{pdf,png} and
          results/exploratory/unit_ownership_of_gpt2_concept_manifolds.json.
 Run from the repo root: .venv/bin/python scripts/exploratory/plot_unit_ownership_of_gpt2_concept_manifolds.py
@@ -71,8 +70,6 @@ REPRESENTATION_LABELS = {"raw": "raw activations\n(residual dimensions)", "publi
 REPRESENTATION_SHORT = {"raw": "raw", "public_sae": "public SAE", "sae": "our SAE", "bsf": "our BSF"}
 REPRESENTATION_COLORS = {"raw": style.BLACK, "public_sae": style.SKY_BLUE, "sae": style.BLUE, "bsf": style.VERMILLION}
 POOL = 16
-WHOLE_MANIFOLD_FRACTION = 0.75
-WHOLE_MANIFOLD_COLOR = "#4D4D4D"
 OUTPUT_FIGURE = REPOSITORY_ROOT / "figures" / "exploratory" / "gpt2_concept_manifold_unit_ownership_L7"
 OUTPUT_NUMBERS = REPOSITORY_ROOT / "results" / "exploratory" / "unit_ownership_of_gpt2_concept_manifolds.json"
 
@@ -121,12 +118,16 @@ def ownership(firing: np.ndarray) -> dict:
             "agreement": agreement}
 
 
-OWNER_PALETTE = [style.ORANGE, style.BLUE, style.GREEN, style.VERMILLION, style.SKY_BLUE, style.PURPLE, style.YELLOW]
+# POOL (16) distinct colours, so every owning unit in a panel has its own colour: the 7 Okabe-Ito colours, black, then
+# 8 further well-separated colours.
+OWNER_PALETTE = [style.ORANGE, style.BLUE, style.GREEN, style.VERMILLION, style.SKY_BLUE, style.PURPLE, style.YELLOW,
+                 style.BLACK, "#8C564B", "#BCBD22", "#17BECF", "#7F7F7F", "#FF9896", "#98DF8A", "#C5B0D5", "#393B79"]
+assert len(OWNER_PALETTE) >= POOL
 
 
 def owner_colors(owned_values: dict, concept: dict) -> dict:
-    """Owners of >= WHOLE_MANIFOLD_FRACTION of the values: dark gray. The others: Okabe-Ito colours handed out in the
-    order of the centre of the values they own along the manifold, so neighbouring owners get different colours."""
+    """One distinct colour per owning unit (at most POOL units, POOL colours), handed out in the order of the centre of
+    the values each unit owns along the manifold."""
     count = len(concept["labels"])
 
     def centre(values):
@@ -134,11 +135,8 @@ def owner_colors(owned_values: dict, concept: dict) -> dict:
             return np.angle(np.mean(np.exp(2j * np.pi * np.asarray(values) / count))) % (2 * np.pi)
         return float(np.mean(values))
 
-    partial = sorted((unit for unit, values in owned_values.items() if len(values) < WHOLE_MANIFOLD_FRACTION * count),
-                     key=lambda unit: centre(owned_values[unit]))
-    colors = {unit: OWNER_PALETTE[index % len(OWNER_PALETTE)] for index, unit in enumerate(partial)}
-    colors.update({unit: WHOLE_MANIFOLD_COLOR for unit in owned_values if unit not in colors})
-    return colors
+    ordered = sorted(owned_values, key=lambda unit: centre(owned_values[unit]))
+    return {unit: OWNER_PALETTE[index] for index, unit in enumerate(ordered)}
 
 
 def value_colors(concept: dict) -> list:
@@ -255,18 +253,16 @@ def main() -> None:
 
     figure.legend(handles=[
         plt.Line2D([], [], marker="o", linestyle="", markersize=3.2, color=OWNER_PALETTE[index], label=label)
-        for index, label in ((0, ""), (1, ""), (2, "prompt colour = the unit that fires most on it"))] + [
-        plt.Line2D([], [], marker="o", linestyle="", markersize=3.2, color=WHOLE_MANIFOLD_COLOR,
-                   label=f"unit owning ≥ {int(WHOLE_MANIFOLD_FRACTION * 100)}% of the values")],
-        loc="center", bbox_to_anchor=(0.53, 0.295), ncol=4, columnspacing=0.2, handletextpad=0.1)
+        for index, label in ((0, ""), (1, ""), (2, "each colour = one unit (one SAE latent, one BSF block or one raw "
+                                                   "dimension): the unit that fires most on that prompt"))],
+        loc="center", bbox_to_anchor=(0.53, 0.295), ncol=3, columnspacing=0.2, handletextpad=0.1)
 
     OUTPUT_FIGURE.parent.mkdir(parents=True, exist_ok=True)
     figure.savefig(OUTPUT_FIGURE.with_suffix(".pdf"), bbox_inches="tight", pad_inches=0.02)
     figure.savefig(OUTPUT_FIGURE.with_suffix(".png"), dpi=300, bbox_inches="tight", pad_inches=0.02)
     plt.close(figure)
     OUTPUT_NUMBERS.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT_NUMBERS.write_text(json.dumps({"settings": {"pool": POOL, "site": "blocks.6.hook_resid_post",
-                                                       "whole_manifold_fraction": WHOLE_MANIFOLD_FRACTION},
+    OUTPUT_NUMBERS.write_text(json.dumps({"settings": {"pool": POOL, "site": "blocks.6.hook_resid_post"},
                                           "concepts": numbers_out}, indent=1))
     print("saved", OUTPUT_FIGURE.with_suffix(".pdf"), "and", OUTPUT_NUMBERS)
 
