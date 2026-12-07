@@ -135,6 +135,24 @@ phases:
        config_overrides: {<<: *selected_mix, intervention: {kind: geometry_aware_injection, injection_trigger: fixed,
                                                             injection_fixed_step: 300}}}
 
+  # stage 2 (2026-12-06): each source's calibrated target (results/training_time_interventions_decision/calibration_selection.json), seeds 1-2
+  e1_seeds:
+    - {conditions: [T-lora16], concept: months, swap_arm: april_august,
+       arm_label: april_august_p005__E1_expression_raw_target0p001,
+       learning_rate: SELECTED_FROM_SWEEP, seeds: [1, 2], expected_minutes: 12.0, worst_case_minutes: 16.0,
+       config_overrides: {<<: *selected_mix, concept_direction_path: /results/intervention_concept_directions/raw.pt,
+                          intervention: {kind: expression_shaping, concept_source: raw, target: 0.001}}}
+    - {conditions: [T-lora16], concept: months, swap_arm: april_august,
+       arm_label: april_august_p005__E1_expression_sae_target0p001,
+       learning_rate: SELECTED_FROM_SWEEP, seeds: [1, 2], expected_minutes: 12.0, worst_case_minutes: 16.0,
+       config_overrides: {<<: *selected_mix, concept_direction_path: /results/intervention_concept_directions/sae.pt,
+                          intervention: {kind: expression_shaping, concept_source: sae, target: 0.001}}}
+    - {conditions: [T-lora16], concept: months, swap_arm: april_august,
+       arm_label: april_august_p005__E1_expression_bsf_target0p001,
+       learning_rate: SELECTED_FROM_SWEEP, seeds: [1, 2], expected_minutes: 12.0, worst_case_minutes: 16.0,
+       config_overrides: {<<: *selected_mix, concept_direction_path: /results/intervention_concept_directions/bsf.pt,
+                          intervention: {kind: expression_shaping, concept_source: bsf, target: 0.001}}}
+
   # ---- stage 2 (e1_seeds) and stage 3 (e1_timing) are added here once their pre-registered inputs exist ----------
 
 # --smoke-test: tiny runs (results are not data): SMOKE_OVERRIDES + AMENDMENT7_SMOKE_OVERRIDES, then 12 steps
