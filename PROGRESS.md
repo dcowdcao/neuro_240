@@ -2,6 +2,17 @@
 
 _Last updated: 2026-11-30, morning (current status first; dated history below)_
 
+## Update 2026-12-06: pre-registration 12 (interventions) run for E1 and D3; slideshow handoff
+Frozen for E1 (expression shaping) and D3 (geometry-aware injection) only (David's go; tag `prereg-12-frozen`, section
+10). 30 runs on Modal A100s, all completed, $10.65 billed (incl. smoke tests). **E1: NO_EFFECT** for the raw, SAE and
+BSF directions (swap accuracy 0.95-1.00 at step 800, every seed within 0.06 of its baseline); **Q2 timing:
+NO_TIMING_EFFECT**; **D3: NO_EFFECT** (faster early learning, then dips, so stable 90% comes later than the control).
+Exploratory: under E1 the month words show no swap at any of the 12 layers, by S or by the trade fraction, while the
+behaviour is intact. One deviation: DualRate skips the ratio update when the penalty has no gradient (smoke test found
+lambda pinned at its cap). Report: `results/training_time_interventions_decision/report.md`. Finding 14 not yet
+written. Window 0 (same evening) made the exploratory GPT-2 figures (calendar trade fraction, mod-13 arc, 3-D boards,
+unit ownership). Everything is summarised for the slides in `docs/slideshow_handoff_2026-12-06/READ_ME.md`.
+
 ## Update 2026-12-03: pre-registration 15 done (seam exposure on the twisted boards)
 51 runs, all completed, $14.32. Finding 13: seam-biased walks (weight 8, about 2.4x the exposure per seam edge) and
 showing 6 or 7 of the 8 flipped-seam edges do not make the Mobius/Klein models infer a held-out flipped-seam move
