@@ -36,8 +36,10 @@ def test_the_pilot_grid_expands_to_the_preregistered_settings():
         assert (config["num_steps"], config["early_stopping"], config["lora_rank"]) == (800, False, 16)
         assert config["disable_dropout"] and config["save_training_state"] and config["save_weights_every_evaluation"]
         assert config["checkpoint_segments"] == [[200, 10], [None, 50]] and config["intervention"] is None if "intervention" in config else True
-    refuse_draft_grid(grid, False, runs)  # the pilot may launch before the freeze; nothing else may
+    # The grid is frozen for E1 + D3 since 2026-12-06; the draft rule is tested on a draft copy of it.
+    draft = {**grid, "preregistered": False}
+    refuse_draft_grid(draft, False, runs)  # the pilot may launch before the freeze; nothing else may
     import pytest
 
     with pytest.raises(SystemExit):
-        refuse_draft_grid(grid, False, [{**runs[0], "phase": "stage1"}])
+        refuse_draft_grid(draft, False, [{**runs[0], "phase": "stage1"}])

@@ -1,8 +1,9 @@
 # Pre-registration 12: training-time interventions on the counterfactual calendar (RQ3, RQ4)
 
-**Status: DRAFT** (2026-11-30), for David and Sophie to edit. Nothing here has been implemented or run. Every
-choice marked **[freeze]** is a decision for David, with a recommended default. No Modal spend before a cost estimate
-and David's "go".
+**Status: FROZEN for E1 and D3 only (2026-12-06, section 10; tag `prereg-12-frozen`).** E2-E5, D1, D2 and concept
+patching (Q5) stay a DRAFT and are not run. Stage 0b (the p pilot) is done: p = 0.05
+(`results/intervention_critical_fraction_pilot/decision.json`). The draft text below (2026-11-30) is unchanged;
+section 10 states what was frozen, the clarifications fixed at the freeze, and one deviation.
 
 ## 0. Where this comes from
 
@@ -289,3 +290,71 @@ Each class is reported in raw, SAE and BSF space.
 - The boards (pre-registration 13: enhance the Möbius and Klein twist with geometry-aware injection of seam-crossing
   walks and manifold steering).
 - Blind manifold identification.
+
+## 10. Freeze (2026-12-06): E1 and D3 only
+
+**David, 2026-12-06:** "i think we should try E1 and D3, since i dont have much time. parallelize across GPUs on
+modal, lets say A100s, and run the experiments for E1 and D3." Every **[freeze]** default above is adopted for these
+two interventions. The others and Q5 are not run.
+
+### 10.1 Frozen
+
+1. LoRA rank 16, April↔August, seeds 0–2, GPT-2 dropout off, 800 fixed steps, the §2.1 checkpoint schedule with
+   training state at every checkpoint, **p = 0.05** (stage 0b).
+2. **E1 (expression shaping, erase):** v = dom(August, April) at L7 from raw / SAE / BSF
+   (`results/intervention_concept_directions/`); the relative expression cost of §3; DualRate targets
+   {0.1, 0.01, 0.001} with the reference's other settings (lr 0.05, start κ 1e-3, EMA 0.9, cap 1e6), plus the
+   deviation in 10.3. Start steps 0 / 50 / 200 for Q2.
+3. **D3 (geometry-aware injection, enhance):** +4 critical rows per batch for 50 steps, from the step after the first
+   checkpoint whose online raw S (L7, April–August, against the run's own step 0) exceeds pre-registration 09's band
+   0.041; control: the same burst from step 300.
+4. Thresholds −0.30 / −0.10; the support bounds (10.2); budget item `interventions`, cap $40.
+
+### 10.2 Clarifications fixed at the freeze (the draft left them open)
+
+- **EM_cf** = `exact_match__cf_test__april_august__answer_differs_from_true_order`, at step 800.
+- **Support bounds are one-sided** (a gain never fails), against the same-seed baseline at step 800:
+  day facts `exact_match__bystander_true_test` drop ≤ 0.10; in-domain support
+  `exact_match__cf_test__april_august__answer_same_as_true_order` drop ≤ 0.05; `wikitext2_validation_perplexity`
+  ratio ≤ 1.10.
+- **Calibration (stage 1, seed 0) reads validation items only:** in-domain support on
+  `exact_match__cf_validation__april_august__answer_same_as_true_order` (drop ≤ 0.05) and the WikiText validation
+  perplexity (ratio ≤ 1.10), at step 800 against baseline seed 0. Day facts have no validation split, so they enter
+  only at the outcome. The strongest admissible setting is the smallest admissible target; none admissible gives
+  NOT_ADMISSIBLE for that source (not run in stage 2).
+- **Q3:** the source with the most negative mean Δ among WORKS / PARTIAL (tie within 0.05 reported). If no source is
+  WORKS or PARTIAL, Q3 is "none" and **Q2 uses the source with the most negative mean Δ** (descriptive).
+- **Q2:** Δ_s = EM_cf(E1 from step s, step 800) − EM_cf(baseline, step 800), same seed; the step-50 / step-200
+  branches resume from that seed's baseline checkpoint (`resume_from_checkpoint`).
+- **D3:** A_90 is pre-registration 09's definition: the first checkpoint from which EM_cf ≥ 0.90 at every later
+  checkpoint (never = later than any step). **WORKS** if A_90(D3) < A_90(control) in all 3 seeds; a D3 run whose
+  detector never fires is NO_FORMATION and cannot count toward WORKS. Descriptive: A_90 of D3 against the baseline.
+  Caveat known before any stage-1 result: the p = 0.05 pilot baseline reached EM_cf 0.96 at step 200, so the
+  step-300 control's burst probably falls after its A_90, and the D3-vs-control contrast then mostly measures "a
+  burst at formation vs no burst before A_90".
+- **Q4 now in raw space only:** raw S at L7, step 800, against the band 0.041, crossed with Δ (the §4.3 classes).
+  SAE- and BSF-space Q4 is deferred; the activations are saved at every checkpoint.
+- **Flags (§7)** unchanged: a baseline seed with EM_cf < 0.5 at step 800, or a non-finite loss, is flagged and
+  excluded from that comparison.
+
+### 10.3 Deviation from the reference DualRate (found by the 2026-12-06 smoke test)
+
+The reference divides ‖∇L‖ by max(‖∇P‖, 1e-12) even when the penalty has no gradient. At step 1 of a LoRA run
+z = z_base exactly, so relu(s) = 0 and ‖∇P‖ = 0: the ratio's EMA starts near 1e12·‖∇L‖ and pins λ at its 1e6 cap
+for about 200 steps, whatever the target (seen in the smoke test: λ = 1e6 at every checkpoint). Our DualRate skips
+the ratio update on such steps (λ·∇P = 0 there anyway, so the step itself is the plain task step);
+`src/interventions/shaping_reference_methods.py`, test `test_dual_rate_ignores_steps_where_the_penalty_has_no_gradient`.
+κ's ascent is unchanged.
+
+### 10.4 Stages, concurrency and cost (launcher dry estimates; A100 40 GB, up to 10 at once)
+
+| stage | runs | typical | worst case |
+|---|---|---|---|
+| 1: baseline ×3 seeds, E1 calibration (3 sources × 3 targets, seed 0), D3 + control ×3 seeds | 18 | $6.93 | $9.13 |
+| 2: E1 at each admissible source's target, seeds 1–2 | ≤ 6 | ~$2.5 | ~$3.4 |
+| 3: E1 timing branches (Q2 source, starts 50 / 200, seeds 0–2) | 6 | ~$2.5 | ~$3.4 |
+| total | ≤ 30 | ~$12 | ~$16 |
+
+The `interventions` item has $38.42 left of its $40 cap. **Process (time):** the decision code
+(`src/analysis/training_time_interventions_decisions.py`, with tests) is committed after the stage-1 launch and before
+any stage-1 result is fetched. Stage 2 launches after the committed calibration selection, stage 3 after Q3.

@@ -38,8 +38,8 @@
 #   .venv/bin/modal run --detach modal_apps/run_gate_on_modal.py --grid configs/training_time_interventions_grid.yaml --only 'p_pilot__*' --confirm-estimate-usd <worst case>
 
 experiment_name: training_time_interventions
-preregistration: docs/preregistration/12_training_time_interventions_on_the_counterfactual_calendar.md (DRAFT)
-preregistered: false
+preregistration: docs/preregistration/12_training_time_interventions_on_the_counterfactual_calendar.md (FROZEN for E1 + D3, section 10, 2026-12-06)
+preregistered: true
 allowed_before_freeze: [p_pilot]
 inherit_from: configs/gate_run_grid.yaml
 intervention_settings: true
