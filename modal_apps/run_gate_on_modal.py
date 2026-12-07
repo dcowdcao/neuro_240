@@ -48,7 +48,7 @@ if modal.is_local() and str(REPO_ROOT) not in sys.path:
 
 APP_NAME = "neuro240-gate"
 GATE_GPU = "A100"  # Modal's "A100" = A100 40 GB
-MAX_CONCURRENT_CONTAINERS = 8
+MAX_CONCURRENT_CONTAINERS = 10  # the account-wide limit (COMPUTE_LEDGER.md); 8 before 2026-12-06, raised for pre-registration 12 stage 1 with no other app running
 SMOKE_TEST_TIMEOUT_SECONDS = 5 * 60
 FULL_RUN_TIMEOUT_SECONDS = 45 * 60  # covers the Amendment 7 10,000-step cap (worst case ~35 min) + geometry metrics
 RESULTS_VOLUME_NAME = "neuro240-results"

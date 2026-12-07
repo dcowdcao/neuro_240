@@ -93,7 +93,7 @@ def test_launch_estimate_is_under_the_target(dense_runs):
     summary = estimate_summary(dense_runs)
     assert summary["runs"] == 22
     assert summary["worst_case_total_usd"] <= 12.0 and summary["total_usd"] <= 10.0
-    assert MAX_CONCURRENT_CONTAINERS == 8
+    assert MAX_CONCURRENT_CONTAINERS <= 10  # the account-wide GPU limit (COMPUTE_LEDGER.md)
     assert estimated_wall_clock_minutes(dense_runs, MAX_CONCURRENT_CONTAINERS, worst_case=True) < 60
 
 
