@@ -1,8 +1,16 @@
 {
  "settings": {
   "pool": 16,
-  "site": "blocks.6.hook_resid_post",
-  "whole_manifold_fraction": 0.75
+  "whole_manifold_fraction": 0.75,
+  "board": {
+   "topology": "torus",
+   "seed": "0",
+   "step": "20000",
+   "row_label": "board (torus;\nfrom-scratch model)",
+   "nodes": "/Users/dcao/Downloads/neuro_240/results/board_map_forcing_8x8/torus_seed0/node_representations/step_020000.npz",
+   "site_key": "site::blocks.0.hook_resid_pre",
+   "featurizers": "{'sae': PosixPath('/Users/dcao/Downloads/neuro_240/results/featurizers_board/board_map_forcing_8x8/torus_seed0/featurizer_states/step_020000__sae_batchtopk__l8__fseed0.pt'), 'bsf': PosixPath('/Users/dcao/Downloads/neuro_240/results/featurizers_board/board_map_forcing_8x8/torus_seed0/featurizer_states/step_020000__bsf_vanilla__l8__fseed0.pt')}"
+  }
  },
  "concepts": {
   "months": {
@@ -413,6 +421,283 @@
      ]
     },
     "agreement": 0.9567307692307693
+   }
+  },
+  "board": {
+   "raw": {
+    "owners": {
+     "dimension 8 (\u2212)": [
+      "row 1, column 1",
+      "row 1, column 3",
+      "row 1, column 4",
+      "row 2, column 1",
+      "row 2, column 2"
+     ],
+     "dimension 54 (\u2212)": [
+      "row 1, column 2",
+      "row 8, column 2",
+      "row 8, column 3"
+     ],
+     "dimension 91 (\u2212)": [
+      "row 1, column 5",
+      "row 1, column 6",
+      "row 1, column 7",
+      "row 8, column 6",
+      "row 8, column 7"
+     ],
+     "dimension 82 (+)": [
+      "row 1, column 8",
+      "row 2, column 8",
+      "row 7, column 8",
+      "row 8, column 1",
+      "row 8, column 8"
+     ],
+     "dimension 94 (+)": [
+      "row 2, column 3",
+      "row 2, column 4"
+     ],
+     "dimension 97 (+)": [
+      "row 2, column 5",
+      "row 2, column 7"
+     ],
+     "dimension 76 (+)": [
+      "row 2, column 6",
+      "row 3, column 5",
+      "row 3, column 6",
+      "row 3, column 7"
+     ],
+     "dimension 110 (+)": [
+      "row 3, column 1",
+      "row 3, column 2",
+      "row 3, column 3",
+      "row 3, column 8",
+      "row 4, column 8"
+     ],
+     "dimension 82 (\u2212)": [
+      "row 3, column 4",
+      "row 4, column 4",
+      "row 5, column 4"
+     ],
+     "dimension 91 (+)": [
+      "row 4, column 1",
+      "row 4, column 2",
+      "row 4, column 3",
+      "row 5, column 2"
+     ],
+     "dimension 54 (+)": [
+      "row 4, column 5",
+      "row 4, column 6",
+      "row 4, column 7",
+      "row 6, column 5"
+     ],
+     "dimension 97 (\u2212)": [
+      "row 5, column 1",
+      "row 5, column 3",
+      "row 6, column 1",
+      "row 6, column 2",
+      "row 6, column 3",
+      "row 6, column 4"
+     ],
+     "dimension 8 (+)": [
+      "row 5, column 5",
+      "row 5, column 6",
+      "row 5, column 7",
+      "row 5, column 8",
+      "row 6, column 6",
+      "row 6, column 7"
+     ],
+     "dimension 94 (\u2212)": [
+      "row 6, column 8"
+     ],
+     "dimension 76 (\u2212)": [
+      "row 7, column 1",
+      "row 7, column 2",
+      "row 7, column 3"
+     ],
+     "dimension 110 (\u2212)": [
+      "row 7, column 4",
+      "row 7, column 5",
+      "row 7, column 6",
+      "row 7, column 7",
+      "row 8, column 4",
+      "row 8, column 5"
+     ]
+    },
+    "agreement": 1.0
+   },
+   "sae": {
+    "owners": {
+     "851": [
+      "row 1, column 1",
+      "row 8, column 1"
+     ],
+     "77": [
+      "row 1, column 2",
+      "row 8, column 3"
+     ],
+     "714": [
+      "row 1, column 3",
+      "row 2, column 2",
+      "row 3, column 3",
+      "row 8, column 2"
+     ],
+     "821": [
+      "row 1, column 4",
+      "row 1, column 5",
+      "row 8, column 4",
+      "row 8, column 5"
+     ],
+     "158": [
+      "row 1, column 6",
+      "row 1, column 7",
+      "row 1, column 8",
+      "row 2, column 7",
+      "row 8, column 7"
+     ],
+     "560": [
+      "row 2, column 1",
+      "row 2, column 3",
+      "row 3, column 1",
+      "row 3, column 2",
+      "row 3, column 8",
+      "row 4, column 1"
+     ],
+     "42": [
+      "row 2, column 4",
+      "row 2, column 5",
+      "row 2, column 6",
+      "row 3, column 4",
+      "row 3, column 5",
+      "row 3, column 6",
+      "row 4, column 5"
+     ],
+     "980": [
+      "row 2, column 8",
+      "row 3, column 7"
+     ],
+     "791": [
+      "row 4, column 2"
+     ],
+     "717": [
+      "row 4, column 3",
+      "row 5, column 2",
+      "row 5, column 3",
+      "row 5, column 4",
+      "row 6, column 3",
+      "row 6, column 4",
+      "row 7, column 2",
+      "row 7, column 3",
+      "row 7, column 4"
+     ],
+     "31": [
+      "row 4, column 4",
+      "row 5, column 5"
+     ],
+     "812": [
+      "row 4, column 6",
+      "row 4, column 7",
+      "row 4, column 8",
+      "row 5, column 6",
+      "row 5, column 7",
+      "row 5, column 8",
+      "row 6, column 6",
+      "row 6, column 7"
+     ],
+     "324": [
+      "row 5, column 1",
+      "row 6, column 1",
+      "row 6, column 2",
+      "row 6, column 8",
+      "row 7, column 1",
+      "row 7, column 7",
+      "row 7, column 8",
+      "row 8, column 8"
+     ],
+     "945": [
+      "row 6, column 5",
+      "row 7, column 5",
+      "row 7, column 6",
+      "row 8, column 6"
+     ]
+    },
+    "agreement": 1.0
+   },
+   "bsf": {
+    "owners": {
+     "145": [
+      "row 1, column 1",
+      "row 1, column 2",
+      "row 1, column 5",
+      "row 1, column 8",
+      "row 2, column 4",
+      "row 2, column 5",
+      "row 3, column 4",
+      "row 3, column 5",
+      "row 3, column 6",
+      "row 4, column 4",
+      "row 4, column 5",
+      "row 4, column 6",
+      "row 5, column 5",
+      "row 5, column 6",
+      "row 5, column 7",
+      "row 5, column 8",
+      "row 6, column 1",
+      "row 6, column 6",
+      "row 6, column 7",
+      "row 6, column 8",
+      "row 7, column 1",
+      "row 7, column 7",
+      "row 7, column 8",
+      "row 8, column 1",
+      "row 8, column 2",
+      "row 8, column 7",
+      "row 8, column 8"
+     ],
+     "250": [
+      "row 1, column 3",
+      "row 1, column 4",
+      "row 2, column 7",
+      "row 4, column 3",
+      "row 5, column 2",
+      "row 5, column 3",
+      "row 5, column 4",
+      "row 6, column 2",
+      "row 6, column 3",
+      "row 6, column 4",
+      "row 6, column 5",
+      "row 7, column 2",
+      "row 7, column 3",
+      "row 7, column 4",
+      "row 7, column 5",
+      "row 8, column 3",
+      "row 8, column 4",
+      "row 8, column 5"
+     ],
+     "254": [
+      "row 1, column 6",
+      "row 1, column 7",
+      "row 2, column 6",
+      "row 4, column 7",
+      "row 7, column 6",
+      "row 8, column 6"
+     ],
+     "166": [
+      "row 2, column 1",
+      "row 2, column 2",
+      "row 2, column 3",
+      "row 2, column 8",
+      "row 3, column 1",
+      "row 3, column 2",
+      "row 3, column 3",
+      "row 3, column 7",
+      "row 3, column 8",
+      "row 4, column 1",
+      "row 4, column 2",
+      "row 4, column 8",
+      "row 5, column 1"
+     ]
+    },
+    "agreement": 1.0
    }
   }
  }
