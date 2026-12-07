@@ -411,7 +411,7 @@
       }
     }
   ],
-  "status": "spawned",
+  "status": "finished",
   "function_call_ids": {
     "e1_seeds__T-lora16__april_august_p005__E1_expression_raw_target0p001__seed1": "fc-01M97ANCEB8540C11ENWRSJ0CK",
     "e1_seeds__T-lora16__april_august_p005__E1_expression_raw_target0p001__seed2": "fc-01M97ANCGMS2P7K7VFZYJGM245",
@@ -420,5 +420,74 @@
     "e1_seeds__T-lora16__april_august_p005__E1_expression_bsf_target0p001__seed1": "fc-01M97ANCQBHAG2GBV4Y8HG3R33",
     "e1_seeds__T-lora16__april_august_p005__E1_expression_bsf_target0p001__seed2": "fc-01M97ANCSHD0KJN511FN34T5Q9"
   },
-  "spawned_utc": "2026-12-07T04:02:19+00:00"
+  "spawned_utc": "2026-12-07T04:02:19+00:00",
+  "results": [
+    {
+      "run_name": "e1_seeds__T-lora16__april_august_p005__E1_expression_raw_target0p001__seed1",
+      "status": "completed",
+      "wall_clock_seconds": 528.0637812614441,
+      "total_seconds": 450.776894569397,
+      "final_step": 800,
+      "stop_reason": "reached num_steps",
+      "geometry_metrics_status": "completed",
+      "gpu_name": "NVIDIA A100-SXM4-80GB",
+      "output_dir_on_volume": "gate_runs/e1_seeds__T-lora16__april_august_p005__E1_expression_raw_target0p001__seed1"
+    },
+    {
+      "run_name": "e1_seeds__T-lora16__april_august_p005__E1_expression_raw_target0p001__seed2",
+      "status": "completed",
+      "wall_clock_seconds": 680.0904159545898,
+      "total_seconds": 593.2877662181854,
+      "final_step": 800,
+      "stop_reason": "reached num_steps",
+      "geometry_metrics_status": "completed",
+      "gpu_name": "NVIDIA A100-SXM4-80GB",
+      "output_dir_on_volume": "gate_runs/e1_seeds__T-lora16__april_august_p005__E1_expression_raw_target0p001__seed2"
+    },
+    {
+      "run_name": "e1_seeds__T-lora16__april_august_p005__E1_expression_sae_target0p001__seed1",
+      "status": "completed",
+      "wall_clock_seconds": 671.2471370697021,
+      "total_seconds": 586.1676762104034,
+      "final_step": 800,
+      "stop_reason": "reached num_steps",
+      "geometry_metrics_status": "completed",
+      "gpu_name": "NVIDIA A100-SXM4-80GB",
+      "output_dir_on_volume": "gate_runs/e1_seeds__T-lora16__april_august_p005__E1_expression_sae_target0p001__seed1"
+    },
+    {
+      "run_name": "e1_seeds__T-lora16__april_august_p005__E1_expression_sae_target0p001__seed2",
+      "status": "completed",
+      "wall_clock_seconds": 666.5446906089783,
+      "total_seconds": 580.3286426067352,
+      "final_step": 800,
+      "stop_reason": "reached num_steps",
+      "geometry_metrics_status": "completed",
+      "gpu_name": "NVIDIA A100-SXM4-80GB",
+      "output_dir_on_volume": "gate_runs/e1_seeds__T-lora16__april_august_p005__E1_expression_sae_target0p001__seed2"
+    },
+    {
+      "run_name": "e1_seeds__T-lora16__april_august_p005__E1_expression_bsf_target0p001__seed1",
+      "status": "completed",
+      "wall_clock_seconds": 659.9667103290558,
+      "total_seconds": 574.4726386070251,
+      "final_step": 800,
+      "stop_reason": "reached num_steps",
+      "geometry_metrics_status": "completed",
+      "gpu_name": "NVIDIA A100-SXM4-80GB",
+      "output_dir_on_volume": "gate_runs/e1_seeds__T-lora16__april_august_p005__E1_expression_bsf_target0p001__seed1"
+    },
+    {
+      "run_name": "e1_seeds__T-lora16__april_august_p005__E1_expression_bsf_target0p001__seed2",
+      "status": "completed",
+      "wall_clock_seconds": 668.2343411445618,
+      "total_seconds": 581.7466232776642,
+      "final_step": 800,
+      "stop_reason": "reached num_steps",
+      "geometry_metrics_status": "completed",
+      "gpu_name": "NVIDIA A100-SXM4-80GB",
+      "output_dir_on_volume": "gate_runs/e1_seeds__T-lora16__april_august_p005__E1_expression_bsf_target0p001__seed2"
+    }
+  ],
+  "finished_utc": "2026-12-07T04:13:55+00:00"
 }

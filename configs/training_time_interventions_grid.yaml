@@ -153,6 +153,45 @@ phases:
        config_overrides: {<<: *selected_mix, concept_direction_path: /results/intervention_concept_directions/bsf.pt,
                           intervention: {kind: expression_shaping, concept_source: bsf, target: 0.001}}}
 
+  # stage 3 (2026-12-06): Q2 timing, source bsf (no WORKS / PARTIAL source: the most negative mean Delta (descriptive)) at its target 0.001, branched from the baseline's checkpoint of the same seed
+  e1_timing:
+    - {conditions: [T-lora16], concept: months, swap_arm: april_august,
+       arm_label: april_august_p005__E1_expression_bsf_target0p001_from050,
+       learning_rate: SELECTED_FROM_SWEEP, seeds: [0], expected_minutes: 12.0, worst_case_minutes: 16.0,
+       config_overrides: {<<: *selected_mix, concept_direction_path: /results/intervention_concept_directions/bsf.pt,
+                          intervention: {kind: expression_shaping, concept_source: bsf, target: 0.001, start_step: 50},
+                          resume_from_checkpoint: /results/gate_runs/baseline__T-lora16__april_august_p005__seed0/checkpoint_weights/step00050}}
+    - {conditions: [T-lora16], concept: months, swap_arm: april_august,
+       arm_label: april_august_p005__E1_expression_bsf_target0p001_from050,
+       learning_rate: SELECTED_FROM_SWEEP, seeds: [1], expected_minutes: 12.0, worst_case_minutes: 16.0,
+       config_overrides: {<<: *selected_mix, concept_direction_path: /results/intervention_concept_directions/bsf.pt,
+                          intervention: {kind: expression_shaping, concept_source: bsf, target: 0.001, start_step: 50},
+                          resume_from_checkpoint: /results/gate_runs/baseline__T-lora16__april_august_p005__seed1/checkpoint_weights/step00050}}
+    - {conditions: [T-lora16], concept: months, swap_arm: april_august,
+       arm_label: april_august_p005__E1_expression_bsf_target0p001_from050,
+       learning_rate: SELECTED_FROM_SWEEP, seeds: [2], expected_minutes: 12.0, worst_case_minutes: 16.0,
+       config_overrides: {<<: *selected_mix, concept_direction_path: /results/intervention_concept_directions/bsf.pt,
+                          intervention: {kind: expression_shaping, concept_source: bsf, target: 0.001, start_step: 50},
+                          resume_from_checkpoint: /results/gate_runs/baseline__T-lora16__april_august_p005__seed2/checkpoint_weights/step00050}}
+    - {conditions: [T-lora16], concept: months, swap_arm: april_august,
+       arm_label: april_august_p005__E1_expression_bsf_target0p001_from200,
+       learning_rate: SELECTED_FROM_SWEEP, seeds: [0], expected_minutes: 12.0, worst_case_minutes: 16.0,
+       config_overrides: {<<: *selected_mix, concept_direction_path: /results/intervention_concept_directions/bsf.pt,
+                          intervention: {kind: expression_shaping, concept_source: bsf, target: 0.001, start_step: 200},
+                          resume_from_checkpoint: /results/gate_runs/baseline__T-lora16__april_august_p005__seed0/checkpoint_weights/step00200}}
+    - {conditions: [T-lora16], concept: months, swap_arm: april_august,
+       arm_label: april_august_p005__E1_expression_bsf_target0p001_from200,
+       learning_rate: SELECTED_FROM_SWEEP, seeds: [1], expected_minutes: 12.0, worst_case_minutes: 16.0,
+       config_overrides: {<<: *selected_mix, concept_direction_path: /results/intervention_concept_directions/bsf.pt,
+                          intervention: {kind: expression_shaping, concept_source: bsf, target: 0.001, start_step: 200},
+                          resume_from_checkpoint: /results/gate_runs/baseline__T-lora16__april_august_p005__seed1/checkpoint_weights/step00200}}
+    - {conditions: [T-lora16], concept: months, swap_arm: april_august,
+       arm_label: april_august_p005__E1_expression_bsf_target0p001_from200,
+       learning_rate: SELECTED_FROM_SWEEP, seeds: [2], expected_minutes: 12.0, worst_case_minutes: 16.0,
+       config_overrides: {<<: *selected_mix, concept_direction_path: /results/intervention_concept_directions/bsf.pt,
+                          intervention: {kind: expression_shaping, concept_source: bsf, target: 0.001, start_step: 200},
+                          resume_from_checkpoint: /results/gate_runs/baseline__T-lora16__april_august_p005__seed2/checkpoint_weights/step00200}}
+
   # ---- stage 2 (e1_seeds) and stage 3 (e1_timing) are added here once their pre-registered inputs exist ----------
 
 # --smoke-test: tiny runs (results are not data): SMOKE_OVERRIDES + AMENDMENT7_SMOKE_OVERRIDES, then 12 steps
