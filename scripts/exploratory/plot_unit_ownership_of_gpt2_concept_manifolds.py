@@ -182,12 +182,14 @@ def draw_ownership_panel(axis, prompts_2d, centroids_2d, result, concept) -> Non
     for value in range(prompts_2d.shape[0]):
         axis.scatter(*prompts_2d[value].T, s=4.5, c=[unit_colors[int(u)] for u in result["owner"][value]],
                      linewidths=0, zorder=2)
+    # the value centroids, drawn as in panels A and F (fill = the value's colour)
+    axis.scatter(*centroids_2d.T, s=12, c=value_colors(concept), edgecolors="#222222", linewidths=0.5, zorder=3)
     center = centroids_2d.mean(axis=0)
     landmarks = (0, 3, 6, 9) if concept["cyclic"] else (0, 6, 12)
     for value in landmarks:
         outward = (centroids_2d[value] - center) / np.linalg.norm(centroids_2d[value] - center)
         axis.annotate(concept["labels"][value], centroids_2d[value], xytext=tuple(9.0 * outward),
-                      textcoords="offset points", ha="center", va="center", fontsize=5, color="#222222", zorder=3)
+                      textcoords="offset points", ha="center", va="center", fontsize=5, color="#222222", zorder=4)
     tidy_manifold_axis(axis)
 
 
@@ -195,7 +197,7 @@ def main() -> None:
     style.apply_style()
     featurizers = load_featurizers()
     figure = plt.figure(figsize=(style.TEXT_WIDTH_INCHES, 3.1))
-    maps = figure.add_gridspec(2, 5, left=0.05, right=0.995, top=0.985, bottom=0.17, wspace=0.06, hspace=0.06)
+    maps = figure.add_gridspec(2, 5, left=0.05, right=0.995, top=0.95, bottom=0.17, wspace=0.06, hspace=0.16)
     numbers_out = {}
     for row, (concept_name, concept) in enumerate(CONCEPTS.items()):
         activations = np.load(concept["path"])[concept["key"]][SITE_INDEX].astype(np.float64)  # [values, templates, 768]
@@ -207,7 +209,7 @@ def main() -> None:
         manifold_axis = figure.add_subplot(maps[row, 0])
         draw_concept_manifold_panel(manifold_axis, prompts_2d, centroids_2d, concept)
         manifold_axis.set_ylabel(concept["row_label"], fontweight="bold", fontsize=6.5, labelpad=4)
-        style.panel_label(manifold_axis, "ABCDEFGHIJ"[row * 5], x_offset=0.0, y_offset=0.98)
+        style.panel_label(manifold_axis, "ABCDEFGHIJ"[row * 5], x_offset=0.0, y_offset=1.05)  # label clear of the frame
         if row == 1:
             manifold_axis.set_xlabel("the concept manifold\n(colour = the value)", fontweight="bold", fontsize=6,
                                      labelpad=3)
@@ -221,7 +223,7 @@ def main() -> None:
             if row == 1:
                 axis.set_xlabel(REPRESENTATION_LABELS[name], fontweight="bold", fontsize=6, labelpad=3,
                                 color=REPRESENTATION_COLORS[name])
-            style.panel_label(axis, "ABCDEFGHIJ"[row * 5 + column], x_offset=0.0, y_offset=0.98)
+            style.panel_label(axis, "ABCDEFGHIJ"[row * 5 + column], x_offset=0.0, y_offset=1.05)  # label clear of the frame
             print(f"{concept_name:8s} {name:10s} owners {len(result['owned_values']):2d}, values owned "
                   f"{sorted((len(v) for v in result['owned_values'].values()), reverse=True)}, agreement {result['agreement']:.2f}")
             numbers_out.setdefault(concept_name, {})[name] = {
