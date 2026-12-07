@@ -23,7 +23,8 @@ the value's most common owner, averaged over values (1 = every prompt of a value
 Figure (interim-report / Othello_Rules style, no titles):
   A, F: the concept manifold itself (months, numbers 0-12): the prompts in the top-2 PCA of the value centroids,
   coloured by their own value. B-E (months) and G-J (numbers): the same points, each prompt coloured by
-  its owner, one distinct colour per owning unit. K, L: values owned by each owning unit, per representation.
+  its owner, one distinct colour per owning unit. The values each unit owns are
+  printed and saved to the JSON (not drawn).
 Outputs: figures/exploratory/gpt2_concept_manifold_unit_ownership_L7.{pdf,png} and
          results/exploratory/unit_ownership_of_gpt2_concept_manifolds.json.
 Run from the repo root: .venv/bin/python scripts/exploratory/plot_unit_ownership_of_gpt2_concept_manifolds.py
@@ -190,31 +191,11 @@ def draw_ownership_panel(axis, prompts_2d, centroids_2d, result, concept) -> Non
     tidy_manifold_axis(axis)
 
 
-def draw_values_owned_panel(axis, results_for_concept: dict, concept: dict) -> None:
-    count = len(concept["labels"])
-    jitter = np.random.default_rng(0)
-    for position, name in enumerate(REPRESENTATIONS):
-        sizes = np.array([len(values) for values in results_for_concept[name]["owned_values"].values()])
-        axis.scatter(position + jitter.uniform(-0.18, 0.18, len(sizes)), sizes, s=9, color=REPRESENTATION_COLORS[name],
-                     linewidths=0, alpha=0.85, zorder=3)
-    axis.axhline(count, color=style.GRAY, linestyle="--", linewidth=0.7, zorder=1)
-    axis.set_xticks(range(len(REPRESENTATIONS)))
-    axis.set_xticklabels([REPRESENTATION_SHORT[name] for name in REPRESENTATIONS])
-    for tick, name in zip(axis.get_xticklabels(), REPRESENTATIONS):
-        tick.set_color(REPRESENTATION_COLORS[name])
-    axis.tick_params(axis="x", length=0)
-    axis.grid(axis="x", visible=False)
-    axis.set_ylim(0, count + 1)
-    axis.set_yticks([1, count // 2, count])
-    axis.set_ylabel(f"{concept['row_label'].split()[0]} owned\nper unit")
-
-
 def main() -> None:
     style.apply_style()
     featurizers = load_featurizers()
-    figure = plt.figure(figsize=(style.TEXT_WIDTH_INCHES, 4.4))
-    maps = figure.add_gridspec(2, 5, left=0.05, right=0.995, top=0.985, bottom=0.40, wspace=0.06, hspace=0.06)
-    summaries = figure.add_gridspec(1, 2, left=0.08, right=0.995, top=0.25, bottom=0.05, wspace=0.22)
+    figure = plt.figure(figsize=(style.TEXT_WIDTH_INCHES, 3.1))
+    maps = figure.add_gridspec(2, 5, left=0.05, right=0.995, top=0.985, bottom=0.17, wspace=0.06, hspace=0.06)
     numbers_out = {}
     for row, (concept_name, concept) in enumerate(CONCEPTS.items()):
         activations = np.load(concept["path"])[concept["key"]][SITE_INDEX].astype(np.float64)  # [values, templates, 768]
@@ -247,15 +228,12 @@ def main() -> None:
                 "owners": {unit_names[unit]: [concept["labels"][v] for v in values]
                            for unit, values in result["owned_values"].items()},
                 "agreement": result["agreement"]}
-        summary_axis = figure.add_subplot(summaries[0, row])
-        draw_values_owned_panel(summary_axis, results, concept)
-        style.panel_label(summary_axis, "KL"[row], x_offset=-0.12, y_offset=1.04)
 
     figure.legend(handles=[
         plt.Line2D([], [], marker="o", linestyle="", markersize=3.2, color=OWNER_PALETTE[index], label=label)
         for index, label in ((0, ""), (1, ""), (2, "each colour = one unit (one SAE latent, one BSF block or one raw "
                                                    "dimension): the unit that fires most on that prompt"))],
-        loc="center", bbox_to_anchor=(0.53, 0.295), ncol=3, columnspacing=0.2, handletextpad=0.1)
+        loc="center", bbox_to_anchor=(0.53, 0.025), ncol=3, columnspacing=0.2, handletextpad=0.1)
 
     OUTPUT_FIGURE.parent.mkdir(parents=True, exist_ok=True)
     figure.savefig(OUTPUT_FIGURE.with_suffix(".pdf"), bbox_inches="tight", pad_inches=0.02)
