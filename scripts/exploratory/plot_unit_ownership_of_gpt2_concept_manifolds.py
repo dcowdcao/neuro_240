@@ -1,18 +1,10 @@
 """EXPLORATORY (not pre-registered): which unit "owns" which part of a concept manifold in GPT-2 small, for raw
 activation dimensions, SAE latents and BSF blocks.
 
-Concepts:
-  months    base GPT-2 small, layer 7 (blocks.6.hook_resid_post): the 12 month names in the 24 Step-0 templates
-            (results/gate_geometry_cache/..., step 0);
-  numbers   base GPT-2 small, layer 7: the numbers 0-12 in the 16 task-context templates of pre-registration 04
-            (data/modular_arithmetic_runs/..., step 0 = the base model);
-  board     the 64 squares of the torus board in the from-scratch map-forcing model of pre-registration 07 (seed 0,
-            step 20,000), at its embedding site blocks.0.hook_resid_pre (results/board_map_forcing_8x8/.../
-            node_representations), one point per square. Its SAE / BSF are pre-registration 03 Amendment 2's fits on the
-            same model, checkpoint and site (BatchTopK SAE, 1,024 latents; vanilla BSF, 341 blocks of 3; l = 8, seed 0;
-            results/featurizers_board/...). No public SAE exists for this model. Drawn in 3-D on the board view of
-            plot_gpt2_finetuning_pca_before_after_calendar_mod13_boards.py (plane of the column centroids + main row
-            direction, a rigid projection; camera 50 degrees up, azimuth with the fewest crossing board edges).
+Concepts (base GPT-2 small, layer 7 = blocks.6.hook_resid_post, raw activations):
+  months    the 12 month names in the 24 Step-0 templates (results/gate_geometry_cache/..., step 0);
+  numbers   the numbers 0-12 in the 16 task-context templates of pre-registration 04 (data/modular_arithmetic_runs/...,
+            step 0 = the base model).
 Representations, each with a pool of POOL units:
   raw activations  the POOL / 2 residual-stream dimensions that best separate the values (between-value variance /
                    within-value variance), each read in both directions (a raw dimension has no sign preference);
@@ -32,9 +24,7 @@ Figure (interim-report / Othello_Rules style, no titles):
   A, F: the concept manifold itself (months, numbers 0-12): the prompts in the top-2 PCA of the value centroids,
   coloured by their own value. B-E (months) and G-J (numbers): the same points, each prompt coloured by
   its owner (owners of at least WHOLE_MANIFOLD_FRACTION of the values in dark gray; the others in Okabe-Ito colours
-  handed out along the manifold, so neighbouring owners differ). K-O: the same for the board (the manifold coloured by
-  board column, board edges in gray), with ownership drawn on the 8 x 8 board laid flat (the torus cut open; owners
-  whose squares touch get different colours). P, Q, R: values owned by each owning unit, per representation.
+  handed out along the manifold, so neighbouring owners differ). K, L: values owned by each owning unit, per representation.
 Outputs: figures/exploratory/gpt2_concept_manifold_unit_ownership_L7.{pdf,png} and
          results/exploratory/unit_ownership_of_gpt2_concept_manifolds.json.
 Run from the repo root: .venv/bin/python scripts/exploratory/plot_unit_ownership_of_gpt2_concept_manifolds.py
@@ -75,11 +65,6 @@ FEATURIZER_STATES = {
     "sae": REPOSITORY_ROOT / "results/featurizers_gpt2/featurizer_states/base__batchtopk_sae__l16__seed0.pt",
     "bsf": REPOSITORY_ROOT / "results/featurizers_gpt2/featurizer_states/base__vanilla_bsf__l16__seed0.pt",
 }
-BOARD = {"topology": "torus", "seed": 0, "step": 20000, "row_label": "board (torus;\nfrom-scratch model)",
-         "nodes": REPOSITORY_ROOT / "results/board_map_forcing_8x8/torus_seed0/node_representations/step_020000.npz",
-         "site_key": "site::blocks.0.hook_resid_pre",
-         "featurizers": {"sae": REPOSITORY_ROOT / "results/featurizers_board/board_map_forcing_8x8/torus_seed0/featurizer_states/step_020000__sae_batchtopk__l8__fseed0.pt",
-                         "bsf": REPOSITORY_ROOT / "results/featurizers_board/board_map_forcing_8x8/torus_seed0/featurizer_states/step_020000__bsf_vanilla__l8__fseed0.pt"}}
 REPRESENTATIONS = ["raw", "public_sae", "sae", "bsf"]
 REPRESENTATION_LABELS = {"raw": "raw activations\n(residual dimensions)", "public_sae": "public SAE\n(latents)",
                          "sae": "our SAE\n(latents)", "bsf": "our BSF\n(3-dim blocks)"}
@@ -92,9 +77,9 @@ OUTPUT_FIGURE = REPOSITORY_ROOT / "figures" / "exploratory" / "gpt2_concept_mani
 OUTPUT_NUMBERS = REPOSITORY_ROOT / "results" / "exploratory" / "unit_ownership_of_gpt2_concept_manifolds.json"
 
 
-def load_featurizers(states: dict = FEATURIZER_STATES, with_public_sae: bool = True) -> dict:
-    featurizers = {"public_sae": load_pretrained_sae_reference("cpu")} if with_public_sae else {}
-    for name, path in states.items():
+def load_featurizers() -> dict:
+    featurizers = {"public_sae": load_pretrained_sae_reference("cpu")}
+    for name, path in FEATURIZER_STATES.items():
         featurizer, normalizer, _ = load_featurizer_from_state(torch.load(path, weights_only=False), "cpu")
         featurizer.eval()
         featurizers[name] = (featurizer, normalizer)
@@ -207,206 +192,81 @@ def draw_ownership_panel(axis, prompts_2d, centroids_2d, result, concept) -> Non
     tidy_manifold_axis(axis)
 
 
-def draw_values_owned_panel(axis, results_for_concept: dict, count: int, value_word: str) -> None:
+def draw_values_owned_panel(axis, results_for_concept: dict, concept: dict) -> None:
+    count = len(concept["labels"])
     jitter = np.random.default_rng(0)
     for position, name in enumerate(REPRESENTATIONS):
-        if name not in results_for_concept:
-            continue
         sizes = np.array([len(values) for values in results_for_concept[name]["owned_values"].values()])
         axis.scatter(position + jitter.uniform(-0.18, 0.18, len(sizes)), sizes, s=9, color=REPRESENTATION_COLORS[name],
                      linewidths=0, alpha=0.85, zorder=3)
     axis.axhline(count, color=style.GRAY, linestyle="--", linewidth=0.7, zorder=1)
     axis.set_xticks(range(len(REPRESENTATIONS)))
-    axis.set_xticklabels([REPRESENTATION_SHORT[name] if name in results_for_concept else "" for name in REPRESENTATIONS],
-                         rotation=30, ha="right", rotation_mode="anchor")
+    axis.set_xticklabels([REPRESENTATION_SHORT[name] for name in REPRESENTATIONS])
     for tick, name in zip(axis.get_xticklabels(), REPRESENTATIONS):
         tick.set_color(REPRESENTATION_COLORS[name])
     axis.tick_params(axis="x", length=0)
     axis.grid(axis="x", visible=False)
-    axis.set_ylim(0, count * 1.08)
+    axis.set_ylim(0, count + 1)
     axis.set_yticks([1, count // 2, count])
-    axis.set_ylabel(f"{value_word} owned\nper unit")
-
-
-def board_owner_colors(owner_by_square: np.ndarray, edges: np.ndarray) -> dict:
-    """Owner colours on the board: owners whose squares touch (share a board edge) get different Okabe-Ito colours
-    (greedy colouring, largest region first); owners of >= WHOLE_MANIFOLD_FRACTION of the squares stay dark gray."""
-    owners = sorted(set(owner_by_square.tolist()), key=lambda unit: -(owner_by_square == unit).sum())
-    touching = {unit: set() for unit in owners}
-    for first, second in edges:
-        a, b = int(owner_by_square[first]), int(owner_by_square[second])
-        if a != b:
-            touching[a].add(b)
-            touching[b].add(a)
-    colors = {}
-    for unit in owners:
-        if (owner_by_square == unit).sum() >= WHOLE_MANIFOLD_FRACTION * len(owner_by_square):
-            colors[unit] = WHOLE_MANIFOLD_COLOR
-            continue
-        used = {colors[other] for other in touching[unit] if other in colors}
-        colors[unit] = next((c for c in OWNER_PALETTE if c not in used), OWNER_PALETTE[len(colors) % len(OWNER_PALETTE)])
-    return colors
-
-
-def draw_flat_board(axis, square_colors, owner_by_square) -> None:
-    """The 8 x 8 board laid flat (row 1 at the top, column 1 at the left), each square in its owner's colour, with a
-    dark line between neighbouring squares that belong to different units (the outline of each unit's region)."""
-    for square, color in enumerate(square_colors):
-        row, column = divmod(square, 8)
-        axis.add_patch(plt.Rectangle((column, 7 - row), 1, 1, facecolor=color, edgecolor="white", linewidth=0.4))
-    for square in range(64):
-        row, column = divmod(square, 8)
-        if column < 7 and owner_by_square[square] != owner_by_square[square + 1]:
-            axis.plot([column + 1, column + 1], [7 - row, 8 - row], color="#222222", linewidth=0.9, solid_capstyle="butt")
-        if row < 7 and owner_by_square[square] != owner_by_square[square + 8]:
-            axis.plot([column, column + 1], [7 - row, 7 - row], color="#222222", linewidth=0.9, solid_capstyle="butt")
-    axis.add_patch(plt.Rectangle((0, 0), 8, 8, facecolor="none", edgecolor="#222222", linewidth=0.9))
-    axis.set_xlim(-0.3, 8.3)
-    axis.set_ylim(-0.3, 8.3)
-    axis.set_aspect("equal")
-    axis.set_xticks([])
-    axis.set_yticks([])
-    axis.grid(False)
-    for spine in axis.spines.values():
-        spine.set_visible(False)
-
-
-def board_view():
-    """board_view_basis and clearest_camera from the GPT-2 board figure script (same 3-D view as there)."""
-    import importlib.util
-    path = REPOSITORY_ROOT / "scripts/exploratory/plot_gpt2_finetuning_pca_before_after_calendar_mod13_boards.py"
-    spec = importlib.util.spec_from_file_location("gpt2_board_figure", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.board_view_basis, module.clearest_camera
-
-
-def draw_board_points(axis, points, edges, colors, camera) -> None:
-    for first, second in edges:
-        axis.plot(*points[[first, second]].T, color="#C8C8C8", linewidth=0.35, zorder=1)
-    axis.scatter(*points.T, c=colors, s=7, edgecolors="white", linewidths=0.25, depthshade=False, zorder=2)
-    axis.view_init(elev=camera[0], azim=camera[1])
-    axis.set_proj_type("ortho")
-    axis.set_box_aspect(np.ptp(points, axis=0), zoom=1.25)
-    axis.set_axis_off()
-
-
-def calendar_row(figure, maps, row, concept_name, concept, featurizers, numbers_out) -> dict:
-    activations = np.load(concept["path"])[concept["key"]][SITE_INDEX].astype(np.float64)  # [values, templates, 768]
-    centroids = activations.mean(axis=1)
-    mean = centroids.mean(axis=0)
-    basis = np.linalg.svd(centroids - mean, full_matrices=False)[2][:2]
-    centroids_2d, prompts_2d = (centroids - mean) @ basis.T, (activations - mean) @ basis.T
-    manifold_axis = figure.add_subplot(maps[row, 0])
-    draw_concept_manifold_panel(manifold_axis, prompts_2d, centroids_2d, concept)
-    manifold_axis.set_ylabel(concept["row_label"], fontweight="bold", fontsize=6.5, labelpad=4)
-    style.panel_label(manifold_axis, PANEL_LETTERS[row * 5], x_offset=0.0, y_offset=0.98)
-    results = {}
-    for column, name in enumerate(REPRESENTATIONS, start=1):
-        firing, unit_names = (raw_dimension_firing(activations) if name == "raw"
-                              else featurizer_firing(*featurizers[name], activations))
-        result = ownership(firing)
-        results[name] = result
-        axis = figure.add_subplot(maps[row, column])
-        draw_ownership_panel(axis, prompts_2d, centroids_2d, result, concept)
-        style.panel_label(axis, PANEL_LETTERS[row * 5 + column], x_offset=0.0, y_offset=0.98)
-        report(concept_name, name, result, unit_names, concept["labels"], numbers_out)
-    return results
-
-
-def board_row(figure, maps, row, numbers_out) -> dict:
-    from src.data.board_topologies import list_undirected_edges
-    view_basis, clearest_camera = board_view()
-    nodes = np.load(BOARD["nodes"])[BOARD["site_key"]].astype(np.float64)  # [64, d], square index = row * 8 + column
-    activations = nodes[:, None, :]  # one point per square
-    centred = nodes - nodes.mean(axis=0)
-    points = centred @ view_basis(centred).T
-    edges = np.array(list_undirected_edges(BOARD["topology"], 8))
-    camera = clearest_camera(points, edges)
-    labels = [f"row {r + 1}, column {c + 1}" for r in range(8) for c in range(8)]
-    concept = {"labels": labels, "cyclic": False}
-    column_colors = [plt.get_cmap("viridis")(c / 7) for c in np.arange(64) % 8]
-    featurizers = load_featurizers(BOARD["featurizers"], with_public_sae=False)
-
-    def board_axis(column):
-        cell = maps[row, column]
-        return figure.add_subplot(cell, projection="3d")
-
-    manifold_axis = board_axis(0)
-    draw_board_points(manifold_axis, points, edges, column_colors, camera)
-    manifold_axis.text2D(-0.08, 0.5, BOARD["row_label"], transform=manifold_axis.transAxes, rotation=90, ha="center",
-                         va="center", fontsize=6.5, fontweight="bold")
-    manifold_axis.text2D(0.5, -0.04, "the concept manifold (3-D view;\ncolour = board column)", transform=manifold_axis.transAxes,
-                         ha="center", va="top", fontsize=6, fontweight="bold")
-    manifold_axis.text2D(0.0, 0.98, f"{PANEL_LETTERS[row * 5]}.", transform=manifold_axis.transAxes, fontsize=8,
-                         fontweight="bold", ha="left", va="bottom", color="#111111")
-    results = {}
-    for column, name in enumerate(REPRESENTATIONS, start=1):
-        if name == "public_sae":
-            axis = figure.add_subplot(maps[row, column])
-            axis.set_axis_off()
-            axis.text(0.5, 0.5, "no public SAE\nfor this model", ha="center", va="center", fontsize=5.5, color="#444444",
-                      transform=axis.transAxes)
-        else:
-            firing, unit_names = (raw_dimension_firing(activations) if name == "raw"
-                                  else featurizer_firing(*featurizers[name], activations))
-            result = ownership(firing)
-            results[name] = result
-            colors_by_unit = board_owner_colors(result["owner"][:, 0], edges)
-            axis = figure.add_subplot(maps[row, column])
-            draw_flat_board(axis, [colors_by_unit[int(u)] for u in result["owner"][:, 0]], result["owner"][:, 0])
-            report("board", name, result, unit_names, labels, numbers_out)
-        axis.text(0.5, -0.04, REPRESENTATION_LABELS[name], transform=axis.transAxes, ha="center", va="top",
-                  fontsize=6, fontweight="bold", color=REPRESENTATION_COLORS[name])
-        axis.text(0.0, 0.98, f"{PANEL_LETTERS[row * 5 + column]}.", transform=axis.transAxes, fontsize=8,
-                  fontweight="bold", ha="left", va="bottom", color="#111111")
-    return results
-
-
-def report(concept_name, name, result, unit_names, labels, numbers_out) -> None:
-    sizes = sorted((len(v) for v in result["owned_values"].values()), reverse=True)
-    print(f"{concept_name:8s} {name:10s} owners {len(result['owned_values']):2d}, values owned {sizes}, "
-          f"agreement {result['agreement']:.2f}")
-    numbers_out.setdefault(concept_name, {})[name] = {
-        "owners": {unit_names[unit]: [labels[v] for v in values] for unit, values in result["owned_values"].items()},
-        "agreement": result["agreement"]}
-
-
-PANEL_LETTERS = "ABCDEFGHIJKLMNOPQR"
+    axis.set_ylabel(f"{concept['row_label'].split()[0]} owned\nper unit")
 
 
 def main() -> None:
     style.apply_style()
     featurizers = load_featurizers()
-    figure = plt.figure(figsize=(style.TEXT_WIDTH_INCHES, 6.1))
-    maps = figure.add_gridspec(3, 5, left=0.05, right=0.995, top=0.99, bottom=0.30, wspace=0.06, hspace=0.06)
-    summaries = figure.add_gridspec(1, 3, left=0.08, right=0.995, top=0.205, bottom=0.04, wspace=0.42)
+    figure = plt.figure(figsize=(style.TEXT_WIDTH_INCHES, 4.4))
+    maps = figure.add_gridspec(2, 5, left=0.05, right=0.995, top=0.985, bottom=0.40, wspace=0.06, hspace=0.06)
+    summaries = figure.add_gridspec(1, 2, left=0.08, right=0.995, top=0.25, bottom=0.05, wspace=0.22)
     numbers_out = {}
-    all_results = {}
     for row, (concept_name, concept) in enumerate(CONCEPTS.items()):
-        all_results[concept_name] = calendar_row(figure, maps, row, concept_name, concept, featurizers, numbers_out)
-    all_results["board"] = board_row(figure, maps, 2, numbers_out)
-
-    for index, (concept_name, count, word) in enumerate((("months", 12, "months"), ("numbers", 13, "numbers"),
-                                                         ("board", 64, "squares"))):
-        summary_axis = figure.add_subplot(summaries[0, index])
-        draw_values_owned_panel(summary_axis, all_results[concept_name], count, word)
-        style.panel_label(summary_axis, PANEL_LETTERS[15 + index], x_offset=-0.30, y_offset=1.04)
+        activations = np.load(concept["path"])[concept["key"]][SITE_INDEX].astype(np.float64)  # [values, templates, 768]
+        centroids = activations.mean(axis=1)
+        mean = centroids.mean(axis=0)
+        basis = np.linalg.svd(centroids - mean, full_matrices=False)[2][:2]
+        centroids_2d, prompts_2d = (centroids - mean) @ basis.T, (activations - mean) @ basis.T
+        results = {}
+        manifold_axis = figure.add_subplot(maps[row, 0])
+        draw_concept_manifold_panel(manifold_axis, prompts_2d, centroids_2d, concept)
+        manifold_axis.set_ylabel(concept["row_label"], fontweight="bold", fontsize=6.5, labelpad=4)
+        style.panel_label(manifold_axis, "ABCDEFGHIJ"[row * 5], x_offset=0.0, y_offset=0.98)
+        if row == 1:
+            manifold_axis.set_xlabel("the concept manifold\n(colour = the value)", fontweight="bold", fontsize=6,
+                                     labelpad=3)
+        for column, name in enumerate(REPRESENTATIONS, start=1):
+            firing, unit_names = (raw_dimension_firing(activations) if name == "raw"
+                                  else featurizer_firing(*featurizers[name], activations))
+            result = ownership(firing)
+            results[name] = result
+            axis = figure.add_subplot(maps[row, column])
+            draw_ownership_panel(axis, prompts_2d, centroids_2d, result, concept)
+            if row == 1:
+                axis.set_xlabel(REPRESENTATION_LABELS[name], fontweight="bold", fontsize=6, labelpad=3,
+                                color=REPRESENTATION_COLORS[name])
+            style.panel_label(axis, "ABCDEFGHIJ"[row * 5 + column], x_offset=0.0, y_offset=0.98)
+            print(f"{concept_name:8s} {name:10s} owners {len(result['owned_values']):2d}, values owned "
+                  f"{sorted((len(v) for v in result['owned_values'].values()), reverse=True)}, agreement {result['agreement']:.2f}")
+            numbers_out.setdefault(concept_name, {})[name] = {
+                "owners": {unit_names[unit]: [concept["labels"][v] for v in values]
+                           for unit, values in result["owned_values"].items()},
+                "agreement": result["agreement"]}
+        summary_axis = figure.add_subplot(summaries[0, row])
+        draw_values_owned_panel(summary_axis, results, concept)
+        style.panel_label(summary_axis, "KL"[row], x_offset=-0.12, y_offset=1.04)
 
     figure.legend(handles=[
         plt.Line2D([], [], marker="o", linestyle="", markersize=3.2, color=OWNER_PALETTE[index], label=label)
-        for index, label in ((0, ""), (1, ""), (2, "point colour = the unit that fires most on it"))] + [
+        for index, label in ((0, ""), (1, ""), (2, "prompt colour = the unit that fires most on it"))] + [
         plt.Line2D([], [], marker="o", linestyle="", markersize=3.2, color=WHOLE_MANIFOLD_COLOR,
                    label=f"unit owning ≥ {int(WHOLE_MANIFOLD_FRACTION * 100)}% of the values")],
-        loc="center", bbox_to_anchor=(0.53, 0.245), ncol=4, columnspacing=0.2, handletextpad=0.1)
+        loc="center", bbox_to_anchor=(0.53, 0.295), ncol=4, columnspacing=0.2, handletextpad=0.1)
 
     OUTPUT_FIGURE.parent.mkdir(parents=True, exist_ok=True)
     figure.savefig(OUTPUT_FIGURE.with_suffix(".pdf"), bbox_inches="tight", pad_inches=0.02)
     figure.savefig(OUTPUT_FIGURE.with_suffix(".png"), dpi=300, bbox_inches="tight", pad_inches=0.02)
     plt.close(figure)
     OUTPUT_NUMBERS.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT_NUMBERS.write_text(json.dumps({"settings": {"pool": POOL, "whole_manifold_fraction": WHOLE_MANIFOLD_FRACTION,
-                                                       "board": {k: str(v) for k, v in BOARD.items()}},
+    OUTPUT_NUMBERS.write_text(json.dumps({"settings": {"pool": POOL, "site": "blocks.6.hook_resid_post",
+                                                       "whole_manifold_fraction": WHOLE_MANIFOLD_FRACTION},
                                           "concepts": numbers_out}, indent=1))
     print("saved", OUTPUT_FIGURE.with_suffix(".pdf"), "and", OUTPUT_NUMBERS)
 
